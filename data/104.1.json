@@ -1,0 +1,1080 @@
+{
+  "id": "104.1",
+  "titulo": "Create partitions and filesystems",
+  "peso": 2,
+  "utilitarios": ["fdisk", "gdisk", "parted", "mkfs", "mkswap"],
+  "objetivos": [
+    "Gerenciar tabelas de partição **MBR** e **GPT**",
+    "Usar comandos `mkfs` para criar sistemas de arquivos como **ext2/ext3/ext4, XFS, VFAT, exFAT** e o básico de **Btrfs**",
+    "Conhecer o `parted` e o uso de `gdisk` para GPT",
+    "Preparar e ativar uma área de **swap**"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Disco, partição, tabela, sistema de arquivos — e MBR × GPT",
+      "consigna": "Quatro camadas que a prova mistura de propósito. Saber em qual delas cada comando trabalha resolve metade das questões deste objetivo.",
+      "resumo": "**Disco** (`/dev/sdb`) → **tabela de partição** (MBR ou GPT, criada por `fdisk`/`gdisk`/`parted`) → **partição** (`/dev/sdb1`) → **sistema de arquivos** (criado por `mkfs`) ou **swap** (criada por `mkswap`). Particionar **não** formata, e formatar **não** particiona.",
+      "blocos": [
+        {
+          "subtitulo": "Nomes de dispositivos",
+          "tabela": {
+            "cols": ["Dispositivo", "O que é", "Partições"],
+            "linhas": [
+              ["`/dev/sda`, `/dev/sdb`…", "discos SATA/SAS/USB/SCSI (e os virtuais do Hyper-V/VMware)", "`/dev/sda1`, `/dev/sda2`…"],
+              ["`/dev/nvme0n1`", "SSD NVMe: controladora 0, *namespace* 1", "`/dev/nvme0n1p1` — repare no **`p`**"],
+              ["`/dev/vda`", "disco virtio (KVM/QEMU)", "`/dev/vda1`"],
+              ["`/dev/mmcblk0`", "cartão SD / eMMC", "`/dev/mmcblk0p1`"]
+            ]
+          },
+          "nota": "O número no fim é a **partição**, a letra é o **disco**. `/dev/sdb1` é a primeira partição do segundo disco. Ferramentas de particionamento recebem o **disco** (`fdisk /dev/sdb`); `mkfs` e `mkswap` recebem a **partição** (`mkfs.ext4 /dev/sdb1`)."
+        },
+        {
+          "subtitulo": "Vendo o que existe",
+          "codigo": [
+            "$ lsblk",
+            "NAME   MAJ:MIN RM SIZE RO TYPE MOUNTPOINTS",
+            "sda      8:0    0  40G  0 disk",
+            "├─sda1   8:1    0 512M  0 part /boot/efi",
+            "└─sda2   8:2    0  30G  0 part /",
+            "sdb      8:16   0  20G  0 disk",
+            "sdc      8:32   0  10G  0 disk",
+            "└─sdc1   8:33   0  10G  0 part",
+            "",
+            "$ cat /proc/partitions        # a visão do KERNEL, em blocos de 1 KiB",
+            "major minor  #blocks  name",
+            "   8         0   41943040 sda",
+            "   8         1     524288 sda1"
+          ],
+          "nota": "`lsblk` não precisa de root. `fdisk -l` precisa. `/proc/partitions` é o que o **kernel** enxerga agora — e isso pode diferir do que está gravado no disco (veja *partprobe*, adiante)."
+        },
+        {
+          "subtitulo": "MBR × GPT — a tabela que cai",
+          "tabela": {
+            "cols": ["", "MBR (msdos / dos)", "GPT"],
+            "linhas": [
+              ["Onde fica", "setor 0 do disco (512 bytes, tabela de 64 bytes)", "setores 1–33, **com cópia de segurança no fim do disco**"],
+              ["Tamanho máximo de disco", { "v": "**2 TiB** (LBA de 32 bits × 512 B)", "cor": "ko" }, { "v": "8 ZiB (LBA de 64 bits)", "cor": "ok" }],
+              ["Partições", { "v": "**4 primárias**, ou 3 primárias + 1 **estendida** com **lógicas** dentro", "cor": "av" }, { "v": "**128** por padrão, todas iguais", "cor": "ok" }],
+              ["Numeração", "primárias/estendida 1–4; lógicas **a partir de 5**", "1, 2, 3… em sequência"],
+              ["Tipo da partição", "1 byte hexadecimal: `83`, `82`, `8e`…", "GUID de 128 bits (o `gdisk` abrevia: `8300`, `8200`…)"],
+              ["Identificador do disco", "`0x5a1e77c3` (32 bits)", "GUID"],
+              ["Integridade", "nenhuma", "CRC32 no cabeçalho e na tabela"],
+              ["Firmware típico", "BIOS legado", "UEFI (mas funciona com BIOS também)"],
+              ["Setor 0", "é a própria MBR", "**MBR protetora**: uma entrada tipo `ee` cobrindo o disco, para ferramentas antigas não acharem que ele está vazio"]
+            ]
+          },
+          "aviso": "Pegadinha número 1: **partição lógica começa em 5**, mesmo que só existam as partições 1 e 2. E disco de **mais de 2 TiB** exige **GPT**."
+        },
+        {
+          "subtitulo": "Partições especiais que aparecem em enunciados",
+          "tabela": {
+            "cols": ["Partição", "Quando existe", "Detalhe"],
+            "linhas": [
+              ["**ESP** (EFI System Partition)", "boot UEFI", "formatada em **FAT32** (`vfat`), montada em `/boot/efi`; tipo `EF00` no gdisk"],
+              ["**BIOS boot**", "GPT + BIOS legado + GRUB", "~1 MiB, **sem** sistema de arquivos; o GRUB grava código nela. Tipo `EF02`"],
+              ["**Estendida**", "só em MBR", "um *contêiner* para lógicas; não recebe `mkfs`. Tipo `5`"],
+              ["**swap**", "qualquer tabela", "tipo `82` (MBR) / `8200` (GPT), preparada com `mkswap`"]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "conceito",
+      "titulo": "MBR, GPT ou os dois?",
+      "consigna": "Clique na característica e depois no balde certo.",
+      "baldes": [
+        { "id": "mbr", "rotulo": "Só MBR" },
+        { "id": "gpt", "rotulo": "Só GPT" },
+        { "id": "ambos", "rotulo": "As duas" }
+      ],
+      "itens": [
+        { "texto": "Limite de 4 partições primárias", "balde": "mbr", "explicacao": "a tabela do setor 0 só tem 4 entradas de 16 bytes" },
+        { "texto": "Partições lógicas numeradas a partir de 5", "balde": "mbr", "explicacao": "vivem dentro da estendida, que só existe em MBR" },
+        { "texto": "Cópia de segurança da tabela no fim do disco", "balde": "gpt", "explicacao": "o cabeçalho GPT secundário fica nos últimos setores" },
+        { "texto": "Suporta discos maiores que 2 TiB", "balde": "gpt", "explicacao": "endereçamento de 64 bits" },
+        { "texto": "Até 128 partições sem truque nenhum", "balde": "gpt", "explicacao": "128 entradas por padrão" },
+        { "texto": "Tipo de partição em 1 byte hexadecimal (83, 82, 8e)", "balde": "mbr", "explicacao": "na GPT o tipo é um GUID" },
+        { "texto": "Pode ser editada com fdisk", "balde": "ambos", "explicacao": "o fdisk moderno (util-linux) entende DOS e GPT" },
+        { "texto": "Pode ser editada com parted", "balde": "ambos", "explicacao": "`mklabel msdos` ou `mklabel gpt`" },
+        { "texto": "Tem uma MBR protetora no setor 0", "balde": "gpt", "explicacao": "uma entrada tipo ee cobrindo o disco inteiro" },
+        { "texto": "Pode conter uma partição de swap", "balde": "ambos", "explicacao": "82 na MBR, 8200 na GPT" }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "`fdisk`: tudo fica na memória até o `w`",
+      "consigna": "É a ferramenta mais cobrada. A prova pergunta as letras do menu interativo e o comportamento de gravação.",
+      "blocos": [
+        {
+          "subtitulo": "Listar sem entrar no modo interativo",
+          "codigo": [
+            "$ fdisk -l /dev/sdb",
+            "fdisk: cannot open /dev/sdb: Permission denied     # precisa de root",
+            "",
+            "$ sudo fdisk -l /dev/sdc",
+            "Disk /dev/sdc: 10 GiB, 10737418240 bytes, 20971520 sectors",
+            "Disk model: Virtual Disk    ",
+            "Units: sectors of 1 * 512 = 512 bytes",
+            "Sector size (logical/physical): 512 bytes / 4096 bytes",
+            "I/O size (minimum/optimal): 4096 bytes / 4096 bytes",
+            "Disklabel type: dos",
+            "Disk identifier: 0x5a1e77c3",
+            "",
+            "Device    Boot Start      End  Sectors Size Id Type",
+            "/dev/sdc1       2048 20971519 20969472  10G 83 Linux"
+          ],
+          "nota": "`fdisk -l` sem dispositivo lista **todos** os discos. Repare: a primeira partição começa no setor **2048** (1 MiB), por alinhamento — não no setor 63 dos discos antigos."
+        },
+        {
+          "subtitulo": "Uma sessão completa: 5 GiB Linux + 2 GiB swap",
+          "codigo": [
+            "$ sudo fdisk /dev/sdb",
+            "",
+            "Welcome to fdisk (util-linux 2.37.2).",
+            "Changes will remain in memory only, until you decide to write them.",
+            "Be careful before using the write command.",
+            "",
+            "Device does not contain a recognized partition table.",
+            "Created a new DOS disklabel with disk identifier 0xd0b20574.",
+            "",
+            "Command (m for help): n",
+            "Partition type",
+            "   p   primary (0 primary, 0 extended, 4 free)",
+            "   e   extended (container for logical partitions)",
+            "Select (default p): ",
+            "Using default response p.",
+            "Partition number (1-4, default 1): ",
+            "First sector (2048-41943039, default 2048): ",
+            "Last sector, +/-sectors or +/-size{K,M,G,T,P} (2048-41943039, default 41943039): +5G",
+            "",
+            "Created a new partition 1 of type 'Linux' and of size 5 GiB.",
+            "",
+            "Command (m for help): n          # ... mesma coisa, partição 2, +2G",
+            "Command (m for help): t",
+            "Partition number (1,2, default 2): 2",
+            "Hex code or alias (type L to list all): 82",
+            "Changed type of partition 'Linux' to 'Linux swap / Solaris'.",
+            "",
+            "Command (m for help): w",
+            "The partition table has been altered.",
+            "Calling ioctl() to re-read partition table.",
+            "Syncing disks."
+          ],
+          "aviso": "**Nada é gravado até o `w`.** Errou tudo? `q` sai sem gravar e o disco fica intacto. Isso é o oposto do `parted`."
+        },
+        {
+          "subtitulo": "O menu — decore estas letras",
+          "tabela": {
+            "cols": ["Tecla", "Ação"],
+            "linhas": [
+              ["`m`", "ajuda (menu)"],
+              ["`p`", "**p**rint: mostra a tabela (a que está na memória)"],
+              ["`n`", "**n**ova partição"],
+              ["`d`", "**d**elete: apaga uma partição"],
+              ["`t`", "muda o **t**ipo (`83`, `82`, `8e`…)"],
+              ["`l`", "**l**ista os tipos conhecidos"],
+              ["`a`", "liga/desliga a flag de boot (**a**ctive) — só MBR"],
+              ["`o`", "cria uma tabela **DOS (MBR)** nova e vazia"],
+              ["`g`", "cria uma tabela **GPT** nova e vazia"],
+              [{ "v": "`w`", "cor": "av" }, { "v": "**w**rite: grava no disco e sai", "cor": "av" }],
+              ["`q`", "**q**uit: sai **sem** gravar"]
+            ]
+          },
+          "nota": "Tamanho na pergunta *Last sector*: `+5G`, `+500M`, `+2048` (setores, sem unidade) ou um número absoluto de setor. No fdisk, `G` e `M` são **binários** (GiB, MiB).",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "Os tipos MBR que você precisa saber de cor",
+          "tabela": {
+            "cols": ["Código", "Tipo", "Alias (fdisk ≥ 2.36)"],
+            "linhas": [
+              [{ "v": "`83`", "cor": "ok" }, "Linux (padrão de toda partição nova)", "`linux`"],
+              [{ "v": "`82`", "cor": "ok" }, "Linux swap", "`swap`"],
+              ["`8e`", "Linux LVM", "`lvm`"],
+              ["`fd`", "Linux RAID autodetect", "`raid`"],
+              ["`5`", "Estendida", "`extended`"],
+              ["`ef`", "EFI", "`uefi`"],
+              ["`7` / `c`", "NTFS·exFAT / FAT32 (Windows)", "—"]
+            ]
+          },
+          "aviso": "O **tipo** é só uma etiqueta na tabela. Marcar `82` **não cria** swap e marcar `83` **não formata** nada — isso é trabalho do `mkswap` e do `mkfs`. Do mesmo jeito, `mkswap` funciona numa partição marcada `83`; o tipo errado só confunde outras ferramentas."
+        },
+        {
+          "subtitulo": "Assinatura antiga: o fdisk pergunta",
+          "texto": "Ao criar uma partição que começa onde havia um sistema de arquivos, o fdisk avisa:",
+          "codigo": [
+            "Created a new partition 1 of type 'Linux' and of size 10 GiB.",
+            "Partition #1 contains a ext4 signature.",
+            "",
+            "Do you want to remove the signature? [Y]es/[N]o: "
+          ],
+          "nota": "Apagar e recriar a partição **no mesmo setor inicial** não destrói os dados: a tabela só aponta onde começa e termina. É assim que se recupera uma partição apagada por engano."
+        },
+        {
+          "subtitulo": "Disco em uso: o kernel continua com a tabela velha",
+          "codigo": [
+            "$ sudo fdisk /dev/sda       # o disco do sistema, com / montado",
+            "...",
+            "Command (m for help): w",
+            "The partition table has been altered.",
+            "Calling ioctl() to re-read partition table.",
+            "Re-reading the partition table failed.: Device or resource busy",
+            "",
+            "The kernel still uses the old table. The new table will be used at the next",
+            "reboot or after you run partprobe(8) or partx(8).",
+            "",
+            "$ sudo mkfs.ext4 /dev/sda3",
+            "The file /dev/sda3 does not exist and no size was specified.",
+            "$ sudo partprobe /dev/sda     # avisa o kernel; /dev/sda3 aparece",
+            "$ lsblk /dev/sda",
+            "└─sda3   8:3    0 9.5G  0 part"
+          ],
+          "aviso": "*\"Criei a partição, mas `/dev/sdX3` não existe\"* → **`partprobe`** (ou `partx -u`, ou reiniciar). O `fdisk -l` lê o disco e mostra a partição nova; `lsblk` e `/proc/partitions` mostram o que o kernel sabe."
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: um disco novo com uma área de swap",
+      "consigna": "Disco `/dev/sdb` acabou de ser instalado, vazio. Você quer 2 GiB de swap ativa agora. Coloque os passos na ordem.",
+      "itens": [
+        "Confirmar o nome do disco com `lsblk`",
+        "`sudo fdisk /dev/sdb`",
+        "`n` → `p` → Enter → Enter → `+2G` (nova partição primária de 2 GiB)",
+        "`t` → `82` (marca o tipo como Linux swap)",
+        "`w` (grava a tabela e sai)",
+        "`sudo mkswap /dev/sdb1`",
+        "`sudo swapon /dev/sdb1`",
+        "Conferir com `swapon --show` ou `free -h`"
+      ],
+      "explicacao": "Particionar (fdisk) → preparar a área (mkswap) → ativar (swapon). Para sobreviver ao reboot, falta a linha no `/etc/fstab` — assunto do 104.3."
+    },
+
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "`gdisk` e `parted`",
+      "consigna": "O objetivo cita os dois. O `gdisk` cai pelos códigos de 4 dígitos; o `parted`, por gravar na hora.",
+      "blocos": [
+        {
+          "subtitulo": "`gdisk`: o fdisk da GPT",
+          "texto": "Mesma lógica do fdisk — menu de letras, nada gravado até o `w` — mas fala só GPT, com códigos de tipo de **4 dígitos hexadecimais** e pede confirmação ao gravar:",
+          "codigo": [
+            "$ sudo gdisk /dev/sdb",
+            "GPT fdisk (gdisk) version 1.0.8",
+            "...",
+            "Command (? for help): n",
+            "Partition number (1-128, default 1): ",
+            "First sector (34-41943006, default = 2048) or {+-}size{KMGTP}: ",
+            "Last sector (2048-41943006, default = 41943006) or {+-}size{KMGTP}: +2G",
+            "Current type is 8300 (Linux filesystem)",
+            "Hex code or GUID (L to show codes, Enter = 8300): 8200",
+            "Changed type of partition to 'Linux swap'",
+            "",
+            "Command (? for help): w",
+            "",
+            "Final checks complete. About to write GPT data. THIS WILL OVERWRITE EXISTING",
+            "PARTITIONS!!",
+            "",
+            "Do you want to proceed? (Y/N): Y",
+            "OK; writing new GUID partition table (GPT) to /dev/sdb.",
+            "The operation has completed successfully."
+          ],
+          "tabela": {
+            "cols": ["Código gdisk", "Tipo", "Equivalente MBR"],
+            "linhas": [
+              [{ "v": "`8300`", "cor": "ok" }, "Linux filesystem (padrão)", "`83`"],
+              [{ "v": "`8200`", "cor": "ok" }, "Linux swap", "`82`"],
+              ["`8E00`", "Linux LVM", "`8e`"],
+              ["`FD00`", "Linux RAID", "`fd`"],
+              ["`EF00`", "EFI system partition", "`ef`"],
+              ["`EF02`", "BIOS boot partition", "—"],
+              ["`0700`", "Microsoft basic data", "`7`"]
+            ]
+          },
+          "nota": "Mnemônico: o código do gdisk é o código MBR **seguido de `00`**. `83` → `8300`, `82` → `8200`, `8e` → `8E00`. O menu de ajuda do gdisk é **`?`**, não `m`."
+        },
+        {
+          "subtitulo": "`gdisk` num disco MBR: converte",
+          "codigo": [
+            "$ sudo gdisk -l /dev/sdc",
+            "Partition table scan:",
+            "  MBR: MBR only",
+            "  BSD: not present",
+            "  APM: not present",
+            "  GPT: not present",
+            "",
+            "***************************************************************",
+            "Found invalid GPT and valid MBR; converting MBR to GPT format",
+            "in memory. THIS OPERATION IS POTENTIALLY DESTRUCTIVE! Exit by",
+            "typing 'q' if you don't want to convert your MBR partitions",
+            "to GPT format!",
+            "***************************************************************"
+          ],
+          "aviso": "A conversão acontece **na memória**: se você sair com `q`, o disco continua MBR. Só o `w` torna a conversão real. `gdisk -l` apenas lista e sai."
+        },
+        {
+          "subtitulo": "`parted`: cada comando é gravado NA HORA",
+          "codigo": [
+            "$ sudo parted /dev/sdc",
+            "GNU Parted 3.4",
+            "Using /dev/sdc",
+            "Welcome to GNU Parted! Type 'help' to view a list of commands.",
+            "(parted) mklabel gpt",
+            "Warning: The existing disk label on /dev/sdc will be destroyed and all data on",
+            "this disk will be lost. Do you want to continue?",
+            "Yes/No? Yes",
+            "(parted) mkpart dados ext4 1MiB 4GiB",
+            "(parted) print",
+            "Model: Msft Virtual Disk (scsi)",
+            "Disk /dev/sdc: 10.7GB",
+            "Sector size (logical/physical): 512B/4096B",
+            "Partition Table: gpt",
+            "Disk Flags: ",
+            "",
+            "Number  Start   End     Size    File system  Name   Flags",
+            " 1      1049kB  4295MB  4294MB  ext4         dados",
+            "(parted) quit"
+          ],
+          "aviso": "**Não existe `w` no parted.** O `mklabel` acima apagou a tabela no instante do *Yes*. Questão clássica: *\"qual ferramenta aplica as alterações imediatamente?\"* → `parted`."
+        },
+        {
+          "subtitulo": "As armadilhas do `mkpart`",
+          "tabela": {
+            "cols": ["Armadilha", "Explicação"],
+            "linhas": [
+              ["`mkpart primary ext4 1MiB 4GiB` **não formata**", "o `ext4` só ajusta o tipo/flag da partição. A coluna *File system* acima mostra `ext4` porque havia um ext4 **velho** naquele setor! Formatar continua sendo trabalho do `mkfs`"],
+              ["Unidade padrão = **MB decimal**", "`mkpart primary 1 2000` = 1 MB a 2000 MB (10⁶ bytes). Use `MiB`/`GiB` ou `%` (`0% 100%`) para alinhar corretamente"],
+              ["Primeiro argumento depende da tabela", "em **msdos**: `primary`, `extended` ou `logical`; em **gpt**: é o **nome** da partição"],
+              ["`-s` (script)", "nunca pergunta nada: `parted -s /dev/sdb mklabel gpt` destrói a tabela sem confirmação"]
+            ]
+          },
+          "codigo": [
+            "$ sudo parted -s /dev/sdb mklabel gpt mkpart primary 1MiB 100%   # tudo numa linha",
+            "$ sudo parted -l                            # lista todos os discos",
+            "$ sudo parted /dev/sdb unit s print         # em setores",
+            "$ sudo parted /dev/sdb rm 1                 # apaga a partição 1 (imediatamente!)",
+            "$ sudo parted /dev/sdb set 1 lvm on         # flag de LVM"
+          ],
+          "nota": "Nome da tabela MBR no parted é **`msdos`** (`mklabel msdos`). No fdisk aparece como **`dos`**. A prova usa os dois."
+        },
+        {
+          "subtitulo": "Comparação final",
+          "tabela": {
+            "cols": ["", "`fdisk`", "`gdisk`", "`parted`"],
+            "linhas": [
+              ["Tabelas", "DOS e GPT", "só GPT (converte MBR)", "msdos, gpt e outras"],
+              ["Grava quando", { "v": "no `w`", "cor": "ok" }, { "v": "no `w` + confirmação Y", "cor": "ok" }, { "v": "**imediatamente**", "cor": "ko" }],
+              ["Ajuda", "`m`", "`?`", "`help`"],
+              ["Listar e sair", "`fdisk -l`", "`gdisk -l`", "`parted -l` / `parted DISCO print`"],
+              ["Tipo da partição", "`t` + `83`/`82`", "`t` + `8300`/`8200`", "`set N flag on`"],
+              ["Uso não interativo", "pipe / `sfdisk`", "pipe / `sgdisk`", "argumentos na linha (`-s`)"]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o código ao tipo",
+      "consigna": "Clique num código e depois no tipo correspondente.",
+      "rotuloEsquerda": "Código",
+      "rotuloDireita": "Tipo de partição",
+      "pares": [
+        { "esquerda": "`83` (fdisk, MBR)", "direita": "Linux" },
+        { "esquerda": "`82` (fdisk, MBR)", "direita": "Linux swap" },
+        { "esquerda": "`5` (fdisk, MBR)", "direita": "estendida (contêiner de lógicas)" },
+        { "esquerda": "`8e` (fdisk, MBR)", "direita": "Linux LVM" },
+        { "esquerda": "`8300` (gdisk)", "direita": "Linux filesystem em GPT" },
+        { "esquerda": "`8200` (gdisk)", "direita": "Linux swap em GPT" },
+        { "esquerda": "`EF00` (gdisk)", "direita": "EFI System Partition (FAT32, /boot/efi)" },
+        { "esquerda": "`EF02` (gdisk)", "direita": "BIOS boot (GRUB em GPT sem UEFI)" }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Questões — ferramentas de particionamento",
+      "consigna": "Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Dentro do `fdisk`, qual tecla grava as alterações no disco?",
+          "opcoes": ["`s`", "`w`", "`q`", "`x`"],
+          "resposta": 1,
+          "explicacao": "`w` (write) grava e sai. `q` sai **sem** gravar. Até o `w`, tudo está só na memória."
+        },
+        {
+          "pergunta": "Num disco MBR com as partições primárias 1 e 2 e uma estendida 3, qual número recebe a primeira partição lógica?",
+          "opcoes": ["4", "5", "1", "3"],
+          "resposta": 1,
+          "explicacao": "Lógicas são numeradas **a partir de 5**, sempre. A 4 fica reservada para uma eventual primária."
+        },
+        {
+          "pergunta": "Qual ferramenta aplica cada alteração no disco **no momento** em que o comando é digitado?",
+          "opcoes": ["`fdisk`", "`gdisk`", "`parted`", "`cfdisk`"],
+          "resposta": 2,
+          "explicacao": "O `parted` não tem `w`. fdisk, gdisk e cfdisk acumulam tudo na memória até a gravação explícita."
+        },
+        {
+          "pergunta": "Qual é o código do `gdisk` para uma partição Linux swap?",
+          "opcoes": ["`82`", "`0082`", "`8200`", "`EF02`"],
+          "resposta": 2,
+          "explicacao": "Código MBR + `00`: `82` → `8200`. `EF02` é BIOS boot."
+        },
+        {
+          "pergunta": "Você criou `/dev/sda3` com fdisk no disco do sistema e recebeu `Device or resource busy` ao gravar. Como fazer o kernel enxergar a nova partição sem reiniciar?",
+          "opcoes": ["`mkfs /dev/sda3`", "`partprobe /dev/sda`", "`fdisk -l /dev/sda`", "`swapon -a`"],
+          "resposta": 1,
+          "explicacao": "`partprobe` (ou `partx -u`) pede ao kernel que releia a tabela. `fdisk -l` só lê o disco — mostra a partição, mas não a cria em `/dev`."
+        },
+        {
+          "pergunta": "Qual é o maior disco que uma tabela MBR consegue endereçar inteiro, com setores de 512 bytes?",
+          "opcoes": ["128 GiB", "2 TiB", "16 TiB", "8 ZiB"],
+          "resposta": 1,
+          "explicacao": "2³² setores × 512 B = 2 TiB. Acima disso, GPT."
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — MBR com fdisk, ext4 e swap",
+      "consigna": "Terminal simulado com três discos: `sda` (o sistema, em uso), `sdb` (novo, vazio, 20 GiB) e `sdc` (10 GiB, um disco antigo). Neste lab você trabalha só no `sdb`. Os programas interativos (fdisk, gdisk, parted) funcionam de verdade: o prompt muda e cada Enter responde à pergunta. **Ctrl+C** aborta sem gravar.",
+      "banner": "Shell simulado — digite `help` para ver os comandos. Os comandos de disco exigem `sudo`.",
+      "cenario": "Cenário: /dev/sdb acabou de ser instalado. Crie as partições, formate e ative a swap.",
+      "tarefas": [
+        {
+          "enunciado": "Veja os dispositivos de bloco do sistema.",
+          "dica": "não precisa de root",
+          "resposta": "lsblk",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^lsblk" }]
+        },
+        {
+          "enunciado": "Liste a tabela de partições do `/dev/sdb` com o `fdisk`, sem entrar no modo interativo. (Tente primeiro sem `sudo` para ver o erro.)",
+          "dica": "`-l`",
+          "resposta": "sudo fdisk -l /dev/sdb",
+          "verificacoes": [{ "tipo": "saida", "contem": "Disk /dev/sdb: 20 GiB" }]
+        },
+        {
+          "enunciado": "Com o `fdisk`, crie em `/dev/sdb` uma tabela **DOS (MBR)** com a partição **primária 1 de 5 GiB**, tipo Linux. Grave ao sair.",
+          "dica": "`sudo fdisk /dev/sdb` → `n`, Enter (p), Enter (1), Enter (2048), `+5G` → `w`",
+          "resposta": "sudo fdisk /dev/sdb  →  n · ↵ · ↵ · ↵ · +5G · w",
+          "verificacoes": [
+            { "tipo": "tabela", "dev": "/dev/sdb", "rotulo": "dos" },
+            { "tipo": "particao", "dev": "/dev/sdb1", "ptipo": "linux", "minMiB": 5120, "maxMiB": 5120, "kernel": true }
+          ]
+        },
+        {
+          "enunciado": "Abra o fdisk de novo e crie a **partição primária 2 de 2 GiB** com o tipo **Linux swap**.",
+          "dica": "`n` … `+2G`, depois `t`, `2`, `82` (ou o alias `swap`) e `w`",
+          "resposta": "sudo fdisk /dev/sdb  →  n · ↵ · ↵ · ↵ · +2G · t · 2 · 82 · w",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sdb2", "ptipo": "swap", "minMiB": 2048, "maxMiB": 2048, "kernel": true }]
+        },
+        {
+          "enunciado": "Crie uma partição **estendida** com o espaço que sobrou e, dentro dela, uma **lógica de 1 GiB**. Observe o número que ela recebe.",
+          "dica": "`n` → `e` (aceite os padrões) → `n` → `l` → Enter → `+1G` → `w`",
+          "resposta": "sudo fdisk /dev/sdb  →  n · e · ↵ · ↵ · ↵ · n · l · ↵ · +1G · w",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sdb5", "ptipo": "linux", "minMiB": 1024, "maxMiB": 1024, "kernel": true }]
+        },
+        {
+          "enunciado": "Formate `/dev/sdb1` como **ext4** com o rótulo `dados`.",
+          "dica": "`-L` define o rótulo; `mkfs -t ext4` e `mkfs.ext4` são a mesma coisa",
+          "resposta": "sudo mkfs.ext4 -L dados /dev/sdb1",
+          "verificacoes": [{ "tipo": "fs", "dev": "/dev/sdb1", "fstipo": "ext4", "label": "dados" }]
+        },
+        {
+          "enunciado": "Formate a lógica `/dev/sdb5` com o `mkfs` **sem informar o tipo**, e descubra com `lsblk -f` qual sistema de arquivos foi criado.",
+          "dica": "sem `-t`, o mkfs usa o padrão histórico",
+          "resposta": "sudo mkfs /dev/sdb5  →  lsblk -f",
+          "verificacoes": [
+            { "tipo": "fs", "dev": "/dev/sdb5", "fstipo": "ext2" },
+            { "tipo": "comando", "padrao": "^lsblk\\s+.*(-f|--fs)" }
+          ]
+        },
+        {
+          "enunciado": "Prepare `/dev/sdb2` como área de swap.",
+          "resposta": "sudo mkswap /dev/sdb2",
+          "verificacoes": [{ "tipo": "fs", "dev": "/dev/sdb2", "fstipo": "swap" }]
+        },
+        {
+          "enunciado": "Ative a swap em `/dev/sdb2` e confirme que ela aparece na lista de swaps ativas.",
+          "dica": "`swapon` ativa; `swapon --show` (ou `free -h`) confere",
+          "resposta": "sudo swapon /dev/sdb2  →  swapon --show",
+          "verificacoes": [
+            { "tipo": "swapativo", "dev": "/dev/sdb2" },
+            { "tipo": "saida", "contem": "/dev/sdb2 partition" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`mkfs` e a família `mkfs.*`",
+      "consigna": "O objetivo cita ext2/3/4, XFS, VFAT, exFAT e Btrfs. A prova pergunta a sintaxe, o tipo padrão e a diferença entre eles.",
+      "blocos": [
+        {
+          "subtitulo": "`mkfs` é só uma fachada",
+          "texto": "`mkfs -t TIPO` apenas chama o programa `mkfs.TIPO`. Todas estas linhas fazem **exatamente** a mesma coisa:",
+          "codigo": [
+            "$ sudo mkfs -t ext4 /dev/sdb1",
+            "$ sudo mkfs.ext4 /dev/sdb1",
+            "$ sudo mke2fs -t ext4 /dev/sdb1     # mkfs.ext2/3/4 são o próprio mke2fs",
+            "",
+            "$ sudo mkfs /dev/sdb1               # SEM -t: cria EXT2 (sem journal!)"
+          ],
+          "aviso": "Pegadinha clássica: **o tipo padrão do `mkfs` é `ext2`**, não ext4. O mesmo vale para `mke2fs` sem `-t` nem `-j`."
+        },
+        {
+          "subtitulo": "A saída real do `mkfs.ext4`",
+          "codigo": [
+            "$ sudo mkfs.ext4 -L dados /dev/sdb1",
+            "mke2fs 1.46.5 (30-Dec-2021)",
+            "Creating filesystem with 1310720 4k blocks and 327680 inodes",
+            "Filesystem UUID: 298e46ba-b155-4510-a4f3-2aac95d8d23a",
+            "Superblock backups stored on blocks: ",
+            "\t32768, 98304, 163840, 229376, 294912, 819200, 884736",
+            "",
+            "Allocating group tables: done                            ",
+            "Writing inode tables: done                            ",
+            "Creating journal (16384 blocks): done",
+            "Writing superblocks and filesystem accounting information: done"
+          ],
+          "nota": "A lista de *superblock backups* é o que o `e2fsck -b 32768` usa quando o superbloco principal corrompe (objetivo 104.2). O número de inodes é fixo desde a criação: acabou inode, acabou espaço para arquivos, mesmo com bytes livres."
+        },
+        {
+          "subtitulo": "Opções do `mke2fs` que caem",
+          "tabela": {
+            "cols": ["Opção", "Efeito"],
+            "linhas": [
+              ["`-t ext2|ext3|ext4`", "tipo"],
+              ["`-j`", "cria **journal**: um ext2 vira ext3 (`mke2fs -j` = ext3)"],
+              ["`-L rótulo`", "rótulo do volume (usável no fstab como `LABEL=`)"],
+              ["`-b 1024|2048|4096`", "tamanho do bloco"],
+              ["`-m 1`", "porcentagem reservada ao root (padrão **5%**)"],
+              ["`-i bytes`", "bytes por inode (menos bytes = mais inodes)"],
+              ["`-N número`", "número de inodes"],
+              ["`-F`", "força, sem perguntar"],
+              ["`-q`", "silencioso"]
+            ]
+          },
+          "nota": "Se a partição já tem um sistema de arquivos, o `mke2fs` pergunta: `/dev/sdc1 contains a ext4 file system labelled 'dados' … Proceed anyway? (y,N)`. O padrão é **N**."
+        },
+        {
+          "subtitulo": "Os outros `mkfs.*`",
+          "codigo": [
+            "$ sudo mkfs.xfs /dev/sdc1",
+            "mkfs.xfs: /dev/sdc1 appears to contain an existing filesystem (ext4).",
+            "mkfs.xfs: Use the -f option to force overwrite.",
+            "$ sudo mkfs.xfs -f -L arquivo /dev/sdc1     # -f = force; -L = rótulo",
+            "",
+            "$ sudo mkfs.vfat -F 32 -n BOOT /dev/sda3    # -F 12|16|32 = tipo de FAT; -n = rótulo",
+            "$ sudo mkfs.exfat -L PENDRIVE /dev/sdd1",
+            "$ sudo mkfs.btrfs -L pool /dev/sdb1         # também recusa sobrescrever sem -f"
+          ],
+          "tabela": {
+            "cols": ["Rótulo", "ext*", "xfs", "vfat", "exfat", "btrfs"],
+            "linhas": [
+              ["opção", "`-L`", "`-L`", { "v": "`-n`", "cor": "av" }, "`-L`", "`-L`"],
+              ["forçar", "`-F`", "`-f`", "—", "—", "`-f`"]
+            ]
+          },
+          "aviso": "No `mkfs.vfat`, **`-F` é o tipo de FAT** (`-F 32`), e o rótulo é **`-n`**. No ext, `-F` é *force*. Mesma letra, sentidos diferentes."
+        },
+        {
+          "subtitulo": "Qual sistema de arquivos para quê",
+          "tabela": {
+            "cols": ["Tipo", "Journal", "Pontos que a prova cobra"],
+            "linhas": [
+              ["**ext2**", { "v": "não", "cor": "ko" }, "simples; bom para pendrives antigos e `/boot` minúsculo; fsck lento após queda"],
+              ["**ext3**", { "v": "sim", "cor": "ok" }, "ext2 + journal; convertível de volta para ext2"],
+              ["**ext4**", { "v": "sim", "cor": "ok" }, "padrão de muitas distros; *extents*, arquivos até 16 TiB, cresce e **encolhe**"],
+              ["**XFS**", { "v": "sim", "cor": "ok" }, "padrão do RHEL; ótimo com arquivos grandes; cresce, **não encolhe**"],
+              ["**Btrfs**", { "v": "CoW", "cor": "inf" }, "*copy-on-write*, **subvolumes**, **snapshots**, compressão, checksums, multi-disco"],
+              ["**VFAT**", { "v": "não", "cor": "ko" }, "compatível com tudo (ESP do UEFI, pendrives); **sem** permissões Unix; arquivo máximo de **4 GiB**"],
+              ["**exFAT**", { "v": "não", "cor": "ko" }, "sucessor do FAT para cartões e pendrives grandes; arquivos > 4 GiB"]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Swap: `mkswap`, `swapon`, `swapoff`",
+      "consigna": "`mkswap` está na lista oficial do objetivo; `swapon` aparece junto em quase toda questão.",
+      "blocos": [
+        {
+          "subtitulo": "Partição de swap",
+          "codigo": [
+            "$ sudo mkswap /dev/sdb2",
+            "Setting up swapspace version 1, size = 2 GiB (2147479552 bytes)",
+            "no label, UUID=016ae2b4-7f7b-4dca-8f16-81bfca01f4a6",
+            "",
+            "$ sudo swapon /dev/sdb2",
+            "$ swapon --show",
+            "NAME      TYPE      SIZE USED PRIO",
+            "/swap.img file        2G   0B   -2",
+            "/dev/sdb2 partition   2G   0B   -3",
+            "",
+            "$ sudo swapoff /dev/sdb2"
+          ],
+          "nota": "O tamanho é 4096 bytes menor que a partição: a primeira página guarda o cabeçalho da swap (versão, UUID, rótulo). `mkswap -L nome` define o rótulo."
+        },
+        {
+          "subtitulo": "Onde ver as swaps ativas",
+          "tabela": {
+            "cols": ["Comando", "Mostra"],
+            "linhas": [
+              ["`swapon --show` (ou `swapon` sem nada)", "tabela moderna: nome, tipo, tamanho, uso, prioridade"],
+              ["`swapon -s` / `cat /proc/swaps`", "formato antigo, tamanhos em KiB"],
+              ["`free -h`", "a linha `Swap:` com o total"],
+              ["`lsblk`", "`[SWAP]` na coluna de montagem"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Arquivo de swap (sem particionar nada)",
+          "codigo": [
+            "$ sudo dd if=/dev/zero of=/swapfile bs=1M count=1024   # 1 GiB",
+            "$ sudo chmod 600 /swapfile                             # só root lê",
+            "$ sudo mkswap /swapfile",
+            "$ sudo swapon /swapfile"
+          ],
+          "nota": "`mkswap` aceita arquivo ou partição. Para ativar no boot, uma linha no `/etc/fstab` com tipo `swap` — e `swapon -a` ativa tudo o que está lá."
+        },
+        {
+          "subtitulo": "Pegadinhas",
+          "tabela": {
+            "cols": ["Situação", "Resultado"],
+            "linhas": [
+              ["`swapon` numa partição sem `mkswap`", "`swapon: /dev/sdc1: read swap header failed.`"],
+              ["`mkswap` numa partição com ext4", "funciona, avisando `wiping old ext4 signature` — os dados se vão"],
+              ["`mkswap` numa partição montada", "recusa: `is mounted; will not make swapspace`"],
+              ["tipo da partição `83` em vez de `82`", "a swap funciona do mesmo jeito; o tipo é só etiqueta"],
+              ["`swapon -p 10 /dev/sdb2`", "prioridade maior é usada **primeiro**"]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s11",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — particionar e formatar",
+      "consigna": "Formato *fill-in-the-blank* da prova: o comando exato, **como root** (sem `sudo`). Erro de digitação conta.",
+      "itens": [
+        {
+          "tarefa": "Liste as tabelas de partição de **todos** os discos com o `fdisk`.",
+          "respostas": ["fdisk -l", "fdisk --list"],
+          "explicacao": "Sem dispositivo, o `-l` percorre todos os discos."
+        },
+        {
+          "tarefa": "Abra o `/dev/sdb` no `fdisk` interativo.",
+          "respostas": ["fdisk /dev/sdb"],
+          "explicacao": "O argumento é o **disco**, não uma partição (`/dev/sdb1` estaria errado)."
+        },
+        {
+          "tarefa": "Mostre a tabela GPT de `/dev/sdc` com o `gdisk`, sem entrar no modo interativo.",
+          "respostas": ["gdisk -l /dev/sdc"],
+          "explicacao": "`-l` lista e sai. Se o disco for MBR, a conversão mostrada é só na memória."
+        },
+        {
+          "tarefa": "Crie uma tabela **GPT** vazia em `/dev/sdc` com o `parted`, **sem pedir confirmação**.",
+          "respostas": ["parted -s /dev/sdc mklabel gpt", "parted --script /dev/sdc mklabel gpt", "parted /dev/sdc -s mklabel gpt"],
+          "explicacao": "`-s` (script) nunca pergunta. Sem ele, o parted confirma com `Yes/No?` porque a tabela antiga será destruída — imediatamente."
+        },
+        {
+          "tarefa": "Crie um sistema de arquivos **ext4** em `/dev/sdb1`.",
+          "respostas": ["mkfs.ext4 /dev/sdb1", "mkfs -t ext4 /dev/sdb1", "mke2fs -t ext4 /dev/sdb1"],
+          "explicacao": "As três formas chamam o mesmo programa. `mkfs /dev/sdb1` sozinho criaria **ext2**."
+        },
+        {
+          "tarefa": "Crie um **ext4** em `/dev/sdb1` com o rótulo `backup`.",
+          "respostas": ["mkfs.ext4 -L backup /dev/sdb1", "mkfs -t ext4 -L backup /dev/sdb1", "mke2fs -t ext4 -L backup /dev/sdb1"],
+          "explicacao": "`-L` = label. O rótulo depois pode ser usado no fstab: `LABEL=backup`."
+        },
+        {
+          "tarefa": "Crie um **ext3** em `/dev/sdb1` usando o `mke2fs` e a opção que adiciona journal.",
+          "respostas": ["mke2fs -j /dev/sdb1"],
+          "dica": "uma letra, sem `-t`",
+          "explicacao": "`-j` = journal. ext2 + journal = ext3."
+        },
+        {
+          "tarefa": "Formate `/dev/sdc1` como **XFS**, sobrescrevendo o sistema de arquivos que já existe lá.",
+          "respostas": ["mkfs.xfs -f /dev/sdc1", "mkfs -t xfs -f /dev/sdc1"],
+          "explicacao": "Sem `-f` o `mkfs.xfs` recusa: *appears to contain an existing filesystem*."
+        },
+        {
+          "tarefa": "Formate `/dev/sdb3` como **FAT32**.",
+          "respostas": ["mkfs.vfat -F 32 /dev/sdb3", "mkfs.fat -F 32 /dev/sdb3", "mkfs -t vfat -F 32 /dev/sdb3", "mkfs.vfat -F32 /dev/sdb3", "mkfs.fat -F32 /dev/sdb3", "mkdosfs -F 32 /dev/sdb3"],
+          "explicacao": "No vfat, `-F` escolhe 12, 16 ou 32. O rótulo seria `-n`."
+        },
+        {
+          "tarefa": "Prepare `/dev/sdb2` como área de swap com o rótulo `swap1`.",
+          "respostas": ["mkswap -L swap1 /dev/sdb2"],
+          "explicacao": "`mkswap` prepara; ainda falta `swapon` para ativar."
+        },
+        {
+          "tarefa": "Ative a swap em `/dev/sdb2`.",
+          "respostas": ["swapon /dev/sdb2"],
+          "explicacao": "`swapoff /dev/sdb2` desativa."
+        },
+        {
+          "tarefa": "Mostre as áreas de swap ativas.",
+          "respostas": ["swapon --show", "swapon -s", "swapon --summary", "cat /proc/swaps", "swapon"],
+          "explicacao": "`--show` é o formato moderno; `-s` e `/proc/swaps`, o antigo."
+        },
+        {
+          "tarefa": "Peça ao kernel para reler a tabela de partições de `/dev/sda`.",
+          "respostas": ["partprobe /dev/sda", "partprobe", "partx -u /dev/sda", "blockdev --rereadpt /dev/sda"],
+          "explicacao": "Necessário quando o fdisk avisa `Device or resource busy`."
+        },
+        {
+          "tarefa": "Liste os dispositivos de bloco mostrando tipo de sistema de arquivos, rótulo e UUID.",
+          "respostas": ["lsblk -f", "lsblk --fs"],
+          "explicacao": "`blkid` também mostra tipo, rótulo e UUID, mas no formato `CHAVE=\"valor\"`."
+        }
+      ]
+    },
+
+    {
+      "id": "s12",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que aparece. Se for vazio, deixe em branco.",
+      "itens": [
+        {
+          "enunciado": "No `fdisk`, num disco vazio, você aceita o primeiro setor padrão. Qual é o **último setor** da partição?",
+          "contexto": [
+            "First sector (2048-41943039, default 2048): ",
+            "Last sector, +/-sectors or +/-size{K,M,G,T,P} (2048-41943039, default 41943039): +1G"
+          ],
+          "linhas": 1,
+          "respostas": ["2099199"],
+          "explicacao": "1 GiB = 2.097.152 setores de 512 B. Começando em 2048: 2048 + 2097152 − 1 = **2099199**. O `−1` é porque o primeiro setor já conta."
+        },
+        {
+          "enunciado": "Que valor aparece na coluna FSTYPE?",
+          "contexto": [
+            "# mkfs /dev/sdb1",
+            "# lsblk -o NAME,FSTYPE /dev/sdb1",
+            "NAME FSTYPE",
+            "sdb1 ????"
+          ],
+          "linhas": 1,
+          "respostas": ["ext2"],
+          "explicacao": "Sem `-t`, `mkfs` cria **ext2**."
+        },
+        {
+          "enunciado": "`/dev/sdb` está vazio e você usa o parted. O que aparece na coluna FSTYPE?",
+          "contexto": [
+            "# parted -s /dev/sdb mklabel gpt mkpart primary ext4 1MiB 1GiB",
+            "# lsblk -o NAME,FSTYPE /dev/sdb1",
+            "NAME FSTYPE",
+            "sdb1 ????"
+          ],
+          "linhas": 1,
+          "respostas": [""],
+          "explicacao": "**Nada.** O `ext4` do `mkpart` só define o tipo da partição; não formata. A coluna fica vazia até rodar `mkfs.ext4`."
+        },
+        {
+          "enunciado": "No gdisk, depois de dar os setores de uma partição nova, qual código aparece no lugar de `????`?",
+          "contexto": [
+            "Current type is ???? (Linux filesystem)",
+            "Hex code or GUID (L to show codes, Enter = ????): "
+          ],
+          "linhas": 1,
+          "respostas": ["8300"],
+          "explicacao": "O tipo padrão do gdisk é `8300`, Linux filesystem."
+        },
+        {
+          "enunciado": "`/dev/sdc1` contém um ext4 antigo e nunca recebeu `mkswap`. O que o comando imprime?",
+          "contexto": ["# swapon /dev/sdc1"],
+          "linhas": 1,
+          "respostas": ["swapon: /dev/sdc1: read swap header failed."],
+          "explicacao": "`swapon` procura o cabeçalho que o `mkswap` grava. Sem ele, falha."
+        },
+        {
+          "enunciado": "Disco MBR com as partições 1 (primária) e 2 (estendida). Você roda `n` no fdisk e escolhe `l`. Qual número a nova partição recebe?",
+          "contexto": [
+            "Partition type",
+            "   p   primary (1 primary, 1 extended, 2 free)",
+            "   l   logical (numbered from 5)",
+            "Select (default p): l"
+          ],
+          "linhas": 1,
+          "respostas": ["5"],
+          "explicacao": "A primeira lógica é sempre a **5**, mesmo que 3 e 4 estejam livres."
+        }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Marque V ou F em cada afirmação e depois corrija.",
+      "itens": [
+        { "frase": "Mudar o tipo de uma partição para `82` no fdisk já a deixa pronta para ser usada como swap.", "resposta": false, "justif": "O tipo é só uma etiqueta. Falta `mkswap` (e depois `swapon`)." },
+        { "frase": "No fdisk, sair com `q` descarta todas as alterações feitas na sessão.", "resposta": true, "justif": "Tudo estava só na memória; nada foi gravado." },
+        { "frase": "No parted, as alterações só são gravadas quando você digita `quit`.", "resposta": false, "justif": "O parted grava **cada comando na hora**. `quit` só sai." },
+        { "frase": "`mkfs -t ext4 /dev/sdb1` e `mkfs.ext4 /dev/sdb1` produzem o mesmo resultado.", "resposta": true, "justif": "`mkfs` é uma fachada que chama `mkfs.ext4`." },
+        { "frase": "Sem a opção `-t`, o `mkfs` cria um ext4.", "resposta": false, "justif": "O padrão é **ext2**." },
+        { "frase": "Uma tabela MBR permite no máximo 4 partições primárias.", "resposta": true, "justif": "Para ter mais, uma delas vira **estendida** com lógicas dentro." },
+        { "frase": "Partições lógicas também existem em discos GPT.", "resposta": false, "justif": "Estendida/lógica é conceito exclusivo da MBR. A GPT tem 128 entradas iguais." },
+        { "frase": "Um sistema de arquivos XFS pode ser reduzido de tamanho.", "resposta": false, "justif": "XFS só **cresce** (`xfs_growfs`). ext4 cresce e encolhe." },
+        { "frase": "Abrir um disco MBR no gdisk e sair com `q` converte a tabela para GPT.", "resposta": false, "justif": "A conversão é só na memória; vira real apenas com `w`." },
+        { "frase": "O VFAT não guarda dono nem permissões Unix dos arquivos.", "resposta": true, "justif": "Dono e permissões são simulados na montagem (`uid=`, `umask=`)." }
+      ]
+    },
+
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — GPT com parted e gdisk, XFS e partprobe",
+      "consigna": "Agora o `sdc`: um disco antigo, **MBR**, com uma partição que ainda guarda um ext4 rotulado `dados`. Você vai convertê-lo para GPT. Depois, vai usar o espaço livre no fim do `sda` — o disco do sistema, **em uso**.",
+      "banner": "Shell simulado — os comandos de disco exigem `sudo`. Ctrl+C aborta um programa interativo sem gravar.",
+      "cenario": "Discos: sda (sistema, 9.5 GiB livres no fim), sdb (vazio), sdc (MBR antigo com ext4).",
+      "tarefas": [
+        {
+          "enunciado": "Olhe a tabela do `/dev/sdc` com o `gdisk`, **sem** entrar no modo interativo. Repare no aviso de conversão.",
+          "dica": "`-l`",
+          "resposta": "sudo gdisk -l /dev/sdc",
+          "verificacoes": [{ "tipo": "saida", "contem": "MBR: MBR only" }]
+        },
+        {
+          "enunciado": "Com o `parted`, crie uma tabela **GPT** nova no `/dev/sdc` (a antiga será destruída na hora).",
+          "dica": "`mklabel gpt` — sem `-s` ele pergunta `Yes/No?`",
+          "resposta": "sudo parted /dev/sdc mklabel gpt  →  Yes",
+          "verificacoes": [{ "tipo": "tabela", "dev": "/dev/sdc", "rotulo": "gpt" }]
+        },
+        {
+          "enunciado": "Ainda com o `parted`, crie a partição 1 chamada `dados`, de **1MiB a 4GiB**. Depois rode `print` e repare na coluna *File system*.",
+          "dica": "`mkpart NOME [FS] INÍCIO FIM` — em GPT o primeiro argumento é o nome",
+          "resposta": "sudo parted /dev/sdc mkpart dados ext4 1MiB 4GiB  →  sudo parted /dev/sdc print",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sdc1", "minMiB": 4000, "maxMiB": 4096, "kernel": true }]
+        },
+        {
+          "enunciado": "Com o `gdisk`, crie a partição 2 com **2 GiB** e tipo **Linux LVM**.",
+          "dica": "`n`, Enter, Enter, `+2G`, código `8E00`, depois `w` e `Y`",
+          "resposta": "sudo gdisk /dev/sdc  →  n · ↵ · ↵ · +2G · 8E00 · w · Y",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sdc2", "ptipo": "lvm", "minMiB": 2048, "maxMiB": 2048, "kernel": true }]
+        },
+        {
+          "enunciado": "Formate `/dev/sdc1` como **XFS** com o rótulo `arquivo`. (O ext4 velho ainda está naquele setor: leia a mensagem de erro.)",
+          "dica": "o `mkfs.xfs` exige uma opção para sobrescrever",
+          "resposta": "sudo mkfs.xfs -f -L arquivo /dev/sdc1",
+          "verificacoes": [{ "tipo": "fs", "dev": "/dev/sdc1", "fstipo": "xfs", "label": "arquivo" }]
+        },
+        {
+          "enunciado": "Com o `fdisk`, crie a partição 3 no `/dev/sda` ocupando todo o espaço livre, e grave. Confira com `lsblk` se ela apareceu.",
+          "dica": "`n`, Enter, Enter, Enter, `w` — e leia o aviso",
+          "resposta": "sudo fdisk /dev/sda  →  n · ↵ · ↵ · ↵ · w",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sda3" }]
+        },
+        {
+          "enunciado": "O kernel ainda não conhece `/dev/sda3`. Faça-o reler a tabela sem reiniciar.",
+          "resposta": "sudo partprobe /dev/sda",
+          "verificacoes": [{ "tipo": "particao", "dev": "/dev/sda3", "kernel": true }]
+        },
+        {
+          "enunciado": "Formate `/dev/sda3` como **ext4** com o rótulo `backup` e confira tudo com `lsblk -f`.",
+          "resposta": "sudo mkfs.ext4 -L backup /dev/sda3  →  lsblk -f",
+          "verificacoes": [{ "tipo": "fs", "dev": "/dev/sda3", "fstipo": "ext4", "label": "backup" }]
+        }
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "mkfs ", "respostas": ["-t"], "depois": " xfs /dev/sdb1", "dica": "escolhe o tipo" },
+        { "antes": "mkfs.ext4 ", "respostas": ["-L"], "depois": " dados /dev/sdb1", "dica": "rótulo" },
+        { "antes": "mkfs.vfat ", "respostas": ["-n"], "depois": " BOOT /dev/sda1", "dica": "rótulo no vfat" },
+        { "antes": "mkfs.vfat ", "respostas": ["-F"], "depois": " 32 /dev/sda1", "dica": "tipo de FAT" },
+        { "antes": "mkfs.xfs ", "respostas": ["-f"], "depois": " /dev/sdc1", "dica": "sobrescreve um fs existente" },
+        { "antes": "mke2fs ", "respostas": ["-j"], "depois": " /dev/sdb1", "dica": "journal: vira ext3" },
+        { "antes": "parted ", "respostas": ["-s"], "depois": " /dev/sdb mklabel gpt", "dica": "nunca pergunta" },
+        { "antes": "parted /dev/sdb mklabel ", "respostas": ["msdos"], "depois": "", "dica": "o nome da tabela MBR no parted" },
+        { "antes": "gdisk ", "respostas": ["-l"], "depois": " /dev/sdc", "dica": "lista e sai" },
+        { "antes": "swapon ", "respostas": ["--show", "-s"], "depois": "", "dica": "lista as swaps ativas" },
+        { "antes": "lsblk ", "respostas": ["-f", "--fs"], "depois": "", "dica": "mostra FSTYPE, LABEL e UUID" }
+      ]
+    },
+
+    {
+      "id": "s16",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 104.1",
+      "consigna": "Dez questões cobrindo o objetivo inteiro. Mire 80% ou mais.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando cria um sistema de arquivos ext4 em `/dev/sdb1`?",
+          "opcoes": ["`mkfs /dev/sdb1`", "`mkfs -t ext4 /dev/sdb1`", "`fdisk -t ext4 /dev/sdb1`", "`format ext4 /dev/sdb1`"],
+          "resposta": 1,
+          "explicacao": "`mkfs` sem `-t` criaria ext2. O fdisk não formata."
+        },
+        {
+          "pergunta": "Qual é a sequência correta para começar a usar uma nova partição `/dev/sdb2` como swap?",
+          "opcoes": ["`swapon /dev/sdb2`", "`mkswap /dev/sdb2` e depois `swapon /dev/sdb2`", "`mkfs -t swap /dev/sdb2`", "`fdisk` com tipo 82 basta"],
+          "resposta": 1,
+          "explicacao": "`mkswap` grava o cabeçalho; `swapon` ativa. `mkfs -t swap` não existe."
+        },
+        {
+          "pergunta": "Um disco de **4 TiB** deve ser usado inteiro numa única partição. Que tabela de partição usar?",
+          "opcoes": ["MBR com uma partição primária", "MBR com uma partição estendida", "GPT", "Qualquer uma"],
+          "resposta": 2,
+          "explicacao": "A MBR para em 2 TiB com setores de 512 bytes."
+        },
+        {
+          "pergunta": "Qual opção do `mkfs.vfat` define o **rótulo** do volume?",
+          "opcoes": ["`-L`", "`-n`", "`-F`", "`-l`"],
+          "resposta": 1,
+          "explicacao": "No vfat é `-n` (name). `-F` escolhe o tipo de FAT. `-L` é o rótulo no ext, xfs e btrfs."
+        },
+        {
+          "pergunta": "Qual afirmação sobre o `parted` está correta?",
+          "opcoes": [
+            "Ele só funciona com tabelas GPT",
+            "As alterações só são gravadas com o comando `write`",
+            "As alterações são gravadas imediatamente, comando a comando",
+            "`mkpart` formata a partição com o tipo informado"
+          ],
+          "resposta": 2,
+          "explicacao": "Não há `write` no parted. E `mkpart … ext4 …` não formata nada."
+        },
+        {
+          "pergunta": "Na tabela MBR, qual é o código hexadecimal de uma partição Linux comum?",
+          "opcoes": ["`82`", "`83`", "`8e`", "`fd`"],
+          "resposta": 1,
+          "explicacao": "`83` Linux, `82` swap, `8e` LVM, `fd` RAID."
+        },
+        {
+          "pergunta": "`mkfs.xfs /dev/sdc1` falha com *appears to contain an existing filesystem (ext4)*. O que fazer para formatar mesmo assim?",
+          "opcoes": ["`mkfs.xfs -F /dev/sdc1`", "`mkfs.xfs -f /dev/sdc1`", "`mkfs.xfs --yes /dev/sdc1`", "rodar `wipe` antes"],
+          "resposta": 1,
+          "explicacao": "No XFS é `-f` minúsculo. No `mke2fs` é `-F` maiúsculo."
+        },
+        {
+          "pergunta": "Qual sistema de arquivos oferece nativamente **snapshots** e **subvolumes**?",
+          "opcoes": ["ext4", "XFS", "Btrfs", "VFAT"],
+          "resposta": 2,
+          "explicacao": "Btrfs é *copy-on-write*, com subvolumes, snapshots, compressão e checksums."
+        },
+        {
+          "pergunta": "Qual é o código de tipo **padrão** de uma partição nova no `gdisk`?",
+          "opcoes": ["`0700`", "`8200`", "`8300`", "`EF00`"],
+          "resposta": 2,
+          "explicacao": "`8300` = Linux filesystem."
+        },
+        {
+          "pergunta": "Qual destes **não** é um limite real do sistema de arquivos VFAT (FAT32)?",
+          "opcoes": [
+            "Arquivos com no máximo 4 GiB",
+            "Não armazena permissões Unix",
+            "Não armazena dono (UID) dos arquivos",
+            "Não pode ser lido pelo Windows"
+          ],
+          "resposta": 3,
+          "explicacao": "Ser lido por tudo (Windows, macOS, firmware UEFI) é justamente a vantagem do FAT."
+        }
+      ]
+    },
+
+    {
+      "id": "s17",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Por que existe um limite de 4 partições primárias na MBR, e qual é o contorno?",
+        "Qual é a diferença de comportamento entre o `fdisk` e o `parted` na hora de gravar? Qual deles é mais perigoso para quem está experimentando?",
+        "Depois de criar uma partição, quais são os passos para ela virar um ext4 utilizável? E para virar swap ativa?",
+        "Por que `/dev/sda3` pode \"não existir\" logo depois de você criá-la no fdisk, e como resolver?"
+      ],
+      "minPalavras": 60,
+      "gabarito": [
+        "A tabela da MBR fica no setor 0 e tem só **4 entradas de 16 bytes**. O contorno é transformar uma delas em **estendida**, que contém **lógicas** numeradas a partir de 5. GPT não tem esse limite (128 entradas).",
+        "O **fdisk** guarda tudo na memória e só grava com **`w`** (`q` desiste). O **parted** grava **cada comando na hora**, então um `mklabel` ou `rm` errado não tem volta. O parted é o mais perigoso.",
+        "ext4: **`mkfs.ext4 /dev/sdXN`** (ou `mkfs -t ext4`), depois montar (104.3). Swap: **`mkswap /dev/sdXN`** e **`swapon /dev/sdXN`**. O tipo da partição (`83`/`82`) é só uma etiqueta.",
+        "Se o disco está em uso, o kernel não consegue reler a tabela (*Device or resource busy*) e continua com a antiga. **`partprobe /dev/sda`** (ou `partx -u`, ou reiniciar) atualiza a visão do kernel."
+      ]
+    },
+
+    {
+      "id": "s18",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "MBR: 4 primárias, lógicas a partir de 5",
+        "MBR: limite de 2 TiB",
+        "GPT: 128 partições, cópia no fim do disco",
+        "MBR protetora",
+        "/dev/nvme0n1p1",
+        "fdisk: m p n d t l a o g w q",
+        "fdisk grava só no w",
+        "parted grava na hora",
+        "parted: msdos × fdisk: dos",
+        "parted: unidade padrão MB",
+        "mkpart não formata",
+        "parted -s",
+        "gdisk: 8300 / 8200 / 8E00 / EF00 / EF02",
+        "gdisk converte MBR na memória",
+        "tipos 83 / 82 / 8e / fd / 5",
+        "partprobe e Device or resource busy",
+        "mkfs sem -t = ext2",
+        "mkfs -t ext4 = mkfs.ext4 = mke2fs -t ext4",
+        "mke2fs -j = ext3",
+        "-L rótulo (ext, xfs) × -n (vfat)",
+        "mkfs.vfat -F 32",
+        "mkfs.xfs -f",
+        "XFS não encolhe",
+        "Btrfs: snapshots e subvolumes",
+        "VFAT: 4 GiB e sem permissões",
+        "mkswap → swapon",
+        "swapon --show / -s / /proc/swaps",
+        "arquivo de swap com dd",
+        "lsblk -f × blkid"
+      ]
+    }
+  ]
+}

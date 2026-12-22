@@ -1,0 +1,693 @@
+{
+ "id": "g1",
+ "titulo": "Prova completa 1 — LPIC-1 101-500",
+ "minutos": 90,
+ "questoes": [
+  {
+   "p": "Qual comando muda para o diretório pessoal do usuário atual?",
+   "a": [
+    "`cd ~`",
+    "`cd -`",
+    "`cd ..`",
+    "`cd /`"
+   ],
+   "r": 0,
+   "e": "`cd` sozinho também. `cd -` volta ao diretório anterior (`$OLDPWD`).",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual comando atualiza a lista de pacotes disponíveis a partir dos repositórios?",
+   "a": [
+    "`apt-get upgrade`",
+    "`apt-get update`",
+    "`apt-get dist-upgrade`",
+    "`dpkg --update`"
+   ],
+   "r": 1,
+   "e": "`update` só baixa os índices; `upgrade` atualiza os pacotes instalados.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual é o tamanho máximo de disco endereçável por uma tabela MBR com setores de 512 bytes?",
+   "a": [
+    "2 GiB",
+    "2 TiB",
+    "16 TiB",
+    "8 ZiB"
+   ],
+   "r": 1,
+   "e": "Endereços de 32 bits × 512 bytes = 2 TiB. Acima disso, GPT.",
+   "o": "104.1"
+  },
+  {
+   "p": "Qual a diferença entre `dpkg -r` e `dpkg -P`?",
+   "a": [
+    "Nenhuma",
+    "`-r` remove o pacote mas mantém os arquivos de configuração; `-P` (purge) remove também a configuração",
+    "`-r` é recursivo",
+    "`-P` só mostra o que seria removido"
+   ],
+   "r": 1,
+   "e": "Idem `apt remove` × `apt purge`.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando mostra o caminho completo do binário que seria executado ao digitar `python3`?",
+   "r": [
+    "which python3",
+    "type python3",
+    "command -v python3"
+   ],
+   "e": "`which` procura no PATH.",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando remove um módulo **e os módulos dos quais ele depende** que não estão mais em uso?",
+   "a": [
+    "`rmmod -r modulo`",
+    "`modprobe -r modulo`",
+    "`insmod -d modulo`",
+    "`depmod -r modulo`"
+   ],
+   "r": 1,
+   "e": "`modprobe -r` faz o inverso de `modprobe`. `rmmod` remove só o módulo indicado.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual é a ordem correta do processo de boot de um PC com BIOS?",
+   "a": [
+    "Kernel → BIOS → GRUB → init",
+    "BIOS/POST → bootloader (MBR) → kernel + initramfs → init (PID 1)",
+    "GRUB → BIOS → init → kernel",
+    "BIOS → init → kernel → bootloader"
+   ],
+   "r": 1,
+   "e": "Firmware faz o POST, carrega o bootloader do MBR (ou da ESP, em UEFI), que carrega o kernel e o initramfs; o kernel inicia o PID 1 (`systemd` ou SysV `init`).",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual comando lista o conteúdo de `backup.tar.bz2` sem extraí-lo?",
+   "a": [
+    "`tar tjf backup.tar.bz2`",
+    "`tar xjf backup.tar.bz2`",
+    "`tar -l backup.tar.bz2`",
+    "`bzip2 -l backup.tar.bz2`"
+   ],
+   "r": 0,
+   "e": "`t` = list. O GNU tar detecta a compressão sozinho na leitura, então `tar tf` também funciona.",
+   "o": "103.3"
+  },
+  {
+   "p": "O que acontece com o arquivo original ao rodar `gzip relatorio.txt`?",
+   "a": [
+    "Ele é mantido e `relatorio.txt.gz` é criado",
+    "Ele é **substituído** por `relatorio.txt.gz`",
+    "Nada; o gzip só mostra na tela",
+    "Ele é movido para `/tmp`"
+   ],
+   "r": 1,
+   "e": "Para manter o original: `gzip -k`, ou `gzip -c arq > arq.gz`.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual comando mostra as linhas de `/etc/passwd` que **não** contêm `nologin`?",
+   "r": [
+    "grep -v nologin /etc/passwd",
+    "grep -v 'nologin' /etc/passwd",
+    "grep -v \"nologin\" /etc/passwd"
+   ],
+   "e": "`-v` inverte a seleção.",
+   "o": "103.7"
+  },
+  {
+   "p": "Qual comando executa `rm` para cada arquivo encontrado, um nome por vez, com `xargs`?",
+   "a": [
+    "`find . -name '*.tmp' | xargs -n 1 rm`",
+    "`find . -name '*.tmp' | xargs -1 rm`",
+    "`find . -name '*.tmp' | xargs -I rm`",
+    "`find . -name '*.tmp' | xargs --one rm`"
+   ],
+   "r": 0,
+   "e": "`-n N` = N argumentos por execução. `-I {}` substitui o marcador.",
+   "o": "103.4"
+  },
+  {
+   "p": "Quais duas formas executam o script `./teste.sh`, no diretório atual, **dentro do shell atual** (alterando suas variáveis)? (Escolha DUAS.)",
+   "a": [
+    "`source teste.sh`",
+    "`. teste.sh`",
+    "`bash teste.sh`",
+    "`./teste.sh`",
+    "`exec teste.sh`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`bash teste.sh` e `./teste.sh` rodam num shell filho. `exec` substitui o shell atual pelo programa.",
+   "o": "103.1"
+  },
+  {
+   "p": "Quais dois comandos removem **também os arquivos de configuração** do pacote? (Escolha DUAS.)",
+   "a": [
+    "`apt-get purge pacote`",
+    "`dpkg -P pacote`",
+    "`apt-get remove pacote`",
+    "`dpkg -r pacote`",
+    "`apt-get clean pacote`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`apt-get remove --purge` também. `clean` limpa o cache de `.deb` baixados.",
+   "o": "102.4"
+  },
+  {
+   "p": "No `fdisk`, qual comando de menu **grava** a tabela no disco e sai?",
+   "a": [
+    "`q`",
+    "`w`",
+    "`s`",
+    "`x`"
+   ],
+   "r": 1,
+   "e": "`q` sai **sem** gravar; até o `w`, nada é alterado no disco.",
+   "o": "104.1"
+  },
+  {
+   "p": "Em qual diretório ficam os arquivos `.repo` do YUM/DNF?",
+   "r": [
+    "/etc/yum.repos.d",
+    "/etc/yum.repos.d/"
+   ],
+   "e": "Cada `.repo` tem seções `[id]` com `baseurl=`, `enabled=` e `gpgcheck=`.",
+   "o": "102.5"
+  },
+  {
+   "p": "No vi, como ir para a **última** linha do arquivo?",
+   "a": [
+    "`G`",
+    "`gg`",
+    "`$`",
+    "`:0`"
+   ],
+   "r": 0,
+   "e": "`gg` (ou `1G`, `:1`) vai à primeira; `$` vai ao fim da **linha**; `10G` ou `:10` à linha 10.",
+   "o": "103.8"
+  },
+  {
+   "p": "Quais duas diretivas do GRUB Legacy definem, respectivamente, a entrada padrão e o tempo de espera? (Escolha DUAS.)",
+   "a": [
+    "`default`",
+    "`timeout`",
+    "`GRUB_DEFAULT`",
+    "`menuentry`",
+    "`set root`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "No GRUB 2 viram `GRUB_DEFAULT` e `GRUB_TIMEOUT` em `/etc/default/grub`; `menuentry` é sintaxe do grub.cfg.",
+   "o": "102.2"
+  },
+  {
+   "p": "Qual comando verifica um ext4 em `/dev/sdb1` **sem fazer nenhuma alteração**?",
+   "a": [
+    "`fsck -n /dev/sdb1`",
+    "`fsck -y /dev/sdb1`",
+    "`fsck -p /dev/sdb1`",
+    "`fsck -f /dev/sdb1`"
+   ],
+   "r": 0,
+   "e": "`-y` corrige tudo; `-p` corrige o seguro; `-f` força a verificação.",
+   "o": "104.2"
+  },
+  {
+   "p": "Quais dois globs casam com `foto.JPG` e `foto.jpg`? (Escolha DUAS.)",
+   "a": [
+    "`foto.[jJ][pP][gG]`",
+    "`foto.*`",
+    "`foto.jpg`",
+    "`foto.[!j]*`",
+    "`foto.?`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Globs diferenciam maiúsculas de minúsculas. `[!j]*` exclui o que começa com `j`.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual permissão é necessária num **diretório** para poder entrar nele (`cd`) e acessar arquivos dentro?",
+   "a": [
+    "`r`",
+    "`w`",
+    "`x`",
+    "`t`"
+   ],
+   "r": 2,
+   "e": "Em diretório: `r` lista nomes, `w` cria/apaga entradas (com `x`), `x` atravessa.",
+   "o": "104.5"
+  },
+  {
+   "p": "Quais dois comandos mostram mensagens do boot atual num sistema com systemd? (Escolha DUAS.)",
+   "a": [
+    "`journalctl -b`",
+    "`dmesg`",
+    "`lsmod -b`",
+    "`systemctl boot`",
+    "`cat /etc/inittab`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`journalctl -b` (o boot atual; `-b -1` o anterior) e `dmesg` (só as do kernel).",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual comando dá ao dono permissão de leitura, escrita e execução, e ao grupo e aos outros apenas leitura e execução, em `script.sh`?",
+   "r": [
+    "chmod 755 script.sh",
+    "chmod u=rwx,go=rx script.sh",
+    "chmod u=rwx,g=rx,o=rx script.sh"
+   ],
+   "e": "r=4, w=2, x=1: 7 = rwx, 5 = r-x.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual comando atualiza o banco de dados usado pelo `locate`?",
+   "r": [
+    "updatedb"
+   ],
+   "e": "Configuração em `/etc/updatedb.conf` (`PRUNEPATHS` exclui diretórios).",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando mostra os volumes lógicos do LVM?",
+   "a": [
+    "`pvs`",
+    "`vgs`",
+    "`lvs`",
+    "`lsblk -l`"
+   ],
+   "r": 2,
+   "e": "`pvs`/`pvdisplay`, `vgs`/`vgdisplay`, `lvs`/`lvdisplay`. O objetivo pede só noção básica de LVM.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual comando converte todas as letras minúsculas de `arq.txt` em maiúsculas, mostrando na tela?",
+   "a": [
+    "`tr a-z A-Z arq.txt`",
+    "`tr 'a-z' 'A-Z' < arq.txt`",
+    "`sed 'a-z/A-Z' arq.txt`",
+    "`cut --upper arq.txt`"
+   ],
+   "r": 1,
+   "e": "O `tr` **não aceita nome de arquivo**: só lê da entrada padrão.",
+   "o": "103.2"
+  },
+  {
+   "p": "Qual comando mostra os PIDs dos processos cujo nome casa com `sshd`?",
+   "r": [
+    "pgrep sshd"
+   ],
+   "e": "`pgrep -l` mostra também os nomes; `-u` filtra por usuário.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando conta quantas linhas de `log` contêm `error`, ignorando maiúsculas e minúsculas?",
+   "r": [
+    "grep -ic error log",
+    "grep -ci error log",
+    "grep -i -c error log",
+    "grep -c -i error log"
+   ],
+   "e": "`-c` conta linhas, não ocorrências.",
+   "o": "103.7"
+  },
+  {
+   "p": "Qual comando muda o sistema **agora** para o modo gráfico, com systemd?",
+   "a": [
+    "`systemctl set-default graphical.target`",
+    "`systemctl isolate graphical.target`",
+    "`systemctl enable graphical.target`",
+    "`init graphical`"
+   ],
+   "r": 1,
+   "e": "`isolate` troca já; `set-default` só altera o padrão do próximo boot.",
+   "o": "101.3"
+  },
+  {
+   "p": "No vi, o que faz `:w novo.txt`?",
+   "a": [
+    "Renomeia o arquivo atual",
+    "Grava o conteúdo atual num arquivo **novo** chamado `novo.txt`",
+    "Abre `novo.txt` para edição",
+    "Acrescenta ao fim de `novo.txt`"
+   ],
+   "r": 1,
+   "e": "`:e arq` abre outro arquivo; `:r arq` insere o conteúdo de outro.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual comando do `screen` reconecta a uma sessão desanexada?",
+   "a": [
+    "`screen -r`",
+    "`screen -d`",
+    "`screen -ls`",
+    "`screen -x -new`"
+   ],
+   "r": 0,
+   "e": "`screen -ls` lista; `Ctrl+A d` desanexa. No tmux: `tmux attach` e `Ctrl+B d`.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando lista os nomes e números de todos os sinais?",
+   "r": [
+    "kill -l"
+   ],
+   "e": "`kill -l 15` → `TERM`.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando mostra o niceness dos processos numa coluna `NI`?",
+   "a": [
+    "`ps -l`",
+    "`ps -f`",
+    "`jobs -n`",
+    "`free -n`"
+   ],
+   "r": 0,
+   "e": "Também `ps -o pid,ni,cmd` e o `top`.",
+   "o": "103.6"
+  },
+  {
+   "p": "Por que é importante gerar um novo **D-Bus machine ID** e novas chaves SSH de host ao clonar uma VM a partir de um modelo?",
+   "a": [
+    "Para economizar disco",
+    "Porque esses identificadores devem ser únicos; clones com os mesmos IDs geram conflitos e problemas de segurança",
+    "Porque o hipervisor exige",
+    "Porque o kernel não inicia sem isso"
+   ],
+   "r": 1,
+   "e": "Ex.: `/etc/machine-id` (`systemd-machine-id-setup`) e `/etc/ssh/ssh_host_*`. Ferramentas como `virt-sysprep` e o **cloud-init** cuidam disso.",
+   "o": "102.6"
+  },
+  {
+   "p": "Qual comando descarta as mensagens de erro de `find / -name passwd`?",
+   "r": [
+    "find / -name passwd 2> /dev/null",
+    "find / -name passwd 2>/dev/null"
+   ],
+   "e": "O descritor 2 é o stderr; `/dev/null` descarta tudo.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual é a principal razão para colocar `/var` numa partição separada em um servidor?",
+   "a": [
+    "Acelerar o boot",
+    "Evitar que logs ou filas crescendo sem controle lotem o `/`",
+    "O `/var` precisa ser FAT",
+    "Permitir que ele seja montado somente leitura"
+   ],
+   "r": 1,
+   "e": "`/var` guarda dados variáveis: logs, spool de e-mail e impressão, caches, bancos.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual comando remove a variável `TMPDIR` do ambiente do shell atual?",
+   "r": [
+    "unset TMPDIR"
+   ],
+   "e": "`unset` sem `$`. `TMPDIR=` deixaria a variável existindo, vazia.",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual é a faixa de valores de *niceness* no Linux?",
+   "a": [
+    "0 a 99",
+    "-20 a 19",
+    "-19 a 20",
+    "1 a 40"
+   ],
+   "r": 1,
+   "e": "-20 é a prioridade mais alta (menos \"gentil\"); 19 a mais baixa. O padrão é 0.",
+   "o": "103.6"
+  },
+  {
+   "p": "Qual comando monta todos os sistemas de arquivos listados no `/etc/fstab` (exceto os com `noauto`)?",
+   "r": [
+    "mount -a"
+   ],
+   "e": "Útil para testar o fstab depois de editá-lo, antes de reiniciar.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual daemon cria dinamicamente os arquivos em `/dev` quando um dispositivo é conectado (coldplug/hotplug), seguindo regras em `/etc/udev/rules.d/`?",
+   "r": [
+    "udev",
+    "udevd",
+    "systemd-udevd"
+   ],
+   "e": "O **udev** recebe eventos do kernel (uevents) e cria os nós em `/dev`, que é um **devtmpfs**. `udevadm monitor` mostra os eventos ao vivo.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual afirmação sobre **hard links** é verdadeira?",
+   "a": [
+    "Podem apontar para diretórios e atravessar sistemas de arquivos",
+    "Compartilham o mesmo inode do arquivo original e não podem atravessar sistemas de arquivos",
+    "Deixam de funcionar quando o original é apagado",
+    "Têm permissões próprias, diferentes do original"
+   ],
+   "r": 1,
+   "e": "Os dados só são liberados quando o último link (nome) é removido. Não é possível criar hard link para diretório.",
+   "o": "104.6"
+  },
+  {
+   "p": "Qual target do systemd equivale ao runlevel 3 (multiusuário, sem interface gráfica)?",
+   "r": [
+    "multi-user.target",
+    "multi-user"
+   ],
+   "e": "runlevel 5 → `graphical.target`; 1 → `rescue.target`; 0 → `poweroff.target`; 6 → `reboot.target`.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual é a extensão típica de uma biblioteca compartilhada no Linux e de uma estática?",
+   "a": [
+    "`.dll` e `.lib`",
+    "`.so` e `.a`",
+    "`.a` e `.so`",
+    "`.ko` e `.o`"
+   ],
+   "r": 1,
+   "e": "*Shared object* (`libz.so.1`) e *archive* (`libz.a`, ligada dentro do executável).",
+   "o": "102.3"
+  },
+  {
+   "p": "Qual comando mostra o UUID e o tipo de sistema de arquivos de cada dispositivo de bloco?",
+   "a": [
+    "`blkid`",
+    "`mount -u`",
+    "`fdisk -u`",
+    "`df -u`"
+   ],
+   "r": 0,
+   "e": "`lsblk -f` também mostra.",
+   "o": "104.3"
+  },
+  {
+   "p": "O que a regex `[^0-9]` casa?",
+   "a": [
+    "Linhas que começam com dígito",
+    "Um caractere que **não** é dígito",
+    "Qualquer dígito",
+    "Nada; é inválida"
+   ],
+   "r": 1,
+   "e": "`^` dentro dos colchetes, no início, nega a classe.",
+   "o": "103.7"
+  },
+  {
+   "p": "No bash, o que `!!` faz?",
+   "a": [
+    "Nega o último status",
+    "Repete o último comando",
+    "Executa o comando como root",
+    "Mostra o histórico inteiro"
+   ],
+   "r": 1,
+   "e": "`sudo !!` é o uso clássico. `!$` = último argumento do comando anterior; `!n` = comando n do histórico.",
+   "o": "103.1"
+  },
+  {
+   "p": "Quais dois comandos removem um pacote em sistemas RPM? (Escolha DUAS.)",
+   "a": [
+    "`rpm -e pacote`",
+    "`yum remove pacote`",
+    "`rpm -r pacote`",
+    "`yum purge pacote`",
+    "`rpm -d pacote`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`yum erase` também. No RPM não existe `-r` de remoção.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual comando cria a árvore `a/b/c` de uma vez, criando os diretórios intermediários?",
+   "r": [
+    "mkdir -p a/b/c",
+    "mkdir --parents a/b/c"
+   ],
+   "e": "Sem `-p`: *No such file or directory*.",
+   "o": "103.3"
+  },
+  {
+   "p": "O que `sed 's/erro/ERRO/g' log.txt` faz?",
+   "a": [
+    "Altera o arquivo, trocando a primeira ocorrência de cada linha",
+    "Mostra na saída o arquivo com todas as ocorrências de `erro` trocadas por `ERRO`, sem alterar o arquivo",
+    "Apaga as linhas com erro",
+    "Conta quantas vezes `erro` aparece"
+   ],
+   "r": 1,
+   "e": "Sem `-i`, o sed só escreve na saída padrão. `g` = todas as ocorrências na linha.",
+   "o": "103.2"
+  },
+  {
+   "p": "Qual comando consulta qual pacote RPM instalado contém o arquivo `/etc/ssh/sshd_config`?",
+   "r": [
+    "rpm -qf /etc/ssh/sshd_config"
+   ],
+   "e": "`-q` consulta, `-f` *file*. `rpm -ql pacote` lista os arquivos do pacote.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual comando agenda o desligamento do sistema para daqui a 10 minutos, avisando os usuários conectados?",
+   "a": [
+    "`shutdown -h +10 \"Manutenção\"`",
+    "`halt 10`",
+    "`poweroff -t 10`",
+    "`shutdown -c 10`"
+   ],
+   "r": 0,
+   "e": "`shutdown -r` reinicia; `-c` **cancela** um desligamento agendado; `now` é imediato; `hh:mm` hora exata.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando grava em `arq.txt` a saída de `cmd` e, ao mesmo tempo, passa-a adiante no pipe para `grep erro`?",
+   "r": [
+    "cmd | tee arq.txt | grep erro"
+   ],
+   "e": "O `tee` copia a entrada para o arquivo e para a saída.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual comando altera o dono de `relatorio.pdf` para `ana` e o grupo para `financeiro` ao mesmo tempo?",
+   "r": [
+    "chown ana:financeiro relatorio.pdf",
+    "chown ana.financeiro relatorio.pdf"
+   ],
+   "e": "`chown :grupo` muda só o grupo (como `chgrp`); `-R` recursivo.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual operador envia stdout **e** stderr de um comando para o pipe, no bash?",
+   "a": [
+    "`|&`",
+    "`||`",
+    "`&&`",
+    "`>|`"
+   ],
+   "r": 0,
+   "e": "`cmd |& grep x` = `cmd 2>&1 | grep x`. `||` é OU lógico.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual comando monta `/dev/sdc1` em `/mnt/pendrive` como somente leitura?",
+   "r": [
+    "mount -o ro /dev/sdc1 /mnt/pendrive",
+    "mount -r /dev/sdc1 /mnt/pendrive",
+    "mount /dev/sdc1 /mnt/pendrive -o ro"
+   ],
+   "e": "`-r` = `-o ro`.",
+   "o": "104.3"
+  },
+  {
+   "p": "Para que serve o **initramfs**?",
+   "a": [
+    "Guardar a configuração do GRUB",
+    "Fornecer um sistema de arquivos raiz temporário com os módulos e ferramentas necessários para montar o `/` real",
+    "Substituir o kernel em máquinas UEFI",
+    "Armazenar os logs do boot anterior"
+   ],
+   "r": 1,
+   "e": "Ex.: módulos de controladora RAID, LVM ou criptografia que o kernel precisa antes de achar o disco do `/`.",
+   "o": "101.2"
+  },
+  {
+   "p": "Quais duas afirmações são verdadeiras sobre links simbólicos? (Escolha DUAS.)",
+   "a": [
+    "Podem apontar para diretórios",
+    "Podem apontar para arquivos em outro sistema de arquivos",
+    "Compartilham o inode do alvo",
+    "Aumentam o contador de links do alvo",
+    "Só o root pode criá-los"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "O symlink tem inode próprio e guarda apenas o **caminho** do alvo.",
+   "o": "104.6"
+  },
+  {
+   "p": "No modo normal do vi, qual tecla apaga a linha inteira onde está o cursor?",
+   "r": [
+    "dd"
+   ],
+   "e": "`5dd` apaga 5 linhas; `p` cola o que foi apagado.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual utilitário deve ser usado para reparar um sistema de arquivos **XFS**?",
+   "r": [
+    "xfs_repair"
+   ],
+   "e": "`fsck.xfs` não faz nada; `xfs_fsr` desfragmenta; `xfs_db` inspeciona.",
+   "o": "104.2"
+  },
+  {
+   "p": "Qual sinal o `kill` envia quando nenhum é especificado?",
+   "a": [
+    "SIGKILL (9)",
+    "SIGTERM (15)",
+    "SIGHUP (1)",
+    "SIGINT (2)"
+   ],
+   "r": 1,
+   "e": "SIGTERM pode ser tratado ou ignorado; SIGKILL (9) não.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando gera o arquivo de configuração do GRUB 2?",
+   "a": [
+    "`grub-install`",
+    "`grub-mkconfig -o /boot/grub/grub.cfg`",
+    "`grub-setup`",
+    "`lilo`"
+   ],
+   "r": 1,
+   "e": "`grub-install` instala o GRUB no disco (MBR/ESP); `mkconfig` gera o cfg.",
+   "o": "102.2"
+  }
+ ]
+}

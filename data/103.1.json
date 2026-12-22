@@ -1,0 +1,1176 @@
+{
+  "id": "103.1",
+  "titulo": "Work on the command line",
+  "peso": 4,
+  "utilitarios": ["bash", "echo", "env", "export", "pwd", "set", "unset", "type", "which", "man", "uname", "history", ". (source)"],
+  "objetivos": [
+    "Usar comandos e sequências de comandos de uma linha para tarefas básicas",
+    "Usar e modificar o **ambiente do shell**, incluindo definir, referenciar e exportar variáveis",
+    "Usar e editar o **histórico** de comandos",
+    "Invocar comandos que estão **dentro e fora** do `PATH`"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Variável de shell × variável de ambiente",
+      "consigna": "Essa é a distinção que a prova mais cobra neste objetivo. Confundir as duas custa questões diretas e envenena metade das pegadinhas seguintes.",
+      "resumo": "Em uma frase: **variável de shell existe só no shell que a criou; variável de ambiente é herdada pelos processos filhos.** O `export` é o que promove uma na outra.",
+      "blocos": [
+        {
+          "subtitulo": "A sintaxe mínima",
+          "texto": "Criar uma variável não tem comando — é só atribuição. E **não pode haver espaço em volta do `=`**:",
+          "codigo": [
+            "$ MINHA=valor          # variável de SHELL (local a este shell)",
+            "$ export MINHA=valor   # variável de AMBIENTE (herdada pelos filhos)",
+            "",
+            "$ MINHA = valor        # ERRADO: o bash tenta executar o comando 'MINHA'",
+            "bash: MINHA: command not found"
+          ],
+          "aviso": "`VAR = valor` com espaços é uma alternativa errada clássica. Sem espaço nenhum: `VAR=valor`."
+        },
+        {
+          "subtitulo": "A diferença, provada na prática",
+          "texto": "Repare no que acontece quando um **shell filho** entra em cena:",
+          "codigo": [
+            "$ TESTE=abc                  # variável de shell",
+            "$ echo $TESTE",
+            "abc",
+            "$ bash -c 'echo [$TESTE]'    # inicia um shell FILHO",
+            "[]                           # vazio: o filho não herdou nada",
+            "",
+            "$ export TESTE               # promove a variável que já existia",
+            "$ bash -c 'echo [$TESTE]'",
+            "[abc]                        # agora herdou"
+          ],
+          "nota": "`export TESTE` sem `=` não cria nada: ele apenas **marca como exportada** uma variável que já existe (ou cria vazia, se não existir). É por isso que a sequência acima funciona em dois passos.",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "Quem lista o quê — a tabela que você precisa decorar",
+          "texto": "Quatro comandos listam variáveis, e eles **não** são equivalentes:",
+          "tabela": {
+            "cols": ["Comando", "Lista", "Observação"],
+            "linhas": [
+              ["`set`", { "v": "**tudo**: shell + ambiente + **funções**", "cor": "inf" }, "saída enorme; sem argumentos é listagem, com argumentos muda opções do shell"],
+              ["`env`", { "v": "**só** variáveis de ambiente", "cor": "ok" }, "é um binário externo (`/usr/bin/env`), não um builtin"],
+              ["`printenv`", { "v": "só ambiente", "cor": "ok" }, "`printenv VAR` mostra uma só, sem o `NOME=`"],
+              ["`export -p`", { "v": "só as exportadas", "cor": "ok" }, "mesmo conjunto do `env`, formato `declare -x NOME=\"valor\"`"],
+              ["`declare -p`", "variáveis com seus atributos", "builtin do bash; `declare -x` equivale a `export -p`"]
+            ]
+          },
+          "aviso": "Pergunta literal da prova: *\"qual comando lista **apenas** as variáveis de ambiente?\"* → **`env`** (ou `printenv`). **Nunca `set`**, porque `set` lista também variáveis de shell e funções."
+        },
+        {
+          "subtitulo": "`set` tem duas personalidades",
+          "texto": "**Sem** argumentos, `set` lista variáveis. **Com** argumentos, ele liga e desliga opções do shell — um uso totalmente diferente:",
+          "codigo": [
+            "$ set -x        # liga o modo debug: ecoa cada comando antes de executar",
+            "$ set +x        # desliga",
+            "$ set -u        # erro ao usar variável não definida (nounset)",
+            "$ set -e        # aborta o script no primeiro comando que falhar (errexit)",
+            "$ set -o        # lista todas as opções e seu estado on/off",
+            "$ set -o nounset   # forma longa de 'set -u'"
+          ],
+          "aviso": "A inversão que derruba muita gente: **`-` LIGA** a opção e **`+` DESLIGA**. É o contrário da intuição."
+        },
+        {
+          "subtitulo": "Apagar uma variável não é esvaziá-la",
+          "texto": "Duas coisas parecidas e diferentes:",
+          "codigo": [
+            "$ unset MINHA        # REMOVE a variável do shell",
+            "$ MINHA=             # NÃO remove: define como string VAZIA",
+            "",
+            "$ VAZIA=; unset AUSENTE",
+            "$ echo ${VAZIA+existe}    # imprime 'existe' -> a variável está lá",
+            "$ echo ${AUSENTE+existe}  # imprime nada    -> não existe"
+          ],
+          "nota": "`unset` também remove funções e tira a variável do ambiente de uma vez — não existe \"des-exportar\" mantendo o valor (a não ser via `export -n VAR`, que não cai na 101)."
+        },
+        {
+          "subtitulo": "`env` também executa comandos",
+          "texto": "O `env` é mais do que um listador. A forma `env [atribuições] comando` roda o comando com o ambiente modificado **sem tocar no seu shell**:",
+          "codigo": [
+            "$ env VAR=1 comando      # roda 'comando' com VAR=1; seu shell continua sem VAR",
+            "$ env -i comando         # roda com o ambiente COMPLETAMENTE vazio",
+            "$ env -u VAR comando     # roda removendo VAR do ambiente",
+            "",
+            "$ env -i bash -c 'echo [$HOME]'",
+            "[]                       # nem HOME sobrou"
+          ],
+          "nota": "`env -i` é a resposta para qualquer questão que fale em *\"ambiente limpo\"* ou *\"ignorar o ambiente herdado\"*. O `#!/usr/bin/env bash` dos scripts é outro uso do mesmo binário: procurar o `bash` pelo `PATH` em vez de fixar o caminho."
+        },
+        {
+          "subtitulo": "As variáveis de ambiente que a prova cita pelo nome",
+          "tabela": {
+            "cols": ["Variável", "Para que serve"],
+            "linhas": [
+              ["`PATH`", "lista de diretórios onde o shell procura executáveis"],
+              ["`HOME`", "diretório pessoal do usuário; é para onde `cd` sem argumento vai"],
+              ["`PWD` / `OLDPWD`", "diretório atual e o anterior (usado pelo `cd -`)"],
+              ["`SHELL`", "shell de login definido em `/etc/passwd`"],
+              ["`USER` / `LOGNAME`", "nome do usuário"],
+              ["`LANG` / `LC_*`", "idioma e localização (afetam ordenação e mensagens)"],
+              ["`PS1`", "o texto do prompt primário"],
+              ["`TERM`", "tipo de terminal"],
+              ["`EDITOR` / `VISUAL`", "editor padrão usado por `crontab -e`, `visudo` etc."],
+              ["`MANPATH`", "onde o `man` procura as páginas"],
+              ["`HIST*`", "controlam o histórico (seção específica adiante)"]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Quem lista o quê",
+      "consigna": "Clique num comando e depois no balde certo. Se errar, o gabarito explica.",
+      "baldes": [
+        { "id": "tudo", "rotulo": "Lista shell + ambiente + funções" },
+        { "id": "amb", "rotulo": "Lista só o ambiente" },
+        { "id": "outro", "rotulo": "Não lista variáveis" }
+      ],
+      "itens": [
+        { "texto": "set", "balde": "tudo", "explicacao": "sem argumentos lista tudo, inclusive funções" },
+        { "texto": "env", "balde": "amb", "explicacao": "binário externo; só variáveis exportadas" },
+        { "texto": "printenv", "balde": "amb", "explicacao": "equivalente ao env; aceita o nome de uma variável só" },
+        { "texto": "export -p", "balde": "amb", "explicacao": "só as exportadas, no formato declare -x" },
+        { "texto": "declare -p", "balde": "tudo", "explicacao": "builtin do bash: todas as variáveis com seus atributos" },
+        { "texto": "unset", "balde": "outro", "explicacao": "remove variáveis, não lista" },
+        { "texto": "type", "balde": "outro", "explicacao": "diz o que é um comando, não lista variáveis" },
+        { "texto": "echo $PATH", "balde": "outro", "explicacao": "imprime o valor de UMA variável, não a lista" }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — provar que `export` atravessa a fronteira",
+      "consigna": "Terminal simulado com os comandos do 103.1. Digite de verdade: a prova tem questões em que você escreve o comando, sem autocomplete e sem alternativa para chutar. Use ↑ e ↓ para navegar no histórico.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis.",
+      "cenario": "Cenário: você está em ~ como o usuário aluno. Complete as 6 tarefas abaixo.",
+      "tarefas": [
+        {
+          "enunciado": "Crie uma variável **de shell** chamada `TESTE` com o valor `abc` (ainda **sem** exportar).",
+          "dica": "atribuição pura, sem espaço em volta do `=`",
+          "resposta": "TESTE=abc",
+          "verificacoes": [{ "tipo": "var", "nome": "TESTE", "valor": "abc", "exportada": false }]
+        },
+        {
+          "enunciado": "Mostre que um shell **filho** não enxerga essa variável: peça ao `bash` que imprima `[$TESTE]` entre colchetes.",
+          "dica": "`bash -c '…'` — use aspas simples para o `$TESTE` ser expandido lá dentro, não aqui",
+          "resposta": "bash -c 'echo [$TESTE]'",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "bash\\s+-c" },
+            { "tipo": "saida", "contem": "[]" }
+          ]
+        },
+        {
+          "enunciado": "Promova `TESTE` a variável de ambiente e repita o teste do shell filho — agora o valor deve aparecer.",
+          "dica": "`export` com o nome, sem `=`",
+          "resposta": "export TESTE  →  bash -c 'echo [$TESTE]'",
+          "verificacoes": [
+            { "tipo": "var", "nome": "TESTE", "exportada": true },
+            { "tipo": "saida", "contem": "[abc]" }
+          ]
+        },
+        {
+          "enunciado": "Liste **apenas** as variáveis de ambiente.",
+          "dica": "o comando que a prova espera aqui não é `set`",
+          "resposta": "env",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^(env|printenv)(\\s|$)" }]
+        },
+        {
+          "enunciado": "Rode `comando` com `VAR=1` **sem alterar o seu shell**: imprima `[$VAR]` num bash filho com `VAR` valendo `1`, e confirme depois que o seu shell continua sem `VAR`.",
+          "dica": "`env VAR=1 …` ou o prefixo de atribuição direto antes do comando",
+          "resposta": "env VAR=1 bash -c 'echo [$VAR]'",
+          "verificacoes": [
+            { "tipo": "saida", "contem": "[1]" },
+            { "tipo": "semvar", "nome": "VAR" }
+          ]
+        },
+        {
+          "enunciado": "Remova a variável `TESTE` do shell.",
+          "dica": "não é `TESTE=`",
+          "resposta": "unset TESTE",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^unset\\s+TESTE" },
+            { "tipo": "semvar", "nome": "TESTE" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — ambiente e variáveis",
+      "consigna": "Formato *fill-in-the-blank*, igual ao da prova: você escreve o comando exato. Erro de digitação conta como erro.",
+      "itens": [
+        {
+          "tarefa": "Liste **somente** as variáveis de ambiente do shell atual.",
+          "respostas": ["env", "printenv", "export -p", "declare -x"],
+          "explicacao": "`env` e `printenv` mostram só o ambiente. `set` mostraria também variáveis de shell e funções."
+        },
+        {
+          "tarefa": "Mostre o valor da variável `HOME` — só o valor, usando um builtin.",
+          "respostas": ["echo $HOME", "echo \"$HOME\"", "echo ${HOME}"],
+          "dica": "`printenv HOME` também serve, mas aqui a questão pede um builtin",
+          "explicacao": "`echo` é builtin do bash (e também existe como `/bin/echo`)."
+        },
+        {
+          "tarefa": "Acrescente `/opt/meusapp/bin` ao **final** do `PATH`, preservando o conteúdo atual, e torne isso visível aos processos filhos.",
+          "respostas": ["export PATH=$PATH:/opt/meusapp/bin", "export PATH=\"$PATH:/opt/meusapp/bin\"", "export PATH=${PATH}:/opt/meusapp/bin"],
+          "explicacao": "Sem o `$PATH` no meio você **destrói** o PATH e quebra o shell. A ordem importa: no fim tem menor precedência, no início (`/opt/...:$PATH`) tem precedência sobre `/usr/bin`."
+        },
+        {
+          "tarefa": "Execute `./relatorio.sh` com a variável `DEBUG=1` **somente para esse comando**, sem deixar `DEBUG` no seu shell.",
+          "respostas": ["env DEBUG=1 ./relatorio.sh", "DEBUG=1 ./relatorio.sh"],
+          "explicacao": "As duas formas valem. O prefixo de atribuição `VAR=x comando` é a forma nativa do shell; `env VAR=x comando` é a do binário externo."
+        },
+        {
+          "tarefa": "Rode `/usr/bin/meuteste` com o ambiente **completamente vazio**.",
+          "respostas": ["env -i /usr/bin/meuteste", "env --ignore-environment /usr/bin/meuteste"],
+          "explicacao": "`-i` ignora o ambiente herdado. Nem `PATH` nem `HOME` sobrevivem — por isso se usa o caminho absoluto."
+        },
+        {
+          "tarefa": "Remova a variável `PROXY` do shell (não basta esvaziar).",
+          "respostas": ["unset PROXY"],
+          "explicacao": "`PROXY=` definiria string vazia; a variável continuaria existindo."
+        },
+        {
+          "tarefa": "Ligue o modo de depuração do shell, que ecoa cada comando antes de executá-lo.",
+          "respostas": ["set -x", "set -o xtrace"],
+          "explicacao": "`-` liga, `+` desliga. `set +x` volta ao normal."
+        },
+        {
+          "tarefa": "Liste as opções do shell com seu estado `on`/`off`.",
+          "respostas": ["set -o"],
+          "explicacao": "`set -o` sozinho lista; `set -o nome` liga aquela opção; `set +o nome` desliga."
+        }
+      ]
+    },
+
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`PATH`: precedência e como rodar o que está fora dele",
+      "consigna": "O segundo item explícito do objetivo oficial é *\"invocar comandos dentro e fora do PATH\"*. Isso vira questão quase toda prova.",
+      "blocos": [
+        {
+          "subtitulo": "A anatomia do PATH",
+          "texto": "É uma lista de diretórios separados por **dois-pontos**, consultada **da esquerda para a direita**. O primeiro que casar vence:",
+          "codigo": [
+            "$ echo $PATH",
+            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "",
+            "$ export PATH=$PATH:/opt/meusapp/bin      # acrescenta ao FINAL (menor precedência)",
+            "$ export PATH=/opt/meusapp/bin:$PATH      # acrescenta ao INÍCIO (vence os padrões)"
+          ],
+          "aviso": "`export PATH=/opt/bin` — sem o `$PATH` — **substitui** o PATH inteiro. A partir daí nem `ls` funciona. A prova adora oferecer isso como alternativa."
+        },
+        {
+          "subtitulo": "Por que o diretório atual não está no PATH",
+          "texto": "No Linux, `.` **não** faz parte do `PATH` por padrão, e isso é decisão de segurança. Consequência prática:",
+          "codigo": [
+            "$ script.sh",
+            "bash: script.sh: command not found     # mesmo estando no diretório atual!",
+            "",
+            "$ ./script.sh              # correto: caminho relativo explícito",
+            "$ /home/aluno/script.sh    # correto: caminho absoluto",
+            "$ bash script.sh           # correto: passa o arquivo ao interpretador",
+            "$ source script.sh         # roda no shell ATUAL (assunto da seção 13)"
+          ],
+          "nota": "Se `.` estivesse no PATH, bastaria alguém deixar um arquivo chamado `ls` num diretório compartilhado (como `/tmp`) para que você executasse o programa dele achando que era o `ls` real. É exatamente o raciocínio que a prova quer ouvir."
+        },
+        {
+          "subtitulo": "As três formas de invocar algo fora do PATH",
+          "tabela": {
+            "cols": ["Forma", "Quando usar", "Observação"],
+            "linhas": [
+              ["`./arquivo`", "o arquivo está no diretório atual", "precisa de bit de execução (`chmod +x`)"],
+              ["`/caminho/absoluto/arquivo`", "sempre funciona", "não depende de onde você está"],
+              ["`bash arquivo`", "o arquivo **não** tem bit de execução", "o interpretador abre o arquivo como texto"]
+            ]
+          },
+          "texto2": "Sem o bit de execução, `./arquivo` falha com `Permission denied` — mas `bash arquivo` funciona, porque quem precisa de permissão de execução é o `bash`, e o arquivo é lido apenas como entrada.",
+          "aviso": "`Permission denied` em `./script.sh` → falta `chmod +x`. `command not found` em `script.sh` → falta o `./`. São mensagens diferentes para problemas diferentes, e a prova testa se você sabe distinguir."
+        },
+        {
+          "subtitulo": "Hash: o shell memoriza onde achou cada comando",
+          "texto": "O bash guarda em cache o caminho dos comandos já executados. Se você move um binário, o shell pode continuar procurando no lugar velho:",
+          "codigo": [
+            "$ hash             # mostra a tabela de comandos memorizados",
+            "$ hash -r          # limpa a tabela (equivale a 'set +h; set -h')",
+            "$ type -a ls       # mostra todas as ocorrências, inclusive a memorizada"
+          ],
+          "nota": "`hash -r` é a resposta para *\"movi o binário e o shell continua achando o antigo\"*."
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que cada sequência imprime. Se não imprimir nada, deixe em branco. Este é o exercício que mais revela se o conceito entrou.",
+      "itens": [
+        {
+          "enunciado": "O shell está limpo. O que a **última** linha imprime?",
+          "contexto": [
+            "$ COR=azul",
+            "$ bash -c 'echo [$COR]'"
+          ],
+          "linhas": 1,
+          "respostas": ["[]"],
+          "explicacao": "`COR` é variável de **shell**: o `bash -c` abre um processo filho, que recebe só o ambiente exportado. Como `COR` não foi exportada, lá dentro ela é vazia."
+        },
+        {
+          "enunciado": "E agora?",
+          "contexto": [
+            "$ COR=azul",
+            "$ export COR",
+            "$ bash -c 'echo [$COR]'"
+          ],
+          "linhas": 1,
+          "respostas": ["[azul]"],
+          "explicacao": "`export COR` marca a variável já existente como exportada. O filho herda."
+        },
+        {
+          "enunciado": "Preste atenção nas aspas.",
+          "contexto": [
+            "$ NOME=matheus",
+            "$ echo 'Ola $NOME'"
+          ],
+          "linhas": 1,
+          "respostas": ["Ola $NOME"],
+          "explicacao": "Aspas **simples** são literais absolutas: nada é expandido lá dentro, nem variável, nem `$(...)`, nem crase."
+        },
+        {
+          "enunciado": "Duas linhas de saída.",
+          "contexto": [
+            "$ ls /naoexiste 2>/dev/null",
+            "$ echo $?",
+            "$ echo $?"
+          ],
+          "linhas": 2,
+          "respostas": ["2\n0"],
+          "explicacao": "`$?` é o status do **último** comando. O `ls` falhou com 2. O primeiro `echo` imprime 2 — e como esse `echo` deu certo, o segundo `$?` já vale 0. `$?` é volátil: guarde em variável se precisar reusar."
+        },
+        {
+          "enunciado": "O arquivo `def.sh` contém a única linha `VAR=teste`, e tem bit de execução.",
+          "contexto": [
+            "$ ./def.sh",
+            "$ echo \"[$VAR]\""
+          ],
+          "linhas": 1,
+          "respostas": ["[]"],
+          "explicacao": "`./def.sh` roda num **subshell**. A variável nasce e morre lá. Com `source def.sh` a saída seria `[teste]`."
+        },
+        {
+          "enunciado": "Encadeamento condicional.",
+          "contexto": [
+            "$ false && echo A",
+            "$ false || echo B",
+            "$ true && echo C || echo D"
+          ],
+          "linhas": 2,
+          "respostas": ["B\nC"],
+          "explicacao": "`&&` só executa se o anterior teve sucesso (exit 0); `||` só se falhou. Na terceira linha o `true` sucede, então `echo C` roda — e como ele também sucede, o `|| echo D` é pulado."
+        }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`type` × `which`: qual comando o shell vai realmente executar",
+      "consigna": "Questão recorrente: \"por que `which cd` não retorna nada?\". A resposta está na natureza de cada ferramenta.",
+      "blocos": [
+        {
+          "subtitulo": "Os quatro tipos de \"comando\" que existem num shell",
+          "tabela": {
+            "cols": ["Tipo", "O que é", "Exemplos"],
+            "linhas": [
+              ["**alias**", "apelido expandido pelo shell antes de tudo", "`ls` → `ls --color=auto`"],
+              ["**function**", "função bash definida na sessão ou no `.bashrc`", "qualquer `nome() { ... }`"],
+              ["**builtin**", "código embutido no próprio bash, sem arquivo no disco", "`cd`, `echo`, `export`, `set`, `pwd`, `type`, `source`"],
+              ["**file**", "programa externo encontrado via `PATH`", "`ls`, `grep`, `uname`, `env`, `which`"]
+            ]
+          },
+          "texto2": "O bash procura **nessa ordem**: alias → função → builtin → arquivo no PATH. Saber a ordem explica por que criar um alias `ls` sobrepõe o `/bin/ls`.",
+          "nota": "`cd` **tem** que ser builtin. Se fosse um programa externo, ele mudaria o diretório do próprio processo filho e morreria em seguida — o seu shell não sairia do lugar. Essa é a justificativa pedida em prova."
+        },
+        {
+          "subtitulo": "Na prática",
+          "codigo": [
+            "$ type ls",
+            "ls is aliased to `ls --color=auto'",
+            "",
+            "$ type cd",
+            "cd is a shell builtin",
+            "",
+            "$ type -a echo              # TODAS as ocorrências",
+            "echo is a shell builtin",
+            "echo is /usr/bin/echo      # existem as duas!",
+            "",
+            "$ type -t cd               # só a categoria",
+            "builtin",
+            "",
+            "$ which cd",
+            "$ echo $?",
+            "1                          # nada encontrado: which não vê builtins"
+          ]
+        },
+        {
+          "subtitulo": "Comparação direta",
+          "tabela": {
+            "cols": ["", "`type`", "`which`"],
+            "linhas": [
+              ["O que é", "**builtin** do bash", "programa externo (`/usr/bin/which`)"],
+              ["Enxerga aliases", { "v": "sim", "cor": "ok" }, { "v": "não", "cor": "ko" }],
+              ["Enxerga builtins", { "v": "sim", "cor": "ok" }, { "v": "não", "cor": "ko" }],
+              ["Enxerga funções", { "v": "sim", "cor": "ok" }, { "v": "não", "cor": "ko" }],
+              ["Enxerga arquivos no PATH", { "v": "sim", "cor": "ok" }, { "v": "sim", "cor": "ok" }]
+            ]
+          },
+          "texto2": "**Conclusão de prova:** `type` é mais completo e é a resposta quando a pergunta fala em *\"que tipo de comando é\"*. `which` só responde *\"qual binário do PATH\"*.",
+          "aviso": "Flags que caem: `type -a` (todas as ocorrências, incluindo builtin **e** arquivo), `type -t` (só a palavra `alias`, `builtin`, `file`, `function` ou `keyword`), `which -a` (todos os binários do PATH, não só o primeiro)."
+        },
+        {
+          "subtitulo": "Os primos: `whereis` e `command -v`",
+          "codigo": [
+            "$ whereis ls               # binário + fonte + man page",
+            "ls: /usr/bin/ls /usr/share/man/man1/ls.1.gz",
+            "",
+            "$ command -v cd            # portável (POSIX); funciona para builtins",
+            "cd"
+          ],
+          "nota": "`whereis` pertence ao objetivo **104.7**, mas aparece misturado com `which`/`type` em questões sobre localizar comandos. Diferença: `whereis` busca em diretórios padrão fixos (`/bin`, `/usr/share/man`…), **não** no seu `PATH`."
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Questões — localizar e identificar comandos",
+      "consigna": "Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando revela que `cd` é um builtin do shell?",
+          "opcoes": ["`which cd`", "`type cd`", "`whereis cd`", "`locate cd`"],
+          "resposta": 1,
+          "explicacao": "`type` é builtin e enxerga alias, função, builtin e arquivo. `which` e `whereis` só procuram arquivos no disco — por isso não acham `cd`."
+        },
+        {
+          "pergunta": "Você digitou `script.sh` no diretório onde o arquivo está e recebeu `bash: script.sh: command not found`. Qual é a causa?",
+          "opcoes": [
+            "O arquivo não tem bit de execução",
+            "O diretório atual (`.`) não faz parte do `PATH`",
+            "O arquivo não tem shebang",
+            "O shell não foi recarregado com `source`"
+          ],
+          "resposta": 1,
+          "explicacao": "`command not found` = o shell não **localizou** o comando. Falta do bit de execução daria `Permission denied`, uma mensagem diferente. A correção é `./script.sh`."
+        },
+        {
+          "pergunta": "Um script existe no diretório atual mas **não** tem permissão de execução. Qual comando o executa mesmo assim?",
+          "opcoes": ["`./script.sh`", "`bash script.sh`", "`exec script.sh`", "`run script.sh`"],
+          "resposta": 1,
+          "explicacao": "`bash script.sh` passa o arquivo como argumento: quem precisa do bit de execução é o `bash`, e o script é apenas lido. `source script.sh` também funcionaria, mas rodaria no shell atual."
+        },
+        {
+          "pergunta": "Qual destes comandos **destrói** o `PATH` existente?",
+          "opcoes": [
+            "`export PATH=$PATH:/opt/bin`",
+            "`export PATH=/opt/bin:$PATH`",
+            "`export PATH=/opt/bin`",
+            "`PATH=$PATH:/opt/bin; export PATH`"
+          ],
+          "resposta": 2,
+          "explicacao": "Sem referenciar `$PATH`, a atribuição substitui a lista inteira. Depois disso nem `ls` é encontrado, só caminhos absolutos funcionam."
+        },
+        {
+          "pergunta": "O que `type -t export` imprime?",
+          "opcoes": ["`/usr/bin/export`", "`builtin`", "`file`", "nada, pois `export` não é um comando"],
+          "resposta": 1,
+          "explicacao": "`-t` imprime só a categoria. `export` é builtin do bash — tem que ser, porque precisa alterar o ambiente do próprio shell."
+        },
+        {
+          "pergunta": "Você moveu um binário de `/usr/local/bin` para `/opt/bin` (que está no PATH), mas o shell insiste em dizer que o arquivo antigo não existe. Qual comando resolve?",
+          "opcoes": ["`hash -r`", "`source ~/.bashrc`", "`export PATH=$PATH`", "`unset PATH`"],
+          "resposta": 0,
+          "explicacao": "O bash guarda em cache o caminho dos comandos já usados. `hash -r` limpa essa tabela e força nova busca no PATH."
+        }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`man`: as seções são cobradas nominalmente",
+      "consigna": "Não basta saber que `man` abre o manual. A prova pergunta o número da seção.",
+      "blocos": [
+        {
+          "subtitulo": "A tabela das seções — decore 1, 5 e 8",
+          "tabela": {
+            "cols": ["Seção", "Conteúdo", "Exemplos"],
+            "linhas": [
+              [{ "v": "**1**", "cor": "ok" }, "**Comandos de usuário**", "`ls`, `cp`, `passwd`"],
+              ["2", "Chamadas de sistema (kernel)", "`open`, `fork`, `kill`"],
+              ["3", "Funções de biblioteca (libc)", "`printf`, `malloc`"],
+              ["4", "Arquivos especiais / dispositivos", "`/dev/null`, `tty`"],
+              [{ "v": "**5**", "cor": "ok" }, "**Formatos de arquivo e convenções**", "`passwd(5)`, `fstab(5)`, `crontab(5)`"],
+              ["6", "Jogos", "`fortune`"],
+              ["7", "Diversos, convenções, padrões", "`regex(7)`, `hier(7)`, `signal(7)`"],
+              [{ "v": "**8**", "cor": "ok" }, "**Comandos de administração** (root)", "`mount`, `fdisk`, `shutdown`"],
+              ["9", "Rotinas internas do kernel", "—"]
+            ]
+          },
+          "aviso": "O caso clássico é `passwd`: **seção 1** é o comando que troca a senha, **seção 5** é o formato do arquivo `/etc/passwd`. Quando a questão fala em *\"a documentação do **arquivo**\"*, a resposta é `man 5 passwd`."
+        },
+        {
+          "subtitulo": "As flags que caem",
+          "codigo": [
+            "$ man passwd          # abre a primeira seção que existir (aqui, a 1)",
+            "$ man 5 passwd        # abre explicitamente a seção 5",
+            "$ man -a passwd       # mostra TODAS as seções, uma após a outra",
+            "$ man -k rede         # busca por palavra-chave  (= apropos)",
+            "$ man -f passwd       # descrição curta de cada seção  (= whatis)",
+            "$ man -w passwd       # só o CAMINHO do arquivo da página"
+          ],
+          "tabela": {
+            "cols": ["Forma longa", "Equivalente", "O que faz"],
+            "linhas": [
+              ["`man -k termo`", "`apropos termo`", "procura o termo nas **descrições** de todas as páginas"],
+              ["`man -f nome`", "`whatis nome`", "mostra a linha de descrição de cada seção daquele nome"]
+            ]
+          },
+          "nota": "`apropos` e `whatis` dependem de um banco de dados gerado por `mandb`. Numa instalação nova, se `apropos` disser *\"nothing appropriate\"* para tudo, falta rodar `mandb`."
+        },
+        {
+          "subtitulo": "Onde ficam as páginas",
+          "texto": "As man pages ficam em `/usr/share/man`, organizadas em subdiretórios `man1`, `man5`, `man8`… e comprimidas (`.gz`). O caminho de busca é a variável **`MANPATH`**, e a configuração fica em `/etc/manpath.config` (Debian) ou `/etc/man_db.conf`.",
+          "codigo": [
+            "$ ls /usr/share/man/",
+            "man1  man2  man3  man4  man5  man6  man7  man8  man9",
+            "$ man -w fstab",
+            "/usr/share/man/man5/fstab.5.gz      # o '5' no nome do arquivo é a seção"
+          ],
+          "nota": "`man 7 hier` é literalmente a aula do FHS, conteúdo do objetivo 104.7. E `man 7 signal` tem a lista dos sinais cobrada no 103.5. O manual é material de estudo, não só consulta.",
+          "notaLabel": "Dica de estudo"
+        },
+        {
+          "subtitulo": "Navegando dentro do `man` (é o `less`)",
+          "tabela": {
+            "cols": ["Tecla", "Ação"],
+            "linhas": [
+              ["`espaço` / `f`", "página adiante"],
+              ["`b`", "página atrás"],
+              ["`/termo`", "busca adiante"],
+              ["`?termo`", "busca atrás"],
+              ["`n` / `N`", "próxima / anterior ocorrência"],
+              ["`g` / `G`", "início / fim"],
+              ["`q`", "sair"]
+            ]
+          },
+          "nota": "São os mesmos atalhos do `less` (objetivo 103.2) e boa parte deles também valem no `vi` (103.8). Aprender uma vez serve para três objetivos."
+        }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o comando ao resultado",
+      "consigna": "Clique num item da esquerda e depois no par correspondente à direita. Errar embaralha a contagem, então pense antes.",
+      "rotuloEsquerda": "Comando",
+      "rotuloDireita": "Resultado",
+      "pares": [
+        { "esquerda": "`man 5 passwd`", "direita": "documentação do **arquivo** `/etc/passwd`" },
+        { "esquerda": "`man passwd`", "direita": "documentação do **comando** que troca senhas" },
+        { "esquerda": "`man -k disco`", "direita": "lista todas as páginas cuja descrição cita \"disco\"" },
+        { "esquerda": "`man -f mount`", "direita": "a linha de descrição de `mount` em cada seção" },
+        { "esquerda": "`man -w fstab`", "direita": "o caminho do arquivo `.gz` da página" },
+        { "esquerda": "`man 7 hier`", "direita": "a hierarquia de diretórios (FHS)" },
+        { "esquerda": "`man 8 mount`", "direita": "seção de comandos de **administração**" },
+        { "esquerda": "`man -a passwd`", "direita": "todas as seções em sequência" }
+      ]
+    },
+
+    {
+      "id": "s11",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Histórico de comandos",
+      "consigna": "\"Usar e editar o histórico\" é um dos quatro itens do objetivo oficial. Cai tanto como comando quanto como variável de ambiente.",
+      "blocos": [
+        {
+          "subtitulo": "O comando `history`",
+          "codigo": [
+            "$ history              # lista o histórico numerado",
+            "$ history 10           # só as 10 últimas entradas",
+            "$ history -c           # limpa o histórico da SESSÃO (da memória)",
+            "$ history -w           # grava a sessão no arquivo agora",
+            "$ history -r           # relê o arquivo para dentro da sessão",
+            "$ history -d 42        # apaga a entrada número 42"
+          ],
+          "nota": "O arquivo (`~/.bash_history`) só é atualizado ao **encerrar** o shell, ou manualmente com `history -w`. É por isso que dois terminais abertos ao mesmo tempo parecem \"perder\" o histórico um do outro: o último a sair sobrescreve.",
+          "aviso": "`history -c` limpa a **memória**, não o arquivo. Para zerar de verdade: `history -c && history -w`, ou apagar `~/.bash_history`."
+        },
+        {
+          "subtitulo": "Reexecutando do histórico (expansão com `!`)",
+          "tabela": {
+            "cols": ["Atalho", "O que faz"],
+            "linhas": [
+              ["`!!`", "repete o **último** comando"],
+              ["`sudo !!`", "repete o último comando com `sudo` — o uso mais comum de todos"],
+              ["`!42`", "executa a entrada número 42"],
+              ["`!-2`", "executa o penúltimo comando"],
+              ["`!ssh`", "executa o último comando que **começa** com `ssh`"],
+              ["`!?erro?`", "executa o último comando que **contém** \"erro\""],
+              ["`!$`", "o último **argumento** do comando anterior"],
+              ["`!*`", "**todos** os argumentos do comando anterior"],
+              ["`!:1`", "o primeiro argumento do comando anterior"],
+              ["`^velho^novo`", "repete o último comando trocando a primeira ocorrência de \"velho\" por \"novo\""]
+            ]
+          },
+          "codigo": [
+            "$ mkdir /opt/app",
+            "$ cd !$              # vira: cd /opt/app",
+            "$ ls /etc/pasword",
+            "ls: cannot access '/etc/pasword': No such file or directory",
+            "$ ^pasword^passwd    # vira: ls /etc/passwd"
+          ],
+          "nota": "O bash **ecoa** a linha expandida antes de executar, para você conferir o que vai rodar. `!$` é o atalho que mais economiza digitação no dia a dia."
+        },
+        {
+          "subtitulo": "Busca interativa e edição da linha",
+          "tabela": {
+            "cols": ["Atalho", "Ação"],
+            "linhas": [
+              ["`Ctrl+R`", "busca reversa incremental — digite um trecho do comando"],
+              ["`Ctrl+R` de novo", "ocorrência anterior"],
+              ["`Ctrl+G`", "cancela a busca"],
+              ["`↑` / `↓`", "navega entrada a entrada"],
+              ["`Ctrl+A` / `Ctrl+E`", "início / fim da linha"],
+              ["`Ctrl+U` / `Ctrl+K`", "apaga até o início / até o fim"],
+              ["`Ctrl+W`", "apaga a palavra anterior"],
+              ["`Ctrl+L`", "limpa a tela (igual a `clear`)"],
+              ["`Alt+.`", "insere o último argumento do comando anterior (como `!$`)"]
+            ]
+          },
+          "nota": "Esses atalhos vêm da biblioteca **readline**, configurável em `~/.inputrc`. O modo padrão é emacs; `set -o vi` troca para atalhos de vi."
+        },
+        {
+          "subtitulo": "As variáveis `HIST*` — questão garantida",
+          "tabela": {
+            "cols": ["Variável", "Significado"],
+            "linhas": [
+              [{ "v": "`HISTSIZE`", "cor": "av" }, "quantos comandos ficam **na memória** da sessão"],
+              [{ "v": "`HISTFILESIZE`", "cor": "av" }, "quantas linhas ficam **no arquivo**"],
+              ["`HISTFILE`", "caminho do arquivo — padrão `~/.bash_history`"],
+              ["`HISTCONTROL`", "`ignoredups`, `ignorespace`, `ignoreboth`, `erasedups`"],
+              ["`HISTIGNORE`", "padrões que nunca são gravados, ex.: `\"ls:history:exit\"`"],
+              ["`HISTTIMEFORMAT`", "se definida, o `history` passa a mostrar data/hora"]
+            ]
+          },
+          "aviso": "Confusão garantida em prova: **`HISTSIZE` = memória**, **`HISTFILESIZE` = arquivo**. Mnemônico: quem tem **FILE** no nome é o do arquivo.",
+          "texto2": "Os valores de `HISTCONTROL`:",
+          "codigo2": [
+            "ignoredups   # não grava um comando repetido em sequência",
+            "ignorespace  # não grava comandos que COMEÇAM COM ESPAÇO",
+            "ignoreboth   # os dois acima",
+            "erasedups    # apaga todas as ocorrências antigas iguais à atual",
+            "",
+            "$ export HISTCONTROL=ignorespace",
+            "$  mysql -u root -psenha123     # o espaço inicial mantém isto fora do histórico"
+          ],
+          "nota": "`HISTCONTROL=ignorespace` é a resposta para *\"como digitar um comando com senha sem registrá-lo no histórico?\"*."
+        }
+      ]
+    },
+
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — histórico",
+      "consigna": "Mesmo formato da prova: só o comando, exato.",
+      "itens": [
+        {
+          "tarefa": "Liste as **5 últimas** entradas do histórico.",
+          "respostas": ["history 5"],
+          "explicacao": "O número é um argumento posicional, sem flag."
+        },
+        {
+          "tarefa": "Limpe o histórico da sessão atual (da memória).",
+          "respostas": ["history -c"],
+          "explicacao": "Não mexe no arquivo. Para apagar o arquivo também: `history -c && history -w`."
+        },
+        {
+          "tarefa": "Grave agora, no arquivo de histórico, os comandos da sessão atual — sem fechar o terminal.",
+          "respostas": ["history -w"],
+          "explicacao": "Normalmente a gravação só acontece ao encerrar o shell."
+        },
+        {
+          "tarefa": "Você rodou `apt update` e esqueceu o `sudo`. Repita o comando anterior com `sudo`, no menor número de caracteres.",
+          "respostas": ["sudo !!"],
+          "explicacao": "`!!` expande para o último comando inteiro."
+        },
+        {
+          "tarefa": "Você acabou de rodar `mkdir /opt/aplicacao`. Entre nesse diretório reaproveitando o argumento, sem redigitá-lo.",
+          "respostas": ["cd !$", "cd !:1"],
+          "explicacao": "`!$` é o último argumento do comando anterior; `!:1` é o primeiro. Aqui coincidem."
+        },
+        {
+          "tarefa": "Faça com que comandos iniciados por **espaço** não entrem no histórico (defina a variável para a sessão e os filhos).",
+          "respostas": ["export HISTCONTROL=ignorespace", "export HISTCONTROL=ignoreboth"],
+          "explicacao": "`ignoreboth` também serve, pois inclui `ignorespace` (mais `ignoredups`)."
+        },
+        {
+          "tarefa": "Defina para **2000** a quantidade de comandos guardados **na memória** da sessão.",
+          "respostas": ["export HISTSIZE=2000", "HISTSIZE=2000"],
+          "explicacao": "`HISTSIZE` = memória. Se a questão falasse do **arquivo**, seria `HISTFILESIZE`."
+        },
+        {
+          "tarefa": "Execute o último comando do histórico que começa com `ssh`.",
+          "respostas": ["!ssh"],
+          "explicacao": "`!texto` casa pelo **início**; `!?texto?` casa em qualquer posição da linha."
+        }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`source` e o ponto: por que não é a mesma coisa que executar",
+      "consigna": "O `.` (ponto) aparece na lista oficial de utilitários do objetivo. Ele é sinônimo exato de `source`.",
+      "blocos": [
+        {
+          "subtitulo": "Quatro formas de rodar um script, dois comportamentos",
+          "codigo": [
+            "$ ./script.sh        # SUBSHELL (processo filho)",
+            "$ bash script.sh     # SUBSHELL (processo filho)",
+            "$ source script.sh   # shell ATUAL",
+            "$ . script.sh        # shell ATUAL — idêntico a source"
+          ],
+          "texto2": "A diferença não é estética. Tudo que um subshell cria — variáveis, diretório atual, funções, aliases — **morre com ele**.",
+          "nota": "`.` e `source` são exatamente o mesmo builtin. O `.` é a forma POSIX (funciona em qualquer shell), `source` é a do bash/csh. Em prova, ambos são aceitos como resposta."
+        },
+        {
+          "subtitulo": "Variáveis: a prova em duas linhas",
+          "codigo": [
+            "$ cat def.sh",
+            "VAR=teste",
+            "",
+            "$ ./def.sh ; echo \"[$VAR]\"",
+            "[]                        # rodou no filho; não afetou o meu shell",
+            "",
+            "$ source def.sh ; echo \"[$VAR]\"",
+            "[teste]                   # rodou aqui; a variável persiste"
+          ],
+          "nota": "É exatamente por isso que, depois de editar o `~/.bashrc`, você roda `source ~/.bashrc` e **não** `./.bashrc`: você quer que as definições entrem no shell que está aberto agora."
+        },
+        {
+          "subtitulo": "`cd`: a mesma lógica, com consequência mais visível",
+          "texto": "Um script **não pode** mudar o diretório do shell que o chamou, a não ser com `source`:",
+          "codigo": [
+            "$ cat cd-opt.sh",
+            "cd /opt",
+            "pwd",
+            "",
+            "$ pwd",
+            "/home/aluno",
+            "$ ./cd-opt.sh",
+            "/opt                      # o FILHO está em /opt",
+            "$ pwd",
+            "/home/aluno               # eu continuo onde estava",
+            "",
+            "$ source cd-opt.sh",
+            "/opt",
+            "$ pwd",
+            "/opt                      # agora sim"
+          ],
+          "aviso": "Enunciado típico: *\"um script com `cd` não muda meu diretório. Por quê?\"* → porque ele roda num subshell, e o `cd` afeta só o processo filho. Solução: chamá-lo com `source` (ou `.`)."
+        },
+        {
+          "subtitulo": "Onde o `source` procura o arquivo",
+          "texto": "Diferente de `./arquivo`, o `source` **usa o `PATH`** quando o nome não tem barra. Se não achar lá, tenta o diretório atual (no bash):",
+          "codigo": [
+            "$ source config.sh      # procura no PATH, depois em ./",
+            "$ source ./config.sh    # força o diretório atual",
+            "$ . ~/.bashrc           # caminho explícito, o uso mais comum"
+          ],
+          "nota": "Outra diferença: o arquivo lido por `source` **não precisa** de bit de execução, porque ninguém o está executando — o shell atual só lê e interpreta as linhas."
+        },
+        {
+          "subtitulo": "Resumo em uma tabela",
+          "tabela": {
+            "cols": ["", "`./script`", "`bash script`", "`source script`"],
+            "linhas": [
+              ["Onde roda", "subshell", "subshell", { "v": "shell atual", "cor": "ok" }],
+              ["Variáveis persistem", { "v": "não", "cor": "ko" }, { "v": "não", "cor": "ko" }, { "v": "sim", "cor": "ok" }],
+              ["`cd` afeta meu shell", { "v": "não", "cor": "ko" }, { "v": "não", "cor": "ko" }, { "v": "sim", "cor": "ok" }],
+              ["Precisa de `chmod +x`", { "v": "sim", "cor": "av" }, { "v": "não", "cor": "ok" }, { "v": "não", "cor": "ok" }],
+              ["Usa o `PATH`", { "v": "não", "cor": "ko" }, { "v": "não", "cor": "ko" }, { "v": "sim", "cor": "ok" }]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — source, subshell, histórico e depuração",
+      "consigna": "Os arquivos `def.sh` (contém `VAR=teste`) e `cd-opt.sh` (contém `cd /opt` e `pwd`) já existem no seu diretório, com bit de execução. Use `cat` para conferir antes de rodar.",
+      "cenario": "Arquivos disponíveis em ~: def.sh, cd-opt.sh, mostra.sh, notas.txt, .bashrc",
+      "tarefas": [
+        {
+          "enunciado": "Veja o conteúdo de `def.sh`.",
+          "dica": "o comando mais básico para ler um arquivo pequeno",
+          "resposta": "cat def.sh",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^cat\\s+(\\./)?def\\.sh" }]
+        },
+        {
+          "enunciado": "Execute `def.sh` como **subshell** e mostre, na mesma linha, que `VAR` **não** existe no seu shell.",
+          "dica": "`./def.sh ; echo \"[$VAR]\"` — observe a saída entre colchetes",
+          "resposta": "./def.sh ; echo \"[$VAR]\"",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "\\./def\\.sh" },
+            { "tipo": "saida", "contem": "[]" }
+          ]
+        },
+        {
+          "enunciado": "Agora execute `def.sh` **no shell atual** e confirme que `VAR` passou a valer `teste`.",
+          "dica": "use `source` ou o ponto",
+          "resposta": "source def.sh  →  echo \"[$VAR]\"",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^(source|\\.)\\s+(\\./)?def\\.sh" },
+            { "tipo": "var", "nome": "VAR", "valor": "teste" }
+          ]
+        },
+        {
+          "enunciado": "Rode `cd-opt.sh` com `source` para que o **seu** diretório atual vire `/opt`, e confirme com `pwd`.",
+          "dica": "com `./cd-opt.sh` você continuaria em ~",
+          "resposta": "source cd-opt.sh",
+          "verificacoes": [{ "tipo": "cwd", "valor": "/opt" }]
+        },
+        {
+          "enunciado": "Ligue o modo de depuração do shell, que ecoa cada comando antes de executá-lo.",
+          "dica": "`-` liga, `+` desliga",
+          "resposta": "set -x",
+          "verificacoes": [{ "tipo": "opcao", "nome": "xtrace" }]
+        },
+        {
+          "enunciado": "Desligue o modo de depuração.",
+          "resposta": "set +x",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^set\\s+\\+x$" }]
+        },
+        {
+          "enunciado": "Mostre a **release do kernel** em execução.",
+          "dica": "é a flag mais cobrada do `uname`; cuidado para não usar a da *build*",
+          "resposta": "uname -r",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^uname\\s+-r$" }]
+        },
+        {
+          "enunciado": "Configure o shell para que comandos iniciados por **espaço** não entrem no histórico.",
+          "dica": "variável `HISTCONTROL`",
+          "resposta": "export HISTCONTROL=ignorespace",
+          "verificacoes": [{ "tipo": "var", "nome": "HISTCONTROL", "contem": "ignore" }]
+        },
+        {
+          "enunciado": "Abra o manual do **arquivo** `/etc/passwd` (não o do comando `passwd`).",
+          "dica": "a seção dos formatos de arquivo",
+          "resposta": "man 5 passwd",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^man\\s+5\\s+passwd$" }]
+        },
+        {
+          "enunciado": "Acrescente `/opt/meusapp/bin` ao `PATH` e execute o comando `relatorio`, que vive lá dentro, **sem** usar caminho absoluto.",
+          "dica": "preserve o `$PATH` existente; depois é só digitar `relatorio`",
+          "resposta": "export PATH=$PATH:/opt/meusapp/bin  →  relatorio",
+          "verificacoes": [
+            { "tipo": "var", "nome": "PATH", "contem": "/opt/meusapp/bin" },
+            { "tipo": "saida", "contem": "relatório gerado" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`uname`, `echo`, `pwd`, encadeamento e quoting",
+      "consigna": "O resto do objetivo: comandos pequenos com flags que caem direto, mais as regras de uma linha de comando.",
+      "blocos": [
+        {
+          "subtitulo": "`uname` — decore as flags",
+          "codigo": [
+            "$ uname",
+            "Linux",
+            "$ uname -a",
+            "Linux wsl-lpic 6.6.87.2-microsoft-standard-WSL2 #1 SMP ... x86_64 GNU/Linux"
+          ],
+          "tabela": {
+            "cols": ["Flag", "Retorna", "Exemplo"],
+            "linhas": [
+              ["`-s`", "nome do kernel (é o padrão sem flag)", "`Linux`"],
+              ["`-n`", "hostname do nó na rede", "`wsl-lpic`"],
+              [{ "v": "`-r`", "cor": "av" }, { "v": "**release do kernel**", "cor": "av" }, "`6.6.87.2-microsoft-standard-WSL2`"],
+              ["`-v`", "versão / **build** do kernel", "`#1 SMP PREEMPT_DYNAMIC ...`"],
+              ["`-m`", "arquitetura da máquina", "`x86_64`"],
+              ["`-p`", "tipo do processador", "frequentemente `unknown`"],
+              ["`-i`", "plataforma de hardware", "frequentemente `unknown`"],
+              ["`-o`", "sistema operacional", "`GNU/Linux`"],
+              ["`-a`", "todas as anteriores", "—"]
+            ]
+          },
+          "aviso": "A mais cobrada é **`-r`**: *\"qual comando mostra a versão do kernel em execução?\"* → `uname -r`. Cuidado com `-v`, que mostra a **build** (data de compilação), não a versão."
+        },
+        {
+          "subtitulo": "`echo`",
+          "codigo": [
+            "$ echo -n \"sem quebra de linha no fim\"",
+            "$ echo -e \"com\\tescapes\\ninterpretados\"",
+            "com     escapes",
+            "interpretados",
+            "",
+            "$ echo \"sem -e o \\t sai literal\"",
+            "sem -e o \\t sai literal"
+          ],
+          "nota": "`-n` suprime a quebra de linha final; `-e` interpreta `\\n`, `\\t`, `\\\\` etc. Sem `-e`, o bash imprime a barra invertida como ela é."
+        },
+        {
+          "subtitulo": "`pwd` — e a pegadinha do link simbólico",
+          "codigo": [
+            "$ pwd -L      # LÓGICO: mantém o caminho do link (padrão)",
+            "/var/log/meu-link",
+            "$ pwd -P      # FÍSICO: resolve todos os symlinks",
+            "/srv/dados/logs"
+          ],
+          "nota": "Mnemônico: **P**hysical = o caminho real no disco; **L**ogical = o caminho pelo qual você chegou. Sem flag, o comportamento é o lógico."
+        },
+        {
+          "subtitulo": "Encadeando comandos numa linha",
+          "tabela": {
+            "cols": ["Operador", "Comportamento"],
+            "linhas": [
+              ["`;`", "executa em sequência, **independente** do resultado"],
+              ["`&&`", "executa o seguinte **só se o anterior teve sucesso** (exit 0)"],
+              ["`||`", "executa o seguinte **só se o anterior falhou** (exit ≠ 0)"],
+              ["`&`", "joga o comando para **segundo plano** (objetivo 103.5)"],
+              ["`|`", "pipe: a saída de um vira a entrada do outro (objetivo 103.4)"]
+            ]
+          },
+          "codigo": [
+            "$ mkdir /opt/app && cd /opt/app        # só entra se o mkdir funcionou",
+            "$ ping -c1 host || echo \"host morto\"   # só avisa se o ping falhou",
+            "$ comando1 ; comando2                  # roda os dois, deu no que der"
+          ],
+          "texto2": "O status do último comando fica em **`$?`**, e aqui a lógica se inverte em relação ao booleano comum: **0 significa sucesso**, qualquer outro valor é erro.",
+          "codigo2": [
+            "$ ls /naoexiste ; echo $?",
+            "2",
+            "$ true ; echo $?",
+            "0"
+          ],
+          "aviso": "`$?` é volátil: ele reflete o **último** comando executado, inclusive o próprio `echo`. Se precisar do status em mais de um lugar, guarde: `st=$?`."
+        },
+        {
+          "subtitulo": "Quoting — quatro níveis de proteção",
+          "codigo": [
+            "$ NOME=matheus",
+            "$ echo \"Ola $NOME\"      # aspas DUPLAS: expandem variáveis",
+            "Ola matheus",
+            "$ echo 'Ola $NOME'      # aspas SIMPLES: literal, não expandem NADA",
+            "Ola $NOME",
+            "$ echo \"Ola \\$NOME\"     # barra invertida: escapa um único caractere",
+            "Ola $NOME"
+          ],
+          "tabela": {
+            "cols": ["Forma", "Expande `$VAR`", "Expande `$(cmd)` e crase", "Uso típico"],
+            "linhas": [
+              ["`\"duplas\"`", { "v": "sim", "cor": "ok" }, { "v": "sim", "cor": "ok" }, "o caso geral; protege espaços e mantém a expansão"],
+              ["`'simples'`", { "v": "não", "cor": "ko" }, { "v": "não", "cor": "ko" }, "texto literal, regex, `bash -c '...'`"],
+              ["`\\c`", "escapa 1 caractere", "escapa 1 caractere", "um `$`, um espaço, um `*` isolado"]
+            ]
+          },
+          "texto2": "E a forma que **executa** e substitui pelo resultado:",
+          "codigo2": [
+            "$ echo \"Hoje é $(date +%F)\"      # substituição de comando (forma moderna)",
+            "Hoje é 2026-12-16",
+            "$ echo \"Hoje é `date +%F`\"       # crases: forma antiga, equivalente"
+          ],
+          "nota": "`$( )` pode ser aninhado e é a forma recomendada; as crases não aninham bem e são difíceis de ler. As duas caem em prova como equivalentes."
+        }
+      ]
+    },
+
+    {
+      "id": "s16",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta em cada linha.",
+      "itens": [
+        { "antes": "uname ", "respostas": ["-r"], "depois": "", "dica": "release do kernel" },
+        { "antes": "uname ", "respostas": ["-m"], "depois": "", "dica": "arquitetura (x86_64)" },
+        { "antes": "echo ", "respostas": ["-n"], "depois": " \"sem quebra de linha\"", "dica": "suprime o newline final" },
+        { "antes": "echo ", "respostas": ["-e"], "depois": " \"linha1\\nlinha2\"", "dica": "interpreta os escapes" },
+        { "antes": "pwd ", "respostas": ["-P"], "depois": "", "dica": "resolve os links simbólicos" },
+        { "antes": "export PATH=", "respostas": ["$PATH:/opt/bin", "\"$PATH:/opt/bin\"", "${PATH}:/opt/bin"], "depois": "", "dica": "adicione /opt/bin ao final preservando o resto" },
+        { "antes": "export HISTCONTROL=", "respostas": ["ignorespace", "ignoreboth"], "depois": "", "dica": "comandos iniciados por espaço ficam fora do histórico" },
+        { "antes": "man ", "respostas": ["5"], "depois": " passwd", "dica": "a seção dos formatos de arquivo" },
+        { "antes": "type ", "respostas": ["-a"], "depois": " echo", "dica": "mostra builtin E arquivo" },
+        { "antes": "set ", "respostas": ["-o"], "depois": "", "dica": "lista as opções com on/off" }
+      ]
+    },
+
+    {
+      "id": "s17",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.1",
+      "consigna": "Dez questões cobrindo o objetivo inteiro. Mire 80% ou mais — a nota real costuma cair alguns pontos sob pressão de tempo.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando lista **apenas** as variáveis de ambiente?",
+          "opcoes": ["`set`", "`env`", "`declare`", "`echo $ENV`"],
+          "resposta": 1,
+          "explicacao": "`env` (e `printenv`) listam só o ambiente. `set` sem argumentos lista variáveis de shell, de ambiente **e** funções."
+        },
+        {
+          "pergunta": "Qual é a diferença entre `HISTSIZE` e `HISTFILESIZE`?",
+          "opcoes": [
+            "`HISTSIZE` é o arquivo, `HISTFILESIZE` é a memória",
+            "`HISTSIZE` é a memória da sessão, `HISTFILESIZE` é o arquivo",
+            "São sinônimos mantidos por compatibilidade",
+            "`HISTFILESIZE` é o tamanho em bytes do `~/.bash_history`"
+          ],
+          "resposta": 1,
+          "explicacao": "Quem tem **FILE** no nome é o do arquivo. `HISTSIZE` controla quantos comandos a sessão guarda na memória."
+        },
+        {
+          "pergunta": "O que acontece após executar `VAR=` (atribuição vazia)?",
+          "opcoes": [
+            "A variável é removida do shell",
+            "A variável passa a existir com valor de string vazia",
+            "O shell retorna erro de sintaxe",
+            "A variável é exportada com valor nulo"
+          ],
+          "resposta": 1,
+          "explicacao": "`VAR=` define string vazia; a variável continua existindo. Para removê-la é `unset VAR`."
+        },
+        {
+          "pergunta": "Considere a sequência:\n`$ A=1`\n`$ bash -c 'echo $A'`\nO que a segunda linha imprime?",
+          "opcoes": ["`1`", "uma linha em branco", "`$A`", "`bash: A: unbound variable`"],
+          "resposta": 1,
+          "explicacao": "`A` é variável de shell, não exportada: o processo filho não a herda, então `$A` expande para vazio e o `echo` imprime uma linha em branco."
+        },
+        {
+          "pergunta": "Qual comando executa `/opt/app/run` com o ambiente completamente limpo?",
+          "opcoes": ["`env -u /opt/app/run`", "`env -i /opt/app/run`", "`unset -a; /opt/app/run`", "`env --clear /opt/app/run`"],
+          "resposta": 1,
+          "explicacao": "`-i` (ou `--ignore-environment`) começa do zero. `-u VAR` remove apenas uma variável específica."
+        },
+        {
+          "pergunta": "Você editou o `~/.bashrc` e quer aplicar as mudanças no terminal já aberto. Qual comando faz isso?",
+          "opcoes": ["`./.bashrc`", "`bash ~/.bashrc`", "`source ~/.bashrc`", "`exec ~/.bashrc`"],
+          "resposta": 2,
+          "explicacao": "`source` (ou `.`) executa no shell **atual**. `./.bashrc` e `bash ~/.bashrc` rodariam num subshell, e as definições morreriam com ele."
+        },
+        {
+          "pergunta": "Qual comando mostra a versão do **kernel em execução**?",
+          "opcoes": ["`uname -v`", "`uname -r`", "`uname -s`", "`uname -o`"],
+          "resposta": 1,
+          "explicacao": "`-r` é o *release*. `-v` mostra a **build** (número de compilação e data), e é a alternativa errada favorita da prova."
+        },
+        {
+          "pergunta": "O que `set -u` faz?",
+          "opcoes": [
+            "Desliga o modo de depuração",
+            "Faz o shell tratar variáveis não definidas como erro",
+            "Lista as variáveis não exportadas",
+            "Remove todas as variáveis de usuário"
+          ],
+          "resposta": 1,
+          "explicacao": "`-u` = `nounset`. Lembre que **`-` liga** e **`+` desliga** as opções do `set`."
+        },
+        {
+          "pergunta": "Você digitou um comando contendo uma senha e não quer que ele vá para o histórico. O que configurar?",
+          "opcoes": [
+            "`HISTIGNORE=*` antes de digitar",
+            "`HISTCONTROL=ignorespace` e digitar o comando iniciando com um espaço",
+            "`history -c` antes de digitar",
+            "`unset HISTFILE` permanentemente"
+          ],
+          "resposta": 1,
+          "explicacao": "Com `ignorespace` (ou `ignoreboth`), qualquer linha que comece com espaço fica fora do histórico. `history -c` só limparia depois, e `HISTIGNORE=*` descartaria tudo."
+        },
+        {
+          "pergunta": "Em `/home/aluno` existe `backup.sh`, sem bit de execução. Qual comando o executa?",
+          "opcoes": ["`backup.sh`", "`./backup.sh`", "`bash backup.sh`", "`exec backup.sh`"],
+          "resposta": 2,
+          "explicacao": "`bash backup.sh` lê o arquivo como entrada do interpretador, dispensando o bit de execução. `backup.sh` daria `command not found` (falta o `./`) e `./backup.sh` daria `Permission denied`."
+        }
+      ]
+    },
+
+    {
+      "id": "s18",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada. A honestidade aqui define o que revisar amanhã.",
+      "sugestoes": [
+        "set × env × export -p × declare -p",
+        "export cria ou só marca?",
+        "unset VAR × VAR=",
+        "env -i (ambiente limpo)",
+        "env VAR=x comando",
+        "PATH: adicionar sem destruir",
+        "por que . não está no PATH",
+        "command not found × Permission denied",
+        "hash -r",
+        "type × which × whereis",
+        "type -a / type -t",
+        "por que cd é builtin",
+        "man: seções 1, 5, 8",
+        "man -k = apropos",
+        "man -f = whatis",
+        "HISTSIZE × HISTFILESIZE",
+        "HISTCONTROL=ignorespace",
+        "history -c × history -w",
+        "!! / !$ / !n / !texto",
+        "Ctrl+R",
+        "source × ./script",
+        "cd dentro de script",
+        "uname -r × uname -v",
+        "echo -n × echo -e",
+        "pwd -P × pwd -L",
+        "&& × || × ;",
+        "$? = 0 é sucesso",
+        "aspas simples × duplas",
+        "$(cmd) × crases",
+        "set -x / set +x / set -o"
+      ]
+    }
+  ]
+}

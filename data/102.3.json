@@ -1,0 +1,916 @@
+{
+  "id": "102.3",
+  "titulo": "Manage shared libraries",
+  "peso": 1,
+  "utilitarios": [
+    "ldd",
+    "ldconfig",
+    "/etc/ld.so.conf",
+    "LD_LIBRARY_PATH"
+  ],
+  "objetivos": [
+    "Identificar bibliotecas compartilhadas",
+    "Identificar os locais típicos das bibliotecas do sistema",
+    "Carregar bibliotecas compartilhadas"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Bibliotecas compartilhadas: o que são e como se chamam",
+      "consigna": "Quase todo programa usa código de **bibliotecas compartilhadas** (*shared objects*, `.so`): a mesma cópia da `libc` em disco e na memória serve a todos os processos. Quem as encontra e carrega na hora de executar é o **carregador dinâmico** `ld.so` (`/lib64/ld-linux-x86-64.so.2`).",
+      "resumo": "**Estática** (`.a`): o código é copiado para dentro do executável na compilação. **Dinâmica** (`.so`): carregada na execução. Cada biblioteca tem três nomes: **real** (`libcalc.so.1.2.0`, o arquivo), **soname** (`libcalc.so.1`, o que o programa pede — um **link** para o real) e **linker name** (`libcalc.so`, usado só para compilar). Ficam em `/lib`, `/usr/lib`, `/lib/x86_64-linux-gnu` (Debian) ou `/lib64` (Red Hat) e `/usr/local/lib`.",
+      "blocos": [
+        {
+          "subtitulo": "Estática × dinâmica",
+          "tabela": {
+            "cols": [
+              "",
+              "Estática (.a)",
+              "Dinâmica (.so)"
+            ],
+            "linhas": [
+              [
+                "Quando entra no programa",
+                "na compilação (*link*)",
+                "na execução, pelo `ld.so`"
+              ],
+              [
+                "Tamanho do executável",
+                "maior",
+                "menor"
+              ],
+              [
+                "Atualização de segurança da biblioteca",
+                "recompilar cada programa",
+                "trocar a `.so`: todos se beneficiam"
+              ],
+              [
+                "Pode faltar na execução?",
+                "não",
+                "**sim** — o erro deste objetivo"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Os três nomes",
+          "codigo": [
+            "$ ls -l /opt/relatorio/lib",
+            "lrwxrwxrwx 1 root root    12 ... libcalc.so -> libcalc.so.1          ← linker name (compilação)",
+            "lrwxrwxrwx 1 root root    16 ... libcalc.so.1 -> libcalc.so.1.2.0    ← soname (execução)",
+            "-rwxr-xr-x 1 root root 15840 ... libcalc.so.1.2.0                    ← nome real (o arquivo)"
+          ],
+          "texto": "O programa guarda o **soname** (`NEEDED libcalc.so.1`). Trocar `libcalc.so.1.2.0` por `1.3.0` (compatível) só exige mudar o link. Uma versão incompatível ganha soname novo (`libcalc.so.2`) e as duas convivem.",
+          "nota": "Quem cria os links de **soname** é o `ldconfig`. O link sem número (`libcalc.so`) vem do pacote `-dev` e só importa para compilar."
+        },
+        {
+          "subtitulo": "O erro clássico",
+          "codigo": [
+            "$ /opt/relatorio/bin/relatorio",
+            "/opt/relatorio/bin/relatorio: error while loading shared libraries: libcalc.so.1: cannot open shared object file: No such file or directory"
+          ],
+          "aviso": "\"No such file or directory\" aqui **não** é sobre o programa: é sobre a **biblioteca** que o `ld.so` não achou. O diagnóstico é o `ldd`."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "ldd: de que o programa precisa",
+      "consigna": "`ldd PROGRAMA` lista as bibliotecas que o programa (e as bibliotecas dele) pedem, e **onde** cada uma seria encontrada agora.",
+      "resumo": "Cada linha: `soname => caminho (endereço)`. **`=> not found`** = a causa do erro. `linux-vdso.so.1` (do kernel) e `/lib64/ld-linux-x86-64.so.2` (o próprio carregador) aparecem sempre. Arquivo que não é ELF dinâmico: `not a dynamic executable`.",
+      "blocos": [
+        {
+          "subtitulo": "Saída real",
+          "codigo": [
+            "$ ldd /bin/ls",
+            "\tlinux-vdso.so.1 (0x00007ffce4bd7000)",
+            "\tlibselinux.so.1 => /lib/x86_64-linux-gnu/libselinux.so.1 (0x00007f6e0c5f1000)",
+            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f6e0c200000)",
+            "\tlibpcre2-8.so.0 => /lib/x86_64-linux-gnu/libpcre2-8.so.0 (0x00007f6e0c55a000)",
+            "\t/lib64/ld-linux-x86-64.so.2 (0x00007f6e0c651000)",
+            "$ ldd /opt/relatorio/bin/relatorio",
+            "\tlinux-vdso.so.1 (0x00007fb785620000)",
+            "\tlibcalc.so.1 => not found",
+            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f7398df0000)",
+            "\t/lib64/ld-linux-x86-64.so.2 (0x00007f0114100000)",
+            "$ ldd /etc/hosts",
+            "\tnot a dynamic executable"
+          ],
+          "nota": "A `libpcre2-8.so.0` não é pedida pelo `ls`, e sim pela `libselinux`: o `ldd` mostra a árvore **inteira**. Os endereços mudam a cada execução (ASLR)."
+        },
+        {
+          "subtitulo": "Cuidado",
+          "texto": "Em algumas versões o `ldd` executa o programa com uma variável especial para listar as dependências. Por isso **não se roda `ldd` em binário não confiável**; a alternativa é `objdump -p programa | grep NEEDED`.",
+          "aviso": "O `ldd` respeita o `LD_LIBRARY_PATH` do momento: com a variável exportada, a mesma linha que era `not found` passa a mostrar o caminho."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Onde o ld.so procura: LD_LIBRARY_PATH, cache, /lib",
+      "consigna": "A ordem de busca decide as soluções possíveis para o `not found` — uma temporária, uma permanente.",
+      "resumo": "Ordem: **1)** diretórios de **`LD_LIBRARY_PATH`** (se exportada); **2)** o cache **`/etc/ld.so.cache`**, gerado pelo **`ldconfig`** a partir dos diretórios de **`/etc/ld.so.conf`** (e `/etc/ld.so.conf.d/*.conf`); **3)** `/lib` e `/usr/lib`. Solução **permanente**: acrescentar o diretório num `.conf` e rodar `sudo ldconfig`. **Temporária**: `LD_LIBRARY_PATH`.",
+      "blocos": [
+        {
+          "subtitulo": "/etc/ld.so.conf",
+          "codigo": [
+            "$ cat /etc/ld.so.conf",
+            "include /etc/ld.so.conf.d/*.conf",
+            "$ ls /etc/ld.so.conf.d",
+            "fakeroot-x86_64-linux-gnu.conf  libc.conf  x86_64-linux-gnu.conf",
+            "$ cat /etc/ld.so.conf.d/libc.conf",
+            "# libc default configuration",
+            "/usr/local/lib",
+            "$ echo /opt/relatorio/lib | sudo tee /etc/ld.so.conf.d/relatorio.conf",
+            "$ sudo ldconfig"
+          ],
+          "aviso": "Editar o `.conf` **não basta**: o `ld.so` lê o **cache**, não o `.conf`. Sem `ldconfig`, nada muda — exatamente como o `update-grub` do 102.2."
+        },
+        {
+          "subtitulo": "ldconfig",
+          "tabela": {
+            "cols": [
+              "Comando",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`ldconfig`",
+                "cria os links de soname e reconstrói `/etc/ld.so.cache` (root)"
+              ],
+              [
+                "`ldconfig -p`",
+                "**imprime** o cache (não precisa de root)"
+              ],
+              [
+                "`ldconfig -v`",
+                "mostra cada diretório e cada link de soname"
+              ],
+              [
+                "`ldconfig -n DIR`",
+                "só cria os links em DIR; **não** mexe no cache"
+              ],
+              [
+                "`ldconfig DIR`",
+                "inclui DIR nesta execução (não fica no `.conf`)"
+              ],
+              [
+                "`ldconfig -N` / `-X`",
+                "não reconstrói o cache / não cria links"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ ldconfig -p | grep calc",
+            "\tlibcalc.so.1 (libc6,x86-64) => /opt/relatorio/lib/libcalc.so.1",
+            "\tlibcalc.so (libc6,x86-64) => /opt/relatorio/lib/libcalc.so",
+            "$ sudo ldconfig -v 2>/dev/null | grep -A1 relatorio",
+            "/opt/relatorio/lib: (from /etc/ld.so.conf.d/relatorio.conf:1)",
+            "\tlibcalc.so.1 -> libcalc.so.1.2.0"
+          ],
+          "nota": "Instalou uma biblioteca em `/usr/local/lib` compilando à mão (`make install`)? Rode `sudo ldconfig`: o diretório já está no `.conf`, mas o cache e o link de soname ainda não existem. Os gerenciadores de pacotes rodam o `ldconfig` sozinhos."
+        },
+        {
+          "subtitulo": "LD_LIBRARY_PATH",
+          "codigo": [
+            "$ LD_LIBRARY_PATH=/opt/relatorio/lib /opt/relatorio/bin/relatorio   # só neste comando",
+            "Relatório mensal gerado: 42 registros, total R$ 18.350,00",
+            "$ LD_LIBRARY_PATH=/opt/relatorio/lib                  # variável de shell, NÃO exportada",
+            "$ /opt/relatorio/bin/relatorio",
+            "/opt/relatorio/bin/relatorio: error while loading shared libraries: libcalc.so.1: ...",
+            "$ export LD_LIBRARY_PATH                              # agora sim, para esta sessão",
+            "$ export LD_LIBRARY_PATH=/opt/a/lib:/opt/b/lib         # vários: separados por \":\""
+          ],
+          "aviso": "Três pegadinhas: **sem `export`** o programa (um processo filho) não vê a variável; separador é **`:`**, não vírgula; e o **`sudo` descarta** `LD_LIBRARY_PATH` por segurança (`sudo programa` volta a falhar).",
+          "nota": "`LD_LIBRARY_PATH` serve para testes e para um usuário só. Para o sistema todo, o certo é `/etc/ld.so.conf.d/` + `ldconfig`. `LD_PRELOAD` (carregar uma biblioteca **antes** das outras) é a variável irmã."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "Depois de acrescentar um diretório em `/etc/ld.so.conf.d/`, é preciso rodar `ldconfig`.",
+          "resposta": true,
+          "justif": "O carregador lê o cache."
+        },
+        {
+          "frase": "`ldconfig -p` reconstrói o cache.",
+          "resposta": false,
+          "justif": "`-p` só imprime."
+        },
+        {
+          "frase": "`ldd` mostra as bibliotecas que um programa precisa e onde cada uma é encontrada.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Os diretórios em `LD_LIBRARY_PATH` são separados por vírgula.",
+          "resposta": false,
+          "justif": "Por dois-pontos."
+        },
+        {
+          "frase": "`LD_LIBRARY_PATH=/x` numa linha sozinha, sem export, vale para os programas executados depois.",
+          "resposta": false,
+          "justif": "Variável de shell não passa para processos filhos."
+        },
+        {
+          "frase": "O programa guarda o soname da biblioteca, como `libcalc.so.1`.",
+          "resposta": true,
+          "justif": "Por isso o link de soname é necessário."
+        },
+        {
+          "frase": "O arquivo de cache do carregador é `/etc/ld.so.cache`.",
+          "resposta": true,
+          "justif": "Binário; lê-se com `ldconfig -p`."
+        },
+        {
+          "frase": "Bibliotecas estáticas têm extensão `.so`.",
+          "resposta": false,
+          "justif": "Estáticas: `.a`; compartilhadas: `.so`."
+        },
+        {
+          "frase": "`sudo programa` herda o `LD_LIBRARY_PATH` do usuário.",
+          "resposta": false,
+          "justif": "O sudo limpa as variáveis `LD_*`."
+        },
+        {
+          "frase": "`/etc/ld.so.conf` pode incluir outros arquivos com a diretiva `include`.",
+          "resposta": true,
+          "justif": "`include /etc/ld.so.conf.d/*.conf`."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Item → papel",
+      "consigna": "Ligue cada item ao que ele é ou faz.",
+      "rotuloEsquerda": "Item",
+      "rotuloDireita": "Papel",
+      "pares": [
+        {
+          "esquerda": "ldd",
+          "direita": "lista as dependências de um programa"
+        },
+        {
+          "esquerda": "ldconfig",
+          "direita": "cria links de soname e o cache"
+        },
+        {
+          "esquerda": "ldconfig -p",
+          "direita": "mostra o conteúdo do cache"
+        },
+        {
+          "esquerda": "/etc/ld.so.conf",
+          "direita": "lista de diretórios de bibliotecas"
+        },
+        {
+          "esquerda": "/etc/ld.so.cache",
+          "direita": "índice binário lido pelo carregador"
+        },
+        {
+          "esquerda": "LD_LIBRARY_PATH",
+          "direita": "diretórios extras, procurados primeiro"
+        },
+        {
+          "esquerda": "ld-linux-x86-64.so.2",
+          "direita": "o carregador dinâmico"
+        },
+        {
+          "esquerda": "libcalc.so.1",
+          "direita": "soname"
+        },
+        {
+          "esquerda": "libcalc.so.1.2.0",
+          "direita": "nome real do arquivo"
+        },
+        {
+          "esquerda": "libcalc.a",
+          "direita": "biblioteca estática"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Qual biblioteca está faltando? (o nome exato)",
+          "contexto": [
+            "\tlinux-vdso.so.1 (0x00007ffd8b5f2000)",
+            "\tlibgrafico.so.2 => not found",
+            "\tlibz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x00007f3a1c7d0000)",
+            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f3a1c600000)"
+          ],
+          "linhas": "$ ldd /usr/local/bin/grafico",
+          "respostas": [
+            "libgrafico.so.2"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que mensagem o ldd dá para um script de shell?",
+          "contexto": [
+            "backup.sh é um script bash."
+          ],
+          "linhas": "$ ldd backup.sh",
+          "respostas": [
+            "not a dynamic executable"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que linha (a mensagem completa) aparece?",
+          "contexto": [
+            "O programa /opt/app/bin/app precisa de libfoo.so.3, que não está em lugar nenhum que o ld.so conheça."
+          ],
+          "linhas": "$ /opt/app/bin/app",
+          "respostas": [
+            "/opt/app/bin/app: error while loading shared libraries: libfoo.so.3: cannot open shared object file: No such file or directory"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Para que nome de arquivo aponta o link libz.so.1?",
+          "contexto": [
+            "lrwxrwxrwx 1 root root     14 ... libz.so.1 -> libz.so.1.2.11",
+            "-rw-r--r-- 1 root root 108936 ... libz.so.1.2.11"
+          ],
+          "linhas": "$ ls -l /lib/x86_64-linux-gnu/libz*",
+          "respostas": [
+            "libz.so.1.2.11"
+          ],
+          "explicacao": "soname → nome real."
+        },
+        {
+          "enunciado": "O programa funciona depois disso? (sim/não)",
+          "contexto": [
+            "$ LD_LIBRARY_PATH=/opt/relatorio/lib",
+            "(sem export, na linha anterior)"
+          ],
+          "linhas": "$ /opt/relatorio/bin/relatorio",
+          "respostas": [
+            "não",
+            "nao"
+          ],
+          "explicacao": "A variável não foi exportada."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Temporário, permanente ou só diagnóstico?",
+      "consigna": "Classifique cada ação diante de um `libcalc.so.1 => not found`.",
+      "baldes": [
+        {
+          "id": "diag",
+          "rotulo": "Só diagnostica"
+        },
+        {
+          "id": "temp",
+          "rotulo": "Resolve temporariamente"
+        },
+        {
+          "id": "perm",
+          "rotulo": "Resolve para o sistema todo"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "ldd /opt/relatorio/bin/relatorio",
+          "balde": "diag",
+          "explicacao": ""
+        },
+        {
+          "texto": "ldconfig -p | grep calc",
+          "balde": "diag",
+          "explicacao": ""
+        },
+        {
+          "texto": "LD_LIBRARY_PATH=/opt/relatorio/lib relatorio",
+          "balde": "temp",
+          "explicacao": "só neste comando"
+        },
+        {
+          "texto": "export LD_LIBRARY_PATH=/opt/relatorio/lib",
+          "balde": "temp",
+          "explicacao": "só nesta sessão"
+        },
+        {
+          "texto": "diretório em /etc/ld.so.conf.d/relatorio.conf + ldconfig",
+          "balde": "perm",
+          "explicacao": ""
+        },
+        {
+          "texto": "diretório em /etc/ld.so.conf + ldconfig",
+          "balde": "perm",
+          "explicacao": ""
+        },
+        {
+          "texto": "objdump -p relatorio | grep NEEDED",
+          "balde": "diag",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: instalar uma biblioteca fora do padrão",
+      "consigna": "Você instalou à mão um programa em `/opt/app`, com bibliotecas em `/opt/app/lib`. Ponha a correção na ordem.",
+      "itens": [
+        "Rodar o programa e ver o erro *error while loading shared libraries*",
+        "Rodar `ldd` no programa e achar a linha `=> not found`",
+        "Localizar a biblioteca em `/opt/app/lib`",
+        "Criar `/etc/ld.so.conf.d/app.conf` contendo `/opt/app/lib`",
+        "Rodar `sudo ldconfig`",
+        "Conferir com `ldconfig -p | grep` e `ldd`",
+        "Rodar o programa de novo"
+      ],
+      "explicacao": "Sintoma → diagnóstico → conf → cache → conferência."
+    },
+    {
+      "id": "s9",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "",
+          "respostas": [
+            "ldd"
+          ],
+          "depois": " /usr/bin/ssh",
+          "dica": "dependências do programa"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "ldconfig"
+          ],
+          "depois": "",
+          "dica": "refaz o cache"
+        },
+        {
+          "antes": "ldconfig ",
+          "respostas": [
+            "-p"
+          ],
+          "depois": " | grep libz",
+          "dica": "imprimir o cache"
+        },
+        {
+          "antes": "sudo ldconfig ",
+          "respostas": [
+            "-v"
+          ],
+          "depois": "",
+          "dica": "mostrar diretórios e links"
+        },
+        {
+          "antes": "include /etc/",
+          "respostas": [
+            "ld.so.conf.d"
+          ],
+          "depois": "/*.conf",
+          "dica": "diretório de inclusões"
+        },
+        {
+          "antes": "cat /etc/",
+          "respostas": [
+            "ld.so.conf"
+          ],
+          "depois": "",
+          "dica": "arquivo principal"
+        },
+        {
+          "antes": "O cache fica em /etc/",
+          "respostas": [
+            "ld.so.cache"
+          ],
+          "depois": "",
+          "dica": ""
+        },
+        {
+          "antes": "export ",
+          "respostas": [
+            "LD_LIBRARY_PATH"
+          ],
+          "depois": "=/opt/app/lib",
+          "dica": "a variável"
+        },
+        {
+          "antes": "export LD_LIBRARY_PATH=/opt/a/lib",
+          "respostas": [
+            ":"
+          ],
+          "depois": "/opt/b/lib",
+          "dica": "separador"
+        },
+        {
+          "antes": "\tlibfoo.so.3 => ",
+          "respostas": [
+            "not found"
+          ],
+          "depois": "",
+          "dica": "o que o ldd mostra quando falta"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com ou sem `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Mostre as bibliotecas de que `/usr/bin/vim` depende.",
+          "respostas": [
+            "ldd /usr/bin/vim"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Reconstrua o cache de bibliotecas compartilhadas.",
+          "respostas": [
+            "ldconfig",
+            "sudo ldconfig"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste o conteúdo do cache de bibliotecas.",
+          "respostas": [
+            "ldconfig -p",
+            "ldconfig --print-cache",
+            "sudo ldconfig -p"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Verifique se `libssl` está no cache.",
+          "respostas": [
+            "ldconfig -p | grep libssl",
+            "ldconfig -p | grep ssl",
+            "ldconfig -p | grep -i ssl",
+            "ldconfig -p | grep -i libssl"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Execute `/opt/app/bin/app` procurando bibliotecas também em `/opt/app/lib`, só nesse comando.",
+          "respostas": [
+            "LD_LIBRARY_PATH=/opt/app/lib /opt/app/bin/app"
+          ],
+          "explicacao": "Atribuição antes do comando = exportada só para ele."
+        },
+        {
+          "tarefa": "Exporte `LD_LIBRARY_PATH` com `/opt/app/lib` para a sessão atual.",
+          "respostas": [
+            "export LD_LIBRARY_PATH=/opt/app/lib"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Acrescente `/opt/app/lib` à configuração do carregador num arquivo `app.conf` (use tee).",
+          "respostas": [
+            "echo /opt/app/lib | sudo tee /etc/ld.so.conf.d/app.conf",
+            "echo \"/opt/app/lib\" | sudo tee /etc/ld.so.conf.d/app.conf",
+            "echo '/opt/app/lib' | sudo tee /etc/ld.so.conf.d/app.conf",
+            "echo /opt/app/lib | sudo tee -a /etc/ld.so.conf.d/app.conf"
+          ],
+          "explicacao": "Depois: sudo ldconfig."
+        },
+        {
+          "tarefa": "Crie só os links de soname em `/usr/local/lib`, sem mexer no cache.",
+          "respostas": [
+            "ldconfig -n /usr/local/lib",
+            "sudo ldconfig -n /usr/local/lib"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — consertando \"error while loading shared libraries\"",
+      "consigna": "Dois programas instalados à mão não abrem: `/opt/relatorio/bin/relatorio` (bibliotecas em `/opt/relatorio/lib`) e `grafico` (em `/usr/local`, que alguém instalou com `make install` e esqueceu um passo). Mudanças no sistema exigem `sudo`.",
+      "banner": "Shell simulado — `ldd`, `ldconfig` (`-p -v -n -N -X`), `/etc/ld.so.conf`, `/etc/ld.so.conf.d/`, `LD_LIBRARY_PATH` (com e sem export; o sudo a descarta), `ls -l`, `tee`.",
+      "cenario": "Cenário: programas instalados fora do gerenciador de pacotes.",
+      "ambiente": "102.3",
+      "tarefas": [
+        {
+          "enunciado": "Execute `/opt/relatorio/bin/relatorio` e leia o erro.",
+          "resposta": "/opt/relatorio/bin/relatorio",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "error while loading shared libraries: libcalc.so.1"
+            }
+          ]
+        },
+        {
+          "enunciado": "Descubra com o `ldd` qual biblioteca falta.",
+          "resposta": "ldd /opt/relatorio/bin/relatorio",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "libcalc.so.1 => not found"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^ldd\\s"
+            }
+          ]
+        },
+        {
+          "enunciado": "Rode o programa **uma vez** apontando `/opt/relatorio/lib` com `LD_LIBRARY_PATH`, sem alterar o sistema.",
+          "resposta": "LD_LIBRARY_PATH=/opt/relatorio/lib /opt/relatorio/bin/relatorio",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Relatório mensal gerado"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "LD_LIBRARY_PATH=/opt/relatorio/lib/?\\s+\\S*relatorio"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora o `grafico`: rode-o, use o `ldd` e olhe `/usr/local/lib` com `ls -l` — repare no link que falta.",
+          "resposta": "grafico  →  ldd /usr/local/bin/grafico  →  ls -l /usr/local/lib",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "libgrafico.so.2 => not found"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^ls\\s+-\\w*l\\w*\\s+/usr/local/lib"
+            }
+          ]
+        },
+        {
+          "enunciado": "`/usr/local/lib` já está em `/etc/ld.so.conf.d/libc.conf`. Rode o passo esquecido, confira o link de soname criado e execute o `grafico`. Tente também o `relatorio`: ele continua falhando — por quê?",
+          "resposta": "sudo ldconfig  →  ls -l /usr/local/lib  →  grafico  →  /opt/relatorio/bin/relatorio",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/usr/local/lib/libgrafico.so.2",
+              "alvo": "libgrafico.so.2.0.1"
+            },
+            {
+              "tipo": "ldcache",
+              "lib": "libgrafico.so.2"
+            },
+            {
+              "tipo": "saida",
+              "contem": "3 gráficos gerados"
+            }
+          ]
+        },
+        {
+          "enunciado": "O `/opt/relatorio/lib` não está em nenhum `.conf`. Solução permanente: crie `/etc/ld.so.conf.d/relatorio.conf` com o diretório e reconstrua o cache.",
+          "resposta": "echo /opt/relatorio/lib | sudo tee /etc/ld.so.conf.d/relatorio.conf  →  sudo ldconfig",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/ld.so.conf.d/relatorio.conf",
+              "contem": "/opt/relatorio/lib"
+            },
+            {
+              "tipo": "ldcache",
+              "lib": "libcalc.so.1",
+              "caminho": "/opt/relatorio/lib/libcalc.so.1"
+            }
+          ]
+        },
+        {
+          "enunciado": "Confirme no cache e rode o programa **sem** `LD_LIBRARY_PATH`.",
+          "resposta": "ldconfig -p | grep calc  →  /opt/relatorio/bin/relatorio",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "libcalc.so.1 (libc6,x86-64) => /opt/relatorio/lib/libcalc.so.1"
+            },
+            {
+              "tipo": "saida",
+              "contem": "Relatório mensal gerado"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^\\S*relatorio\\s*$"
+            }
+          ]
+        },
+        {
+          "enunciado": "Por fim, veja de que bibliotecas o `/bin/ls` depende.",
+          "resposta": "ldd /bin/ls",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "libselinux.so.1 =>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 102.3",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando lista as bibliotecas compartilhadas de que um programa precisa?",
+          "opcoes": [
+            "ldconfig",
+            "ldd",
+            "lsof",
+            "ld.so"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Depois de criar /etc/ld.so.conf.d/app.conf, qual comando faz o sistema passar a usar o diretório?",
+          "opcoes": [
+            "ldd",
+            "ldconfig",
+            "source /etc/ld.so.conf",
+            "nenhum, é imediato"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual arquivo é lido pelo carregador dinâmico para achar bibliotecas rapidamente?",
+          "opcoes": [
+            "/etc/ld.so.conf",
+            "/etc/ld.so.cache",
+            "/lib/ld.so.index",
+            "/var/cache/ldconfig"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual variável indica diretórios extras de bibliotecas para um usuário ou comando?",
+          "opcoes": [
+            "LD_PRELOAD",
+            "LD_LIBRARY_PATH",
+            "LIBPATH",
+            "PATH"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Como se separam vários diretórios em LD_LIBRARY_PATH?",
+          "opcoes": [
+            "vírgula",
+            "ponto e vírgula",
+            "dois-pontos",
+            "espaço"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual opção do ldconfig mostra o conteúdo do cache?",
+          "opcoes": [
+            "-v",
+            "-p",
+            "-n",
+            "-c"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que significa `libfoo.so.2 => not found` na saída do ldd?",
+          "opcoes": [
+            "a biblioteca está corrompida",
+            "o carregador não encontra a biblioteca em nenhum local conhecido",
+            "falta o pacote -dev",
+            "o programa é estático"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual é o soname em libcalc.so.1.2.0 → libcalc.so.1 → libcalc.so?",
+          "opcoes": [
+            "libcalc.so.1.2.0",
+            "libcalc.so.1",
+            "libcalc.so",
+            "libcalc"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que extensão tem uma biblioteca estática?",
+          "opcoes": [
+            ".so",
+            ".a",
+            ".lib",
+            ".dll"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Um usuário exportou LD_LIBRARY_PATH e `app` funciona, mas `sudo app` falha. Por quê?",
+          "opcoes": [
+            "o root não tem PATH",
+            "o sudo descarta as variáveis LD_*",
+            "o cache é por usuário",
+            "precisa de sudo -E sempre"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual linha em /etc/ld.so.conf faz ler os arquivos de /etc/ld.so.conf.d?",
+          "opcoes": [
+            "source /etc/ld.so.conf.d/*",
+            "include /etc/ld.so.conf.d/*.conf",
+            ". /etc/ld.so.conf.d",
+            "dir /etc/ld.so.conf.d"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Em que ordem o carregador procura uma biblioteca?",
+        "Qual a diferença entre resolver com LD_LIBRARY_PATH e com ld.so.conf + ldconfig?",
+        "O que são nome real, soname e linker name, e quem cria o link de soname?"
+      ],
+      "minPalavras": 60,
+      "gabarito": [
+        "LD_LIBRARY_PATH (exportada) → /etc/ld.so.cache (montado pelo ldconfig a partir de /etc/ld.so.conf e conf.d) → /lib e /usr/lib.",
+        "LD_LIBRARY_PATH vale para um comando ou sessão, para um usuário, e o sudo a descarta; serve para testes. ld.so.conf.d + ldconfig vale para todo o sistema e persiste.",
+        "Real: o arquivo (libcalc.so.1.2.0). Soname: o nome que o programa pede (libcalc.so.1), um link para o real, criado pelo ldconfig. Linker name: libcalc.so, link usado na compilação, vindo do pacote -dev."
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        ".so × .a",
+        "nome real / soname / linker name",
+        "ld-linux.so (carregador)",
+        "error while loading shared libraries",
+        "ldd e \"not found\"",
+        "not a dynamic executable",
+        "ordem de busca",
+        "/etc/ld.so.conf e include",
+        "/etc/ld.so.conf.d/*.conf",
+        "/etc/ld.so.cache",
+        "ldconfig (root)",
+        "ldconfig -p",
+        "ldconfig -v / -n",
+        "LD_LIBRARY_PATH com export",
+        "separador \":\"",
+        "sudo descarta LD_*",
+        "LD_PRELOAD"
+      ]
+    }
+  ]
+}

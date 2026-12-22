@@ -1,0 +1,959 @@
+{
+  "id": "104.2",
+  "titulo": "Maintain the integrity of filesystems",
+  "peso": 2,
+  "utilitarios": ["du", "df", "fsck", "e2fsck", "mke2fs", "tune2fs", "xfs_repair", "xfs_fsr", "xfs_db"],
+  "objetivos": [
+    "Verificar a integridade dos sistemas de arquivos",
+    "Monitorar **espaço livre** e **inodes**",
+    "**Reparar** problemas simples de sistemas de arquivos"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`df` e `du`: espaço do sistema de arquivos × espaço dos arquivos",
+      "consigna": "Os dois respondem \"quanto espaço?\", mas olham coisas diferentes. A prova cobra as flags e o motivo de os números não baterem.",
+      "resumo": "**`df`** pergunta ao **sistema de arquivos montado** quanto ele tem livre (lê o superbloco, é instantâneo). **`du`** **percorre os arquivos** e soma o que cada um ocupa (lento em árvores grandes). Mnemônico: **d**isk **f**ree × **d**isk **u**sage.",
+      "blocos": [
+        {
+          "subtitulo": "`df` — a saída real",
+          "codigo": [
+            "$ df",
+            "Filesystem     1K-blocks    Used Available Use% Mounted on",
+            "tmpfs             802944    1212    801732   1% /run",
+            "/dev/sda2       30787492 4562340  24635908  16% /",
+            "tmpfs            4014708       0   4014708   0% /dev/shm",
+            "/dev/sda1         523248    5364    517884   2% /boot/efi",
+            "/dev/sdb1        4063861  243864   3610285   7% /mnt/dados",
+            "",
+            "$ df -h /mnt/dados",
+            "Filesystem      Size  Used Avail Use% Mounted on",
+            "/dev/sdb1       3.9G  239M  3.5G   7% /mnt/dados"
+          ],
+          "nota": "Sem opção, as unidades são **blocos de 1 KiB**. `df` só mostra sistemas de arquivos **montados**: uma partição desmontada simplesmente não aparece."
+        },
+        {
+          "subtitulo": "Por que `Used + Avail` não dá `Size`",
+          "texto": "Em `/` acima: 4562340 + 24635908 = 29198248, mas o total é 30787492. A diferença (≈1,5 GiB) são os **blocos reservados ao root**: por padrão **5%** de um ext*, para o sistema continuar funcionando (logs, login do root) quando um usuário lota o disco.",
+          "codigo": [
+            "$ sudo tune2fs -m 1 /dev/sdb1        # reduz a reserva para 1%",
+            "Setting reserved blocks percentage to 1% (10485 blocks)"
+          ],
+          "aviso": "Pergunta clássica: *\"o df mostra 100% de uso, mas o root ainda consegue gravar. Por quê?\"* → **blocos reservados** (`tune2fs -m` / `mke2fs -m`). O `Use%` é `Used / (Used + Avail)`, arredondado para cima, e por isso pode chegar a 100% antes do disco estar fisicamente cheio."
+        },
+        {
+          "subtitulo": "As flags do `df`",
+          "tabela": {
+            "cols": ["Flag", "Efeito"],
+            "linhas": [
+              [{ "v": "`-h`", "cor": "ok" }, "tamanhos legíveis em potências de **1024** (K, M, G)"],
+              ["`-H` / `--si`", "potências de **1000**"],
+              [{ "v": "`-T`", "cor": "ok" }, "acrescenta a coluna **Type** (ext4, xfs, tmpfs…)"],
+              [{ "v": "`-i`", "cor": "av" }, "mostra **inodes** em vez de blocos"],
+              ["`-t ext4`", "só sistemas desse tipo"],
+              ["`-x tmpfs`", "exclui um tipo"],
+              ["`df /caminho`", "só o sistema de arquivos que contém aquele caminho"],
+              ["`--total`", "linha de total no fim"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Inodes: o disco \"cheio\" com espaço sobrando",
+          "codigo": [
+            "$ df -i -t ext4",
+            "Filesystem      Inodes  IUsed   IFree IUse% Mounted on",
+            "/dev/sda2      1966080 187654 1778426   10% /",
+            "/dev/sdb1       262144     22  262122    1% /mnt/dados"
+          ],
+          "aviso": "Cada arquivo consome **um inode**, e no ext* o número de inodes é **fixo desde o `mkfs`**. Milhões de arquivos minúsculos (cache, sessões, filas de e-mail) esgotam os inodes com o disco ainda livre: aparece *No space left on device*, mas `df -h` mostra espaço. O diagnóstico é **`df -i`**."
+        },
+        {
+          "subtitulo": "`du` — quem está ocupando o espaço",
+          "codigo": [
+            "$ du -sh /mnt/dados/*            # um total por item",
+            "225M\t/mnt/dados/backup",
+            "2.5M\t/mnt/dados/docs",
+            "12M\t/mnt/dados/fotos",
+            "4.0K\t/mnt/dados/lost+found",
+            "",
+            "$ du -h --max-depth=1 /mnt/dados    # = du -h -d 1",
+            "$ du -sch /mnt/dados/fotos/*       # -c acrescenta a linha 'total'"
+          ],
+          "tabela": {
+            "cols": ["Flag", "Efeito"],
+            "linhas": [
+              [{ "v": "`-s`", "cor": "ok" }, "**s**ummarize: só o total de cada argumento"],
+              ["`-h`", "legível (K, M, G)"],
+              ["`-a`", "inclui **arquivos**, não só diretórios"],
+              ["`-c`", "linha de **total** no fim"],
+              ["`--max-depth=N` / `-d N`", "desce no máximo N níveis"],
+              ["`-x`", "não atravessa para outros sistemas de arquivos"],
+              ["`-k` / `-m`", "em KiB / MiB"]
+            ]
+          },
+          "nota": "Sem `-a`, o `du` lista só **diretórios**, recursivamente, cada um com seu subtotal. É por isso que `du /var` despeja centenas de linhas e quase sempre se usa `-s` ou `--max-depth`."
+        },
+        {
+          "subtitulo": "Quando `df` e `du` discordam",
+          "texto": "Um processo que mantém aberto um arquivo **já apagado** (o clássico: um log gigante removido com `rm` enquanto o serviço ainda escreve nele). O `du` não vê o arquivo — ele não existe mais em diretório nenhum —, mas o `df` continua contando os blocos até o processo fechar o arquivo.",
+          "codigo": [
+            "$ sudo lsof +L1           # arquivos abertos com 0 links (apagados)",
+            "$ sudo systemctl restart servico    # libera o espaço de verdade"
+          ],
+          "nota": "Também gera diferença: arquivos escondidos **embaixo** de um ponto de montagem (gravados no diretório antes de montar algo por cima) e os blocos reservados."
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "conceito",
+      "titulo": "`df`, `du` ou nenhum dos dois?",
+      "consigna": "Para cada pergunta, qual comando responde?",
+      "baldes": [
+        { "id": "df", "rotulo": "df" },
+        { "id": "du", "rotulo": "du" },
+        { "id": "outro", "rotulo": "outro comando" }
+      ],
+      "itens": [
+        { "texto": "Quanto espaço livre resta em /home?", "balde": "df", "explicacao": "`df -h /home` lê o superbloco do sistema montado" },
+        { "texto": "Qual subdiretório de /var/log ocupa mais?", "balde": "du", "explicacao": "`du -sh /var/log/*` soma arquivo por arquivo" },
+        { "texto": "Os inodes do / estão acabando?", "balde": "df", "explicacao": "`df -i`" },
+        { "texto": "Qual é o tipo de sistema de arquivos montado em /boot/efi?", "balde": "df", "explicacao": "`df -T` (lsblk -f e mount também mostram)" },
+        { "texto": "Quanto ocupa a pasta ~/Downloads, no total?", "balde": "du", "explicacao": "`du -sh ~/Downloads`" },
+        { "texto": "Quantas vezes /dev/sdb1 foi montado desde a última verificação?", "balde": "outro", "explicacao": "`tune2fs -l` (Mount count)" },
+        { "texto": "Uma partição desmontada tem quanto espaço livre?", "balde": "outro", "explicacao": "o df só vê o que está montado; `tune2fs -l` / `dumpe2fs -h` mostram Free blocks" },
+        { "texto": "O sistema de arquivos tem erros?", "balde": "outro", "explicacao": "`fsck` / `e2fsck -n` / `xfs_repair -n`" }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`fsck` e `e2fsck`: verificar e reparar ext2/3/4",
+      "consigna": "A regra de ouro, os cinco passes, as opções -n/-y/-p/-f e os códigos de saída. Tudo isso cai.",
+      "blocos": [
+        {
+          "subtitulo": "Regra de ouro: NUNCA num sistema de arquivos montado",
+          "codigo": [
+            "$ sudo fsck /dev/sdb1",
+            "fsck from util-linux 2.37.2",
+            "e2fsck 1.46.5 (30-Dec-2021)",
+            "/dev/sdb1 is mounted.",
+            "e2fsck: Cannot continue, aborting.",
+            "",
+            "$ sudo umount /mnt/dados       # primeiro desmonta",
+            "$ sudo fsck /dev/sdb1"
+          ],
+          "aviso": "Reparar um sistema de arquivos montado em leitura e escrita pode **destruí-lo**: o kernel e o fsck escrevendo nas mesmas estruturas ao mesmo tempo. O `/` é verificado **no boot**, antes de ser montado em escrita (ou montado somente leitura)."
+        },
+        {
+          "subtitulo": "`fsck` é uma fachada — como o `mkfs`",
+          "texto": "O `fsck` descobre o tipo (por `-t`, pelo `/etc/fstab` ou pela assinatura) e chama `fsck.TIPO`. Para ext*, `fsck.ext4` **é** o `e2fsck`:",
+          "codigo": [
+            "$ fsck -N /dev/sdb1             # -N: mostra o que FARIA, sem executar",
+            "fsck from util-linux 2.37.2",
+            "[/usr/sbin/fsck.ext4 (1) -- /dev/sdb1] fsck.ext4 /dev/sdb1",
+            "",
+            "$ sudo fsck /dev/sdb2           # sdb2 é XFS",
+            "fsck from util-linux 2.37.2",
+            "If you wish to check the consistency of an XFS filesystem or",
+            "repair a damaged filesystem, see xfs_repair(8)."
+          ],
+          "nota": "Pegadinha: **`fsck.xfs` não faz nada** — ele existe só para o boot não falhar. XFS se verifica com **`xfs_repair`**. Outras opções do `fsck`: `-A` (todos os sistemas do `/etc/fstab`, respeitando o 6º campo, o *pass*), `-R` (com `-A`, pula o `/`), `-t tipo`."
+        },
+        {
+          "subtitulo": "Uma verificação com problemas",
+          "codigo": [
+            "$ sudo fsck /dev/sdb1",
+            "e2fsck 1.46.5 (30-Dec-2021)",
+            "dados contains a file system with errors, check forced.",
+            "Pass 1: Checking inodes, blocks, and sizes",
+            "Pass 2: Checking directory structure",
+            "Entry 'relatorio-final.odt' in /docs (12) has deleted/unused inode 27.  Clear<y>? yes",
+            "Pass 3: Checking directory connectivity",
+            "Pass 4: Checking reference counts",
+            "Unattached inode 31",
+            "Connect to /lost+found<y>? yes",
+            "Inode 31 ref count is 2, should be 1.  Fix<y>? yes",
+            "Pass 5: Checking group summary information",
+            "Free blocks count wrong (1011634, counted=1011642).",
+            "Fix<y>? yes",
+            "",
+            "dados: ***** FILE SYSTEM WAS MODIFIED *****",
+            "dados: 22/262144 files (0.0% non-contiguous), 97875/1048576 blocks"
+          ],
+          "tabela": {
+            "cols": ["Passe", "O que verifica"],
+            "linhas": [
+              ["1", "inodes, blocos e tamanhos"],
+              ["2", "estrutura de diretórios (entradas que apontam para inodes inválidos)"],
+              ["3", "conectividade: todo diretório alcançável a partir da raiz"],
+              ["4", "contagem de referências (links) — inodes órfãos vão para **`lost+found`**"],
+              ["5", "resumo dos grupos: bitmaps e contadores de blocos/inodes livres"]
+            ]
+          },
+          "nota": "**`lost+found`** existe na raiz de todo ext*: é para onde o fsck move arquivos cujo inode está íntegro, mas que perderam o nome (a entrada de diretório). Eles aparecem como **`#31`** — o número do inode. Na resposta interativa, **`a`** responde *sim a tudo*."
+        },
+        {
+          "subtitulo": "As opções que caem",
+          "tabela": {
+            "cols": ["Opção", "Efeito"],
+            "linhas": [
+              [{ "v": "`-n`", "cor": "ok" }, "responde **não** a tudo: só **verifica**, não altera nada (abre somente leitura)"],
+              [{ "v": "`-y`", "cor": "av" }, "responde **sim** a tudo (corrige sem perguntar)"],
+              ["`-p` (= `-a`)", "*preen*: corrige sozinho o que é **seguro**; diante de algo grave para com *UNEXPECTED INCONSISTENCY; RUN fsck MANUALLY*. É o que o boot usa"],
+              [{ "v": "`-f`", "cor": "ok" }, "**força** a verificação mesmo que o sistema esteja marcado *clean*"],
+              ["`-b N`", "usa o **superbloco de backup** no bloco N"],
+              ["`-c`", "procura blocos defeituosos com `badblocks`"],
+              ["`-v`", "detalhado"]
+            ]
+          },
+          "aviso": "Sem `-f`, um sistema *clean* **não é verificado**: o e2fsck só imprime `dados: clean, 22/262144 files, …` e sai. Pergunta típica: *\"como forçar a verificação de um ext4 limpo?\"* → **`e2fsck -f`**. E `-n`, `-y` e `-p` são mutuamente exclusivos."
+        },
+        {
+          "subtitulo": "Códigos de saída — somados em bits",
+          "tabela": {
+            "cols": ["Código", "Significado"],
+            "linhas": [
+              [{ "v": "**0**", "cor": "ok" }, "nenhum erro"],
+              [{ "v": "**1**", "cor": "ok" }, "erros **corrigidos**"],
+              ["2", "erros corrigidos; o sistema deve ser **reiniciado**"],
+              [{ "v": "**4**", "cor": "ko" }, "erros **não corrigidos** (ex.: respondeu não, ou `-n`)"],
+              ["8", "erro operacional (montado, dispositivo inexistente, superbloco ruim)"],
+              ["16", "erro de uso ou de sintaxe"],
+              ["32", "cancelado pelo usuário"],
+              ["128", "erro de biblioteca compartilhada"]
+            ]
+          },
+          "nota": "Os códigos são **bits**: 12 = 4 + 8 (erros não corrigidos **e** erro operacional, em `fsck -A` com vários sistemas)."
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe a opção ao comportamento",
+      "consigna": "Clique na opção e depois no efeito correspondente.",
+      "rotuloEsquerda": "Opção",
+      "rotuloDireita": "Efeito",
+      "pares": [
+        { "esquerda": "`e2fsck -n`", "direita": "só verifica, responde não a tudo" },
+        { "esquerda": "`e2fsck -y`", "direita": "corrige tudo sem perguntar" },
+        { "esquerda": "`e2fsck -p`", "direita": "corrige o seguro, para diante do grave (modo do boot)" },
+        { "esquerda": "`e2fsck -f`", "direita": "verifica mesmo estando marcado clean" },
+        { "esquerda": "`e2fsck -b 32768`", "direita": "usa um superbloco de backup" },
+        { "esquerda": "`fsck -N`", "direita": "mostra qual fsck.TIPO rodaria, sem executar" },
+        { "esquerda": "`fsck -A`", "direita": "verifica tudo o que está no /etc/fstab" },
+        { "esquerda": "`xfs_repair -n`", "direita": "verificação sem alterar, para XFS" }
+      ]
+    },
+
+    {
+      "id": "s5",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja o código de saída",
+      "consigna": "Qual número o `echo $?` imprime depois de cada `fsck`?",
+      "itens": [
+        {
+          "enunciado": "`/dev/sdb1` está montado em `/mnt/dados`.",
+          "contexto": ["# fsck /dev/sdb1", "# echo $?"],
+          "linhas": 1,
+          "respostas": ["8"],
+          "explicacao": "*is mounted… Cannot continue, aborting* é um **erro operacional**: 8."
+        },
+        {
+          "enunciado": "O sistema tem erros e você roda só a verificação.",
+          "contexto": ["# fsck -n /dev/sdb1", "...", "dados: ********** WARNING: Filesystem still has errors **********", "# echo $?"],
+          "linhas": 1,
+          "respostas": ["4"],
+          "explicacao": "Com `-n` nada é corrigido: **erros não corrigidos** = 4."
+        },
+        {
+          "enunciado": "Agora você corrige tudo.",
+          "contexto": ["# fsck -y /dev/sdb1", "...", "dados: ***** FILE SYSTEM WAS MODIFIED *****", "# echo $?"],
+          "linhas": 1,
+          "respostas": ["1"],
+          "explicacao": "**Erros corrigidos** = 1."
+        },
+        {
+          "enunciado": "Logo em seguida, sem `-f`.",
+          "contexto": ["# e2fsck /dev/sdb1", "dados: clean, 22/262144 files, 97875/1048576 blocks", "# echo $?"],
+          "linhas": 1,
+          "respostas": ["0"],
+          "explicacao": "Sistema limpo, nada a fazer: 0."
+        },
+        {
+          "enunciado": "O que o e2fsck imprime para um ext4 limpo, sem `-f`? Complete a palavra que falta.",
+          "contexto": ["# e2fsck /dev/sdb1", "e2fsck 1.46.5 (30-Dec-2021)", "dados: ?????, 22/262144 files, 97875/1048576 blocks"],
+          "linhas": 1,
+          "respostas": ["clean"],
+          "explicacao": "Sem `-f`, um sistema marcado *clean* não passa pelos 5 passes."
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Superbloco e backups: `mke2fs -n`, `dumpe2fs`, `e2fsck -b`",
+      "consigna": "O cenário \"superbloco corrompido\" é um clássico de prova, e é aqui que o `mke2fs` entra na lista de utilitários de um objetivo de **manutenção**.",
+      "blocos": [
+        {
+          "subtitulo": "O sintoma",
+          "codigo": [
+            "$ sudo e2fsck /dev/sdb3",
+            "e2fsck 1.46.5 (30-Dec-2021)",
+            "e2fsck: Bad magic number in super-block while trying to open /dev/sdb3",
+            "",
+            "The superblock could not be read or does not describe a valid ext2/ext3/ext4",
+            "filesystem.  If the device is valid and it really contains an ext2/ext3/ext4",
+            "filesystem (and not swap or ufs or something else), then the superblock",
+            "is corrupt, and you might try running e2fsck with an alternate superblock:",
+            "    e2fsck -b 8193 <device>",
+            " or",
+            "    e2fsck -b 32768 <device>"
+          ],
+          "nota": "O **superbloco** guarda os metadados do sistema inteiro: tamanho, blocos, inodes, estado, *magic number* (`0xEF53`). Sem ele, o sistema \"não existe\". Por isso o ext* guarda **cópias** em vários grupos de blocos."
+        },
+        {
+          "subtitulo": "Onde estão as cópias",
+          "codigo": [
+            "$ sudo mke2fs -n /dev/sdb3          # -n: NÃO cria nada, só mostra o que faria",
+            "mke2fs 1.46.5 (30-Dec-2021)",
+            "Creating filesystem with 262144 4k blocks and 65536 inodes",
+            "Filesystem UUID: 77292756-78b0-4f7c-a800-a19a284fdefa",
+            "Superblock backups stored on blocks: ",
+            "\t32768, 98304, 163840, 229376",
+            "",
+            "$ sudo dumpe2fs /dev/sdb1 | grep -i superblock     # funciona se o primário estiver bom",
+            "  Primary superblock at 0, Group descriptors at 1-1",
+            "  Backup superblock at 32768, Group descriptors at 32769-32769",
+            "  Backup superblock at 98304, Group descriptors at 98305-98305"
+          ],
+          "aviso": "`mke2fs -n` só acerta as posições se for rodado com **os mesmos parâmetros** da criação original (tamanho de bloco etc.). E **cuidado com o `-n`**: esquecê-lo **formata** a partição. Com bloco de 4 KiB o primeiro backup fica no bloco **32768**; com bloco de 1 KiB, no **8193**."
+        },
+        {
+          "subtitulo": "O reparo",
+          "codigo": [
+            "$ sudo e2fsck -b 32768 /dev/sdb3",
+            "e2fsck 1.46.5 (30-Dec-2021)",
+            "Pass 1: Checking inodes, blocks, and sizes",
+            "...",
+            "Free blocks count wrong (249769, counted=249747).",
+            "Fix<y>? yes",
+            "",
+            "antigo: ***** FILE SYSTEM WAS MODIFIED *****"
+          ],
+          "nota": "Ao terminar, o e2fsck regrava o superbloco **primário** a partir do backup. Depois disso o sistema monta normalmente."
+        },
+        {
+          "subtitulo": "`dumpe2fs`",
+          "texto": "Despeja o superbloco **e** a descrição de cada grupo de blocos. `dumpe2fs -h` mostra só o superbloco — a mesma informação de `tune2fs -l`."
+        }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — espaço, verificação e reparo de um ext4",
+      "consigna": "O disco `/dev/sdb` tem três partições: `sdb1` (ext4 **dados**, montado em `/mnt/dados`, **com erros**), `sdb2` (XFS **arquivo**) e `sdb3` (ext4 **antigo**). Neste lab você trabalha no `sdb1`. Os programas que perguntam (*Fix<y>?*) funcionam de verdade: responda `y`, `n`, Enter (sim) ou `a` (sim a tudo).",
+      "banner": "Shell simulado — os comandos de disco exigem `sudo`. Ctrl+C aborta um programa que está perguntando.",
+      "cenario": "Cenário: o kernel registrou erros em /dev/sdb1. Investigue o espaço, desmonte e repare.",
+      "ambiente": "104.2",
+      "tarefas": [
+        {
+          "enunciado": "Veja o espaço usado e livre de todos os sistemas montados, em unidades legíveis.",
+          "resposta": "df -h",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^df\\b.*-[a-zA-Z]*[hH]" }]
+        },
+        {
+          "enunciado": "Mostre também o **tipo** de cada sistema de arquivos e, em outro comando, o uso de **inodes**.",
+          "dica": "uma letra para cada coisa",
+          "resposta": "df -hT  →  df -i",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^df\\b.*-[a-zA-Z]*T" },
+            { "tipo": "comando", "padrao": "^df\\b.*-[a-zA-Z]*i" }
+          ]
+        },
+        {
+          "enunciado": "Descubra qual subdiretório de `/mnt/dados` ocupa mais espaço, com **um total por diretório**.",
+          "dica": "`du` com resumo, num glob",
+          "resposta": "du -sh /mnt/dados/*",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^(sudo\\s+)?du\\s+.*(-[a-zA-Z]*s|--max-depth|-d)" },
+            { "tipo": "saida", "contem": "/mnt/dados/backup" }
+          ]
+        },
+        {
+          "enunciado": "Tente verificar `/dev/sdb1` com o `fsck` agora, ainda montado, e leia a recusa.",
+          "resposta": "sudo fsck /dev/sdb1",
+          "verificacoes": [{ "tipo": "saida", "contem": "is mounted." }]
+        },
+        {
+          "enunciado": "Desmonte `/mnt/dados`. (Se você estiver *dentro* dele, vai receber *target is busy*.)",
+          "resposta": "sudo umount /mnt/dados",
+          "verificacoes": [{ "tipo": "montado", "dev": "/dev/sdb1", "valor": false }]
+        },
+        {
+          "enunciado": "Faça uma verificação **somente leitura**, que não altera nada, e veja o código de saída.",
+          "dica": "a opção que responde *não* a tudo; depois `echo $?`",
+          "resposta": "sudo fsck -n /dev/sdb1  →  echo $?",
+          "verificacoes": [{ "tipo": "saida", "contem": "WARNING: Filesystem still has errors" }]
+        },
+        {
+          "enunciado": "Agora repare o sistema de arquivos (interativo, respondendo às perguntas, ou de uma vez com `-y`).",
+          "resposta": "sudo fsck -y /dev/sdb1",
+          "verificacoes": [{ "tipo": "fslimpo", "dev": "/dev/sdb1" }]
+        },
+        {
+          "enunciado": "Configure `/dev/sdb1` para ser verificado a cada **30 montagens** ou a cada **2 semanas**, o que vier primeiro.",
+          "dica": "`tune2fs` com `-c` e `-i` (sufixo `w` = semanas)",
+          "resposta": "sudo tune2fs -c 30 -i 2w /dev/sdb1",
+          "verificacoes": [
+            { "tipo": "superbloco", "dev": "/dev/sdb1", "campo": "maxMont", "valor": 30 },
+            { "tipo": "superbloco", "dev": "/dev/sdb1", "campo": "intervalo", "valor": 1209600 }
+          ]
+        },
+        {
+          "enunciado": "É um disco só de dados: reduza os blocos reservados ao root para **1%** e confira o resultado com a listagem do superbloco.",
+          "resposta": "sudo tune2fs -m 1 /dev/sdb1  →  sudo tune2fs -l /dev/sdb1",
+          "verificacoes": [
+            { "tipo": "superbloco", "dev": "/dev/sdb1", "campo": "reservPct", "valor": 1 },
+            { "tipo": "comando", "padrao": "(tune2fs\\s+-l|dumpe2fs)" }
+          ]
+        },
+        {
+          "enunciado": "Monte `/dev/sdb1` de volta em `/mnt/dados` e veja o que o fsck colocou em `lost+found`.",
+          "resposta": "sudo mount /dev/sdb1 /mnt/dados  →  ls /mnt/dados/lost+found",
+          "verificacoes": [
+            { "tipo": "montado", "dev": "/dev/sdb1", "dir": "/mnt/dados" },
+            { "tipo": "saida", "contem": "#31" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "`tune2fs`: ajustar um ext* existente",
+      "consigna": "Tudo o que o `mke2fs` define na criação e pode ser mudado depois. As letras confundem com as do `mke2fs` e do `e2fsck`.",
+      "blocos": [
+        {
+          "subtitulo": "Ler o superbloco",
+          "codigo": [
+            "$ sudo tune2fs -l /dev/sdb1",
+            "tune2fs 1.46.5 (30-Dec-2021)",
+            "Filesystem volume name:   dados",
+            "Last mounted on:          /mnt/dados",
+            "Filesystem UUID:          f08dbe9a-d81e-48bf-89e0-81b990f9bcd0",
+            "Filesystem magic number:  0xEF53",
+            "Filesystem features:      has_journal ext_attr resize_inode dir_index filetype extent ...",
+            "Filesystem state:         clean",
+            "Errors behavior:          Continue",
+            "Inode count:              262144",
+            "Block count:              1048576",
+            "Reserved block count:     52428",
+            "Free blocks:              950701",
+            "Free inodes:              262122",
+            "Block size:               4096",
+            "Mount count:              34",
+            "Maximum mount count:      -1",
+            "Last checked:             Mon Mar  2 10:14:07 2026",
+            "Check interval:           0 (<none>)"
+          ],
+          "nota": "`Maximum mount count: -1` e `Check interval: 0` = verificação periódica **desligada** — é o padrão atual do `mke2fs`. O `Filesystem state` vira `not clean with errors` quando o kernel encontra um problema, e aí o próximo `fsck` (mesmo sem `-f`) verifica."
+        },
+        {
+          "subtitulo": "As opções",
+          "tabela": {
+            "cols": ["Opção", "Efeito", "Exemplo de saída"],
+            "linhas": [
+              [{ "v": "`-l`", "cor": "ok" }, "lista o superbloco (= `dumpe2fs -h`)", "—"],
+              [{ "v": "`-c N`", "cor": "ok" }, "**máximo de montagens** entre verificações (`0` ou `-1` desliga)", "`Setting maximal mount count to 30`"],
+              ["`-C N`", "muda a contagem **atual** de montagens", "`Setting current mount count to 5`"],
+              [{ "v": "`-i N[d|w|m]`", "cor": "ok" }, "**intervalo** entre verificações (dias, semanas, meses)", "`Setting interval between checks to 1209600 seconds`"],
+              ["`-L rótulo`", "rótulo do volume", "—"],
+              ["`-m %`", "porcentagem de blocos reservados ao root", "`Setting reserved blocks percentage to 1% (10485 blocks)`"],
+              ["`-r N`", "blocos reservados, em número absoluto", "`Setting reserved blocks count to N`"],
+              ["`-e continue|remount-ro|panic`", "o que o kernel faz ao achar um erro", "`Setting error behavior to 2`"],
+              [{ "v": "`-j`", "cor": "av" }, "**adiciona journal**: ext2 → **ext3**, sem reformatar", "`Creating journal inode: done`"],
+              ["`-O recurso` / `-O ^recurso`", "liga/desliga recursos (`^has_journal` remove o journal)", "—"],
+              ["`-U random`", "gera um UUID novo (útil depois de clonar um disco)", "—"]
+            ]
+          },
+          "aviso": "Letras que se confundem: **`tune2fs -c`** = contagem de montagens, mas **`e2fsck -c`** = procurar blocos ruins. **`-C`** maiúsculo = contagem **atual**. No **`mke2fs`** e no **`tune2fs`**, `-L` é rótulo e `-m` é reserva; no **`e2fsck`**, `-n` é \"não\"."
+        },
+        {
+          "subtitulo": "Converter ext2 → ext3 → ext4 sem perder dados",
+          "codigo": [
+            "$ sudo tune2fs -j /dev/sdb1                          # ext2 → ext3",
+            "$ sudo tune2fs -O extent,uninit_bg,dir_index /dev/sdb1   # ext3 → ext4",
+            "$ sudo e2fsck -fD /dev/sdb1                         # recomendado depois"
+          ],
+          "nota": "Os equivalentes no XFS: `xfs_admin -L rótulo` (rótulo, com o volume desmontado), `xfs_admin -l` (mostra o rótulo), `xfs_info` (geometria) e `xfs_growfs` (aumenta; XFS **não encolhe**)."
+        }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "XFS: `xfs_repair`, `xfs_db`, `xfs_fsr`",
+      "consigna": "Os três utilitários XFS da lista oficial: reparar, inspecionar e desfragmentar.",
+      "blocos": [
+        {
+          "subtitulo": "`xfs_repair` — o fsck do XFS",
+          "codigo": [
+            "$ sudo xfs_repair -n /dev/sdb2      # -n = só verificar (no modify)",
+            "Phase 1 - find and verify superblock...",
+            "Phase 2 - using internal log",
+            "...",
+            "would have junked entry \"old.tmp\" in directory inode 128",
+            "...",
+            "No modify flag set, skipping phase 5",
+            "Phase 7 - verify link counts...",
+            "No modify flag set, skipping filesystem flush and exiting.",
+            "",
+            "$ sudo xfs_repair /dev/sdb2          # repara (fases 1 a 7)",
+            "...",
+            "Phase 7 - verify and correct link counts...",
+            "done"
+          ],
+          "nota": "Igual ao fsck: o volume tem que estar **desmontado**. Com `-n`, código de saída **1** = problemas encontrados, **0** = limpo. Note que é `-n` aqui também, mas fala-se em **phases** (7), não em *passes* (5)."
+        },
+        {
+          "subtitulo": "O log sujo: monte antes de reparar",
+          "codigo": [
+            "$ sudo xfs_repair /dev/sdb2",
+            "ERROR: The filesystem has valuable metadata changes in a log which needs to",
+            "be replayed.  Mount the filesystem to replay the log, and unmount it before",
+            "re-running xfs_repair.  If you are unable to mount the filesystem, then use",
+            "the -L option to destroy the log and attempt a repair.",
+            "",
+            "$ sudo mount /dev/sdb2 /mnt/arquivo    # montar REAPLICA o log",
+            "$ sudo umount /mnt/arquivo",
+            "$ sudo xfs_repair /dev/sdb2            # agora funciona"
+          ],
+          "aviso": "**`xfs_repair -L`** **zera o log** e descarta as últimas alterações de metadados. É o último recurso, quando o volume nem monta — não a primeira tentativa."
+        },
+        {
+          "subtitulo": "`xfs_db` — o depurador (leitura)",
+          "codigo": [
+            "$ sudo xfs_db -r -c frag /dev/sdb2     # -r = somente leitura; -c = comando",
+            "actual 1543, ideal 1201, fragmentation factor 22.16%",
+            "Note, this number is largely meaningless.",
+            "Files on this filesystem average 1.28 extents per file",
+            "",
+            "$ sudo xfs_db -r /dev/sdb2             # modo interativo",
+            "xfs_db> sb 0",
+            "xfs_db> p",
+            "magicnum = 0x58465342",
+            "blocksize = 4096",
+            "fname = \"arquivo\"",
+            "xfs_db> quit"
+          ],
+          "nota": "O magic number `0x58465342` é \"XFSB\" em ASCII. Num volume **montado**, só com `-r`. O uso que a prova espera: **`xfs_db -c frag -r`** para medir a fragmentação."
+        },
+        {
+          "subtitulo": "`xfs_fsr` — desfragmentar (montado!)",
+          "codigo": [
+            "$ sudo xfs_fsr -v /mnt/arquivo",
+            "/mnt/arquivo start inode=0",
+            "ino=133",
+            "extents before:343 after:1 DONE ino=133",
+            "",
+            "$ sudo xfs_fsr        # sem argumentos: todos os XFS montados, por até 2 horas"
+          ],
+          "aviso": "Ao contrário do `xfs_repair`, o **`xfs_fsr` trabalha com o volume MONTADO** (*filesystem reorganizer*). O ext4 tem o equivalente `e4defrag`."
+        },
+        {
+          "subtitulo": "Resumo ext × XFS",
+          "tabela": {
+            "cols": ["Tarefa", "ext2/3/4", "XFS"],
+            "linhas": [
+              ["Verificar sem alterar", "`e2fsck -n` / `fsck -n`", "`xfs_repair -n`"],
+              ["Reparar", "`e2fsck` / `fsck`", "`xfs_repair`"],
+              ["Ver o superbloco", "`tune2fs -l` / `dumpe2fs -h`", "`xfs_db -r -c 'sb 0' -c p` / `xfs_info`"],
+              ["Rótulo", "`tune2fs -L` / `e2label`", "`xfs_admin -L`"],
+              ["Fragmentação", "`e4defrag -c`", "`xfs_db -r -c frag`"],
+              ["Desfragmentar", "`e4defrag`", "`xfs_fsr`"],
+              ["Precisa desmontar para reparar?", { "v": "sim", "cor": "av" }, { "v": "sim", "cor": "av" }]
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: o ext4 que não monta",
+      "consigna": "`mount /dev/sdb3 /mnt/antigo` falha com *bad superblock*. Coloque os passos do diagnóstico e do reparo na ordem.",
+      "itens": [
+        "Rodar `e2fsck /dev/sdb3` e ler *Bad magic number in super-block*",
+        "Descobrir onde estão os backups com `mke2fs -n /dev/sdb3` (sem esquecer o `-n`!)",
+        "Rodar `e2fsck -b 32768 /dev/sdb3` e responder `y` às correções",
+        "Confirmar *FILE SYSTEM WAS MODIFIED* e `echo $?` = 1",
+        "Montar com `mount /dev/sdb3 /mnt/antigo`",
+        "Conferir os arquivos e o espaço com `ls` e `df -h /mnt/antigo`"
+      ],
+      "explicacao": "O `dumpe2fs` também lista os backups, mas precisa do superbloco primário — que é justamente o que está corrompido. Por isso aqui se usa `mke2fs -n`."
+    },
+
+    {
+      "id": "s11",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — espaço, verificação e ajuste",
+      "consigna": "Formato *fill-in-the-blank* da prova: o comando exato, **como root** (sem `sudo`).",
+      "itens": [
+        {
+          "tarefa": "Mostre o espaço livre de todos os sistemas montados em unidades legíveis (K, M, G).",
+          "respostas": ["df -h", "df --human-readable"],
+          "explicacao": "`-H` usaria potências de 1000."
+        },
+        {
+          "tarefa": "Mostre o uso de **inodes** de todos os sistemas montados.",
+          "respostas": ["df -i", "df --inodes", "df -ih", "df -hi"],
+          "explicacao": "O sintoma de inodes esgotados é *No space left on device* com espaço livre."
+        },
+        {
+          "tarefa": "Mostre o espaço total ocupado por `/var/log`, numa única linha legível.",
+          "respostas": ["du -sh /var/log", "du -hs /var/log", "du -s -h /var/log", "du -h -s /var/log", "du -sh /var/log/"],
+          "explicacao": "`-s` resume; sem ele, o du lista cada subdiretório."
+        },
+        {
+          "tarefa": "Mostre o tamanho de cada subdiretório **imediato** de `/home`, sem descer mais fundo, em formato legível.",
+          "respostas": ["du -h --max-depth=1 /home", "du -h -d 1 /home", "du -h -d1 /home", "du --max-depth=1 -h /home", "du -hd1 /home", "du -hd 1 /home"],
+          "explicacao": "`--max-depth=1` (ou `-d 1`). `du -sh /home/*` dá resultado parecido, mas sem o total de `/home` e ignorando ocultos."
+        },
+        {
+          "tarefa": "Verifique `/dev/sdb1` **sem alterar nada**.",
+          "respostas": ["fsck -n /dev/sdb1", "e2fsck -n /dev/sdb1", "fsck.ext4 -n /dev/sdb1"],
+          "explicacao": "`-n` responde *não* a tudo e abre somente leitura."
+        },
+        {
+          "tarefa": "Force a verificação de `/dev/sdb1` mesmo que ele esteja marcado como *clean*.",
+          "respostas": ["e2fsck -f /dev/sdb1", "fsck -f /dev/sdb1", "fsck.ext4 -f /dev/sdb1"],
+          "explicacao": "Sem `-f`, o e2fsck responde `clean` e sai."
+        },
+        {
+          "tarefa": "Repare `/dev/sdb1` respondendo **sim** a todas as perguntas automaticamente.",
+          "respostas": ["fsck -y /dev/sdb1", "e2fsck -y /dev/sdb1", "fsck.ext4 -y /dev/sdb1"],
+          "explicacao": "`-p` também corrige sozinho, mas só o que é seguro."
+        },
+        {
+          "tarefa": "Repare `/dev/sdb3` usando o superbloco de backup do bloco 32768.",
+          "respostas": ["e2fsck -b 32768 /dev/sdb3", "fsck -b 32768 /dev/sdb3", "fsck.ext4 -b 32768 /dev/sdb3"],
+          "explicacao": "Com bloco de 1 KiB o primeiro backup seria o 8193."
+        },
+        {
+          "tarefa": "Mostre onde ficariam os superblocos de backup de `/dev/sdb3`, **sem criar** um sistema de arquivos.",
+          "respostas": ["mke2fs -n /dev/sdb3", "mkfs.ext4 -n /dev/sdb3", "mke2fs -n -t ext4 /dev/sdb3", "mke2fs -t ext4 -n /dev/sdb3"],
+          "explicacao": "Sem o `-n` você **formataria** a partição."
+        },
+        {
+          "tarefa": "Liste o conteúdo do superbloco de `/dev/sdb1` com o `tune2fs`.",
+          "respostas": ["tune2fs -l /dev/sdb1"],
+          "explicacao": "`dumpe2fs -h /dev/sdb1` mostra o mesmo."
+        },
+        {
+          "tarefa": "Faça `/dev/sdb1` ser verificado a cada **20 montagens**.",
+          "respostas": ["tune2fs -c 20 /dev/sdb1"],
+          "explicacao": "`-c` = máximo de montagens; `-C` = contagem atual."
+        },
+        {
+          "tarefa": "Defina o intervalo máximo entre verificações de `/dev/sdb1` para **1 mês**.",
+          "respostas": ["tune2fs -i 1m /dev/sdb1", "tune2fs -i 30d /dev/sdb1", "tune2fs -i 30 /dev/sdb1"],
+          "explicacao": "Sufixos: `d` dias (padrão), `w` semanas, `m` meses."
+        },
+        {
+          "tarefa": "Converta o ext2 em `/dev/sdb1` para ext3 sem reformatar.",
+          "respostas": ["tune2fs -j /dev/sdb1", "tune2fs -O has_journal /dev/sdb1"],
+          "explicacao": "ext3 = ext2 + journal."
+        },
+        {
+          "tarefa": "Verifique o XFS em `/dev/sdb2` **sem alterar nada**.",
+          "respostas": ["xfs_repair -n /dev/sdb2"],
+          "explicacao": "`fsck /dev/sdb2` só diria para usar o xfs_repair."
+        },
+        {
+          "tarefa": "Mostre o fator de fragmentação do XFS em `/dev/sdb2`, em modo somente leitura.",
+          "respostas": ["xfs_db -r -c frag /dev/sdb2", "xfs_db -c frag -r /dev/sdb2", "xfs_db -r -c 'frag' /dev/sdb2", "xfs_db -c 'frag' -r /dev/sdb2", "xfs_db -r -c \"frag\" /dev/sdb2"],
+          "explicacao": "`-c` passa o comando; `-r` permite usar com o volume montado."
+        },
+        {
+          "tarefa": "Desfragmente o XFS montado em `/mnt/arquivo`, com saída detalhada.",
+          "respostas": ["xfs_fsr -v /mnt/arquivo", "xfs_fsr -v /dev/sdb2"],
+          "explicacao": "O xfs_fsr exige o volume **montado**."
+        }
+      ]
+    },
+
+    {
+      "id": "s12",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Marque V ou F em cada afirmação e depois corrija.",
+      "itens": [
+        { "frase": "O `fsck` pode ser usado com segurança num sistema de arquivos montado em leitura e escrita.", "resposta": false, "justif": "Corrompe o sistema. O e2fsck recusa (*is mounted*), exceto com `-n`." },
+        { "frase": "`fsck` em um volume XFS chama o `xfs_repair` automaticamente.", "resposta": false, "justif": "`fsck.xfs` não faz nada; ele só diz para usar o `xfs_repair`." },
+        { "frase": "O `df` mostra o espaço de partições que não estão montadas.", "resposta": false, "justif": "O df só vê sistemas montados." },
+        { "frase": "Um sistema ext4 pode ficar sem inodes livres e ainda ter blocos livres.", "resposta": true, "justif": "O número de inodes é fixo no `mkfs`. Diagnóstico: `df -i`." },
+        { "frase": "`e2fsck -n` corrige apenas os erros que são seguros.", "resposta": false, "justif": "`-n` não corrige **nada**. Quem corrige só o seguro é `-p`." },
+        { "frase": "`tune2fs -j` converte um ext2 em ext3 sem perder os dados.", "resposta": true, "justif": "Adiciona o journal no lugar." },
+        { "frase": "`xfs_fsr` exige que o sistema de arquivos esteja desmontado.", "resposta": false, "justif": "É o contrário: o xfs_fsr trabalha com o volume **montado**. Quem exige desmontado é o `xfs_repair`." },
+        { "frase": "O código de saída 1 do fsck indica que foram encontrados e corrigidos erros.", "resposta": true, "justif": "0 = nada, 1 = corrigidos, 4 = não corrigidos, 8 = erro operacional." },
+        { "frase": "`du` sem opções lista o tamanho de cada arquivo individual.", "resposta": false, "justif": "Sem `-a`, lista só diretórios (com subtotais)." },
+        { "frase": "Arquivos recuperados pelo fsck sem nome vão para `/lost+found` daquele sistema de arquivos.", "resposta": true, "justif": "Com o número do inode como nome, ex.: `#31`." }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — XFS com log sujo e o superbloco perdido",
+      "consigna": "Mesmo disco do Lab 1. Agora o `sdb2` (XFS, com alterações pendentes no log) e o `sdb3` (ext4 cujo superbloco primário se corrompeu).",
+      "banner": "Shell simulado — os comandos de disco exigem `sudo`.",
+      "cenario": "Pontos de montagem disponíveis: /mnt/arquivo e /mnt/antigo.",
+      "ambiente": "104.2",
+      "tarefas": [
+        {
+          "enunciado": "Peça ao `fsck` para verificar `/dev/sdb2` e leia o que ele responde.",
+          "resposta": "sudo fsck /dev/sdb2",
+          "verificacoes": [{ "tipo": "saida", "contem": "see xfs_repair(8)" }]
+        },
+        {
+          "enunciado": "Rode o `xfs_repair` em `/dev/sdb2`. Ele vai se recusar por causa do log: resolva **sem** destruir o log e repita o reparo até ele terminar com `done`.",
+          "dica": "montar reaplica o log; depois desmonte",
+          "resposta": "sudo xfs_repair /dev/sdb2  →  sudo mount /dev/sdb2 /mnt/arquivo  →  sudo umount /mnt/arquivo  →  sudo xfs_repair /dev/sdb2",
+          "verificacoes": [
+            { "tipo": "fslimpo", "dev": "/dev/sdb2" },
+            { "tipo": "comando", "padrao": "xfs_repair\\s+/dev/sdb2" },
+            { "tipo": "saida", "contem": "Phase 7 - verify and correct link counts" }
+          ]
+        },
+        {
+          "enunciado": "Monte o XFS em `/mnt/arquivo` e meça a fragmentação com o `xfs_db` em somente leitura.",
+          "resposta": "sudo mount /dev/sdb2 /mnt/arquivo  →  sudo xfs_db -r -c frag /dev/sdb2",
+          "verificacoes": [
+            { "tipo": "montado", "dev": "/dev/sdb2", "dir": "/mnt/arquivo" },
+            { "tipo": "saida", "contem": "fragmentation factor" }
+          ]
+        },
+        {
+          "enunciado": "Desfragmente o volume montado em `/mnt/arquivo` e meça de novo.",
+          "resposta": "sudo xfs_fsr -v /mnt/arquivo  →  sudo xfs_db -r -c frag /dev/sdb2",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "xfs_fsr" },
+            { "tipo": "saida", "contem": "extents before:" }
+          ]
+        },
+        {
+          "enunciado": "Tente montar `/dev/sdb3` em `/mnt/antigo`, e depois verifique-o com o `e2fsck` para entender o erro.",
+          "resposta": "sudo mount /dev/sdb3 /mnt/antigo  →  sudo e2fsck /dev/sdb3",
+          "verificacoes": [{ "tipo": "saida", "contem": "Bad magic number in super-block" }]
+        },
+        {
+          "enunciado": "Descubra em que blocos estão os superblocos de backup de `/dev/sdb3` **sem formatá-lo**.",
+          "dica": "o `dumpe2fs` precisa do superbloco primário, que está corrompido",
+          "resposta": "sudo mke2fs -n /dev/sdb3",
+          "verificacoes": [
+            { "tipo": "saida", "contem": "Superblock backups stored on blocks" },
+            { "tipo": "fs", "dev": "/dev/sdb3", "label": "antigo" }
+          ]
+        },
+        {
+          "enunciado": "Repare `/dev/sdb3` usando o primeiro superbloco de backup.",
+          "resposta": "sudo e2fsck -b 32768 /dev/sdb3",
+          "verificacoes": [{ "tipo": "fslimpo", "dev": "/dev/sdb3" }]
+        },
+        {
+          "enunciado": "Monte `/dev/sdb3` em `/mnt/antigo` e confirme que `notas-2025.txt` sobreviveu.",
+          "resposta": "sudo mount /dev/sdb3 /mnt/antigo  →  ls /mnt/antigo",
+          "verificacoes": [
+            { "tipo": "montado", "dev": "/dev/sdb3", "dir": "/mnt/antigo" },
+            { "tipo": "saida", "contem": "notas-2025.txt" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s14",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "df ", "respostas": ["-i"], "depois": "", "dica": "inodes" },
+        { "antes": "df ", "respostas": ["-T"], "depois": " /home", "dica": "acrescenta a coluna do tipo" },
+        { "antes": "du ", "respostas": ["-sh", "-hs"], "depois": " /var/cache", "dica": "um total legível" },
+        { "antes": "du -h ", "respostas": ["--max-depth=1", "-d 1", "-d1"], "depois": " /srv", "dica": "só um nível" },
+        { "antes": "e2fsck ", "respostas": ["-f"], "depois": " /dev/sdb1", "dica": "mesmo marcado clean" },
+        { "antes": "e2fsck ", "respostas": ["-b"], "depois": " 32768 /dev/sdb1", "dica": "superbloco alternativo" },
+        { "antes": "tune2fs ", "respostas": ["-c"], "depois": " 25 /dev/sdb1", "dica": "máximo de montagens" },
+        { "antes": "tune2fs ", "respostas": ["-i"], "depois": " 2w /dev/sdb1", "dica": "intervalo de verificação" },
+        { "antes": "tune2fs ", "respostas": ["-m"], "depois": " 2 /dev/sdb1", "dica": "% reservado ao root" },
+        { "antes": "mke2fs ", "respostas": ["-n"], "depois": " /dev/sdb3", "dica": "simula, não cria" },
+        { "antes": "xfs_db -r -c ", "respostas": ["frag"], "depois": " /dev/sdb2", "dica": "fragmentação" },
+        { "antes": "xfs_repair ", "respostas": ["-L"], "depois": " /dev/sdb2", "dica": "último recurso: zera o log" }
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 104.2",
+      "consigna": "Dez questões cobrindo o objetivo inteiro. Mire 80% ou mais.",
+      "questoes": [
+        {
+          "pergunta": "Um servidor reporta *No space left on device*, mas `df -h` mostra 40% de uso em `/var`. Qual comando confirma a causa mais provável?",
+          "opcoes": ["`du -sh /var`", "`df -i /var`", "`fsck -n /var`", "`tune2fs -l /var`"],
+          "resposta": 1,
+          "explicacao": "Espaço sobrando e *no space left* = **inodes esgotados**. `df -i` mostra."
+        },
+        {
+          "pergunta": "Qual comando verifica um sistema de arquivos ext4 **sem fazer nenhuma alteração**?",
+          "opcoes": ["`e2fsck -p /dev/sdb1`", "`e2fsck -y /dev/sdb1`", "`e2fsck -n /dev/sdb1`", "`e2fsck -f /dev/sdb1`"],
+          "resposta": 2,
+          "explicacao": "`-n` = não a tudo, somente leitura. `-f` força, mas corrige (perguntando)."
+        },
+        {
+          "pergunta": "Qual é o utilitário correto para reparar um sistema de arquivos XFS?",
+          "opcoes": ["`fsck.xfs`", "`e2fsck`", "`xfs_repair`", "`xfs_fsr`"],
+          "resposta": 2,
+          "explicacao": "`fsck.xfs` não faz nada; `xfs_fsr` desfragmenta."
+        },
+        {
+          "pergunta": "Qual opção do `tune2fs` define o número **máximo de montagens** entre verificações?",
+          "opcoes": ["`-C`", "`-c`", "`-i`", "`-m`"],
+          "resposta": 1,
+          "explicacao": "`-c` máximo; `-C` contagem atual; `-i` intervalo de tempo; `-m` % reservado."
+        },
+        {
+          "pergunta": "O `e2fsck` diz *Bad magic number in super-block*. O que fazer?",
+          "opcoes": [
+            "Reformatar com `mkfs.ext4`",
+            "Rodar `e2fsck -b 32768` com um superbloco de backup",
+            "Rodar `tune2fs -j`",
+            "Rodar `xfs_repair -L`"
+          ],
+          "resposta": 1,
+          "explicacao": "As posições dos backups vêm de `mke2fs -n` (com os parâmetros da criação) ou de `dumpe2fs`."
+        },
+        {
+          "pergunta": "Qual destes comandos **precisa** que o sistema de arquivos esteja montado?",
+          "opcoes": ["`xfs_repair`", "`e2fsck`", "`xfs_fsr`", "`mke2fs -n`"],
+          "resposta": 2,
+          "explicacao": "O reorganizador do XFS trabalha online. Os reparadores exigem desmontado."
+        },
+        {
+          "pergunta": "Que código de saída o `fsck` retorna quando encontrou e **corrigiu** erros?",
+          "opcoes": ["0", "1", "4", "8"],
+          "resposta": 1,
+          "explicacao": "4 seria erros que ficaram sem correção; 8, erro operacional."
+        },
+        {
+          "pergunta": "O `df` mostra 4,4G usados em `/`, mas `du -sh /` soma 3,1G. Qual é uma causa possível?",
+          "opcoes": [
+            "Um arquivo apagado que ainda está aberto por um processo",
+            "O `du` não conta arquivos ocultos",
+            "O `df` conta os inodes como bytes",
+            "O journal do ext4 é contado duas vezes pelo `du`"
+          ],
+          "resposta": 0,
+          "explicacao": "O espaço só é liberado quando o último processo fecha o arquivo. `lsof +L1` encontra esses arquivos."
+        },
+        {
+          "pergunta": "Qual comando mostra o fator de fragmentação de um XFS?",
+          "opcoes": ["`xfs_fsr -n /dev/sdb2`", "`xfs_db -r -c frag /dev/sdb2`", "`xfs_repair -f /dev/sdb2`", "`df -T /dev/sdb2`"],
+          "resposta": 1,
+          "explicacao": "`xfs_db` com o comando `frag`."
+        },
+        {
+          "pergunta": "Por padrão, que porcentagem dos blocos de um ext4 fica reservada ao root?",
+          "opcoes": ["1%", "5%", "10%", "0%"],
+          "resposta": 1,
+          "explicacao": "5%, ajustável com `tune2fs -m` ou `mke2fs -m`."
+        }
+      ]
+    },
+
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Qual é a diferença entre o que `df` e `du` medem, e por que os números podem não bater?",
+        "Por que não se deve rodar `fsck` num sistema montado, e como o `/` é verificado então?",
+        "Qual é a diferença entre `e2fsck -n`, `-y`, `-p` e `-f`?",
+        "Um XFS se recusa a ser reparado por causa do log. Qual é a sequência correta, e quando usar `-L`?"
+      ],
+      "minPalavras": 70,
+      "gabarito": [
+        "`df` consulta o **sistema de arquivos montado** (superbloco); `du` **soma os arquivos** percorrendo diretórios. Divergem por: arquivos apagados ainda abertos, arquivos escondidos sob pontos de montagem, metadados e blocos reservados.",
+        "fsck e kernel escreveriam nas mesmas estruturas ao mesmo tempo e o sistema seria corrompido. O `/` é verificado **no boot**, antes de ser montado em escrita (6º campo do fstab; `fsck -p` no initramfs/systemd).",
+        "`-n`: só verifica, não altera nada. `-y`: corrige tudo sem perguntar. `-p`: corrige o seguro e para diante do grave (*RUN fsck MANUALLY*). `-f`: força a verificação mesmo marcado clean.",
+        "**Montar** (reaplica o log), **desmontar**, rodar `xfs_repair` de novo. `-L` (zera o log, perde as últimas alterações de metadados) só se o volume nem monta."
+      ]
+    },
+
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "df × du",
+        "df -h / -H / -T / -i",
+        "inodes esgotados com espaço livre",
+        "5% reservado ao root",
+        "arquivo apagado ainda aberto (lsof +L1)",
+        "du -s / -h / -a / -c / --max-depth",
+        "nunca fsck em sistema montado",
+        "fsck é fachada (fsck.ext4 = e2fsck)",
+        "fsck.xfs não faz nada",
+        "fsck -N / -A / -t",
+        "e2fsck -n / -y / -p / -f",
+        "os 5 passes do e2fsck",
+        "lost+found e #inode",
+        "códigos de saída 0 1 2 4 8",
+        "Bad magic number → e2fsck -b 32768",
+        "mke2fs -n (sem formatar!)",
+        "dumpe2fs / dumpe2fs -h",
+        "tune2fs -l",
+        "tune2fs -c × -C × -i",
+        "tune2fs -m / -L / -e",
+        "tune2fs -j (ext2 → ext3)",
+        "xfs_repair -n",
+        "xfs_repair e o log sujo (montar/desmontar)",
+        "xfs_repair -L é último recurso",
+        "xfs_db -r -c frag",
+        "xfs_fsr trabalha montado",
+        "xfs_admin -L"
+      ]
+    }
+  ]
+}

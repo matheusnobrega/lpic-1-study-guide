@@ -1,0 +1,262 @@
+{
+ "id": "t104",
+ "titulo": "Simulado do tópico 104 — Devices, Linux Filesystems, FHS",
+ "minutos": 33,
+ "questoes": [
+  {
+   "p": "Quais duas opções de montagem aumentam a segurança de `/tmp`, impedindo executar binários e honrar bits SUID? (Escolha DUAS.)",
+   "a": [
+    "`noexec`",
+    "`nosuid`",
+    "`noauto`",
+    "`nouser`",
+    "`async`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`nodev` também é comum. `noauto` só impede montar no boot.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual utilitário é próprio para particionar discos com tabela **GPT**, com interface parecida com a do fdisk?",
+   "a": [
+    "`gdisk`",
+    "`cfdisk`",
+    "`mkfs.gpt`",
+    "`partprobe`"
+   ],
+   "r": 0,
+   "e": "O `fdisk` moderno também entende GPT; o `parted` trabalha com ambos.",
+   "o": "104.1"
+  },
+  {
+   "p": "Qual opção de montagem permite que um **usuário comum** monte o sistema de arquivos?",
+   "a": [
+    "`user`",
+    "`auto`",
+    "`defaults`",
+    "`exec`"
+   ],
+   "r": 0,
+   "e": "`user` (só quem montou desmonta) ou `users` (qualquer um desmonta). `defaults` = `rw,suid,dev,exec,auto,nouser,async`.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual comando faz o ext4 de `/dev/sdb1` ser verificado a cada 30 montagens?",
+   "r": [
+    "tune2fs -c 30 /dev/sdb1"
+   ],
+   "e": "`-C` muda a contagem **atual**; `-i` o intervalo de tempo.",
+   "o": "104.2"
+  },
+  {
+   "p": "Qual comando ativa o SGID no diretório `/srv/projeto`, para que arquivos novos herdem o grupo do diretório?",
+   "r": [
+    "chmod g+s /srv/projeto",
+    "chmod 2775 /srv/projeto",
+    "chmod 2770 /srv/projeto",
+    "chmod 2755 /srv/projeto"
+   ],
+   "e": "Em diretório, SGID = herança de grupo.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual comando remonta o `/` em leitura e escrita, sem desmontá-lo?",
+   "r": [
+    "mount -o remount,rw /"
+   ],
+   "e": "Clássico em modo de recuperação.",
+   "o": "104.3"
+  },
+  {
+   "p": "Segundo o FHS, onde deve ser instalado um software de terceiros que vem num pacote autocontido?",
+   "a": [
+    "`/opt`",
+    "`/usr/bin`",
+    "`/srv`",
+    "`/var/opt/bin`"
+   ],
+   "r": 0,
+   "e": "`/usr/local` é para software compilado/instalado localmente pelo administrador.",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando tira a permissão de escrita do grupo e dos outros em `dados.txt`, sem mexer no resto?",
+   "a": [
+    "`chmod go-w dados.txt`",
+    "`chmod 644 dados.txt`",
+    "`chmod -w dados.txt`",
+    "`chmod o=w dados.txt`"
+   ],
+   "r": 0,
+   "e": "`chmod 644` também altera o resto (por exemplo, removeria um x). `-w` sem quem respeita a umask.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual código de tipo de partição MBR (no fdisk) corresponde a **Linux swap**?",
+   "a": [
+    "`83`",
+    "`82`",
+    "`8e`",
+    "`ef`"
+   ],
+   "r": 1,
+   "e": "`83` Linux, `82` swap, `8e` LVM, `fd` RAID, `ef` EFI, `5` estendida. No gdisk: `8300`, `8200`, `8e00`, `ef00`.",
+   "o": "104.1"
+  },
+  {
+   "p": "O que faz o bit **SUID** num executável como `/usr/bin/passwd`?",
+   "a": [
+    "O programa roda com o UID do **dono do arquivo** (root), não de quem o executa",
+    "Só o dono pode executar",
+    "O programa roda em segundo plano",
+    "O arquivo não pode ser apagado"
+   ],
+   "r": 0,
+   "e": "Aparece como `s` no x do dono: `-rwsr-xr-x`. Octal 4000; SGID 2000.",
+   "o": "104.5"
+  },
+  {
+   "p": "Quantas partições **primárias** um disco com tabela MBR (DOS) suporta?",
+   "a": [
+    "2",
+    "4",
+    "15",
+    "128"
+   ],
+   "r": 1,
+   "e": "Para mais, uma das quatro vira **estendida**, que contém lógicas (numeradas a partir de 5). GPT suporta 128 por padrão.",
+   "o": "104.1"
+  },
+  {
+   "p": "O que explica que `Used + Avail` seja menor que `Size` no `df` de um ext4?",
+   "a": [
+    "Os blocos reservados ao root (5% por padrão)",
+    "Arquivos ocultos que o df ignora",
+    "O df conta em potências de 1000",
+    "A swap é descontada do total"
+   ],
+   "r": 0,
+   "e": "Ajustável com `tune2fs -m`.",
+   "o": "104.2"
+  },
+  {
+   "p": "Segundo o FHS, qual diretório guarda os arquivos de configuração do sistema, específicos da máquina?",
+   "a": [
+    "`/etc`",
+    "`/usr/share`",
+    "`/var/lib`",
+    "`/opt/etc`"
+   ],
+   "r": 0,
+   "e": "`/usr` deve poder ser compartilhado e somente leitura.",
+   "o": "104.7"
+  },
+  {
+   "p": "Segundo o FHS, qual diretório guarda dados servidos pelo sistema, como sites e repositórios FTP?",
+   "a": [
+    "`/srv`",
+    "`/var/www`",
+    "`/home/www`",
+    "`/opt/srv`"
+   ],
+   "r": 0,
+   "e": "Muitas distribuições usam `/var/www`, mas o FHS indica `/srv`.",
+   "o": "104.7"
+  },
+  {
+   "p": "Com systemd, qual tipo de unidade representa um ponto de montagem e como ela se chama para `/mnt/backup`?",
+   "a": [
+    "`.mount`, `mnt-backup.mount`",
+    "`.service`, `backup.service`",
+    "`.target`, `mnt.target`",
+    "`.path`, `mnt/backup.path`"
+   ],
+   "r": 0,
+   "e": "O nome é o caminho com `/` trocado por `-`. Entradas do fstab viram unidades `.mount` automaticamente; `.automount` monta sob demanda.",
+   "o": "104.3"
+  },
+  {
+   "p": "Quais dois comandos alteram o grupo de `arq.txt` para `dev`? (Escolha DUAS.)",
+   "a": [
+    "`chgrp dev arq.txt`",
+    "`chown :dev arq.txt`",
+    "`chmod g=dev arq.txt`",
+    "`newgrp dev arq.txt`",
+    "`usermod -g dev arq.txt`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`newgrp` troca o grupo **da sessão**; `usermod -g` altera o grupo primário de um **usuário**.",
+   "o": "104.5"
+  },
+  {
+   "p": "Um link simbólico foi criado com `ln -s ../conf/app.conf link`. Como o caminho relativo é resolvido?",
+   "a": [
+    "Em relação ao diretório onde o comando foi executado",
+    "Em relação ao diretório **onde o link está**",
+    "Em relação ao `/`",
+    "Em relação ao diretório home do dono"
+   ],
+   "r": 1,
+   "e": "Por isso mover um symlink relativo pode quebrá-lo.",
+   "o": "104.6"
+  },
+  {
+   "p": "Quem pode mudar o **dono** de um arquivo com `chown`?",
+   "a": [
+    "O dono do arquivo",
+    "Somente o root",
+    "Qualquer membro do grupo do arquivo",
+    "Qualquer usuário com permissão de escrita"
+   ],
+   "r": 1,
+   "e": "O dono pode mudar o **grupo** para um grupo do qual ele faça parte.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual comando mede a fragmentação de um XFS em `/dev/sdb2`, em modo somente leitura?",
+   "a": [
+    "`xfs_db -r -c frag /dev/sdb2`",
+    "`xfs_fsr -n /dev/sdb2`",
+    "`xfs_repair -f /dev/sdb2`",
+    "`xfs_info -frag /dev/sdb2`"
+   ],
+   "r": 0,
+   "e": "`xfs_fsr` (com o volume montado) desfragmenta.",
+   "o": "104.2"
+  },
+  {
+   "p": "Qual comando cria um hard link `copia.txt` para `original.txt`?",
+   "r": [
+    "ln original.txt copia.txt"
+   ],
+   "e": "Sem `-s`, o `ln` cria hard link.",
+   "o": "104.6"
+  },
+  {
+   "p": "Qual comando cria um link **simbólico** chamado `atalho` que aponta para `/srv/dados/relatorio.txt`?",
+   "r": [
+    "ln -s /srv/dados/relatorio.txt atalho"
+   ],
+   "e": "Ordem: `ln -s ALVO NOME_DO_LINK` — a mesma ordem do `cp`.",
+   "o": "104.6"
+  },
+  {
+   "p": "Por que é recomendado usar `UUID=` ou `LABEL=` em vez de `/dev/sdb1` no fstab?",
+   "a": [
+    "Porque é mais rápido",
+    "Porque nomes como `/dev/sdb1` podem mudar se a ordem de detecção dos discos mudar",
+    "Porque o fstab não aceita /dev",
+    "Porque UUID ativa a criptografia"
+   ],
+   "r": 1,
+   "e": "Ex.: `UUID=f08dbe9a-... /dados ext4 defaults 0 2`.",
+   "o": "104.3"
+  }
+ ]
+}

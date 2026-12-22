@@ -1,0 +1,1240 @@
+{
+  "id": "104.6",
+  "titulo": "Create and change hard and symbolic links",
+  "peso": 2,
+  "utilitarios": [
+    "ln",
+    "ls -l",
+    "inode"
+  ],
+  "objetivos": [
+    "Criar **links**",
+    "Identificar **hard links** e/ou **links simbólicos**",
+    "Diferenciar **copiar** e **linkar** arquivos",
+    "Usar links para tarefas de administração do sistema"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Inode: o arquivo de verdade",
+      "consigna": "Para entender links você precisa separar duas coisas que o dia a dia mistura: o **nome** de um arquivo e o **arquivo** em si.",
+      "resumo": "O **inode** guarda tudo sobre o arquivo — tipo, permissões, dono, tamanho, datas, onde estão os blocos — **menos o nome**. O nome fica no **diretório**, que é só uma tabela *nome → número de inode*. `ls -i` e `stat` mostram o número.",
+      "blocos": [
+        {
+          "subtitulo": "O que está onde",
+          "tabela": {
+            "cols": [
+              "Fica no inode",
+              "Fica no diretório"
+            ],
+            "linhas": [
+              [
+                "tipo e permissões (`-rw-r--r--`)",
+                "o **nome** (`relatorio.txt`)"
+              ],
+              [
+                "dono e grupo",
+                "o número do inode para o qual o nome aponta"
+              ],
+              [
+                "tamanho, datas (mtime, ctime, atime)",
+                ""
+              ],
+              [
+                "**contador de links** (quantos nomes apontam para ele)",
+                ""
+              ],
+              [
+                "ponteiros para os blocos de dados",
+                ""
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Vendo o número do inode",
+          "codigo": [
+            "$ ls -li",
+            "total 12",
+            "1310721 lrwxrwxrwx 1 aluno aluno   15 Dec 22 10:40 atual -> versoes/app-1.0",
+            "1310722 drwxr-xr-x 2 aluno aluno 4096 Dec 22 10:40 config",
+            "1310723 -rw-r--r-- 1 aluno aluno   35 Dec 22 10:40 relatorio.txt",
+            "│                   │",
+            "└ número do inode   └ contador de links",
+            "",
+            "$ stat -c '%i %h %n' relatorio.txt      # inode, links, nome",
+            "1310723 1 relatorio.txt"
+          ],
+          "nota": "O número de inode só é único **dentro de um sistema de arquivos**. Dois discos podem ter, cada um, um inode 1310723 — por isso hard links não atravessam sistemas de arquivos."
+        },
+        {
+          "subtitulo": "O contador de links",
+          "texto": "O 2º campo do `ls -l` conta quantas entradas de diretório apontam para aquele inode. Os dados só são liberados quando ele chega a **zero** (e nenhum processo mantém o arquivo aberto). Em diretório, o número é **2 + subdiretórios**: o próprio nome, o `.` dentro dele e o `..` de cada filho.",
+          "codigo": [
+            "$ ls -ld versoes",
+            "drwxr-xr-x 4 aluno aluno 4096 Dec 22 10:40 versoes      # 2 + app-1.0 + app-2.0"
+          ],
+          "aviso": "\"Apagar\" (`rm`, `unlink`) **remove um nome** e decrementa o contador. Não é o `rm` que apaga dados: é o contador chegar a zero."
+        },
+        {
+          "subtitulo": "Inodes acabam",
+          "texto": "Cada sistema de arquivos ext4 nasce com um número fixo de inodes. Milhões de arquivos minúsculos podem esgotá-los com o disco cheio de espaço livre — `df -i` mostra (objetivo 104.2)."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Hard link: mais um nome para o mesmo inode",
+      "consigna": "`ln ALVO NOME` cria uma nova entrada de diretório apontando para o **mesmo inode**. Não há \"original\" e \"cópia\": os dois nomes são igualmente o arquivo.",
+      "resumo": "Hard link = **mesmo inode**, contador +1. Mudar o conteúdo por um nome muda para todos. Apagar um nome não afeta o outro. **Não** pode apontar para **diretório** nem para **outro sistema de arquivos**.",
+      "blocos": [
+        {
+          "subtitulo": "Criando e conferindo",
+          "codigo": [
+            "$ ln relatorio.txt copia-dura.txt",
+            "$ ls -li relatorio.txt copia-dura.txt",
+            "1310723 -rw-r--r-- 2 aluno aluno 35 Dec 22 10:40 copia-dura.txt",
+            "1310723 -rw-r--r-- 2 aluno aluno 35 Dec 22 10:40 relatorio.txt",
+            "#  ↑ mesmo inode        ↑ contador 2",
+            "$ echo \"revisado\" >> copia-dura.txt",
+            "$ tail -1 relatorio.txt",
+            "revisado                               # é o mesmo arquivo",
+            "$ rm relatorio.txt",
+            "$ cat copia-dura.txt                   # continua lá; o contador voltou a 1",
+            "relatório anual — versão final",
+            "revisado"
+          ]
+        },
+        {
+          "subtitulo": "Os dois limites",
+          "codigo": [
+            "$ ln config copia-config",
+            "ln: config: hard link not allowed for directory",
+            "$ ln relatorio.txt /boot/efi/relatorio.txt",
+            "ln: failed to create hard link '/boot/efi/relatorio.txt' => 'relatorio.txt': Invalid cross-device link"
+          ],
+          "tabela": {
+            "cols": [
+              "Limite",
+              "Por quê"
+            ],
+            "linhas": [
+              [
+                "não aponta para diretório",
+                "criaria ciclos na árvore (um diretório \"dentro\" de si mesmo)"
+              ],
+              [
+                "não atravessa sistemas de arquivos",
+                "o número do inode só tem sentido no seu próprio fs"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "mv mantém o inode; cp cria outro",
+          "texto": "Dentro do mesmo sistema de arquivos, `mv` só troca o nome na tabela do diretório — o inode é o mesmo, por isso é instantâneo mesmo para arquivos enormes. `cp` cria um inode novo com uma cópia dos dados.",
+          "codigo": [
+            "$ ls -i r.txt",
+            "1310723 r.txt",
+            "$ mv r.txt r2.txt ; cp r2.txt r3.txt ; ls -i r2.txt r3.txt",
+            "1310723 r2.txt                         # o mesmo de antes",
+            "1310731 r3.txt                         # novo"
+          ],
+          "nota": "Achar todos os nomes de um inode: `find / -samefile arquivo` ou `find / -inum 1310723` (no mesmo fs: `-xdev`). Achar arquivos com mais de um nome: `find . -type f -links +1`.",
+          "notaLabel": "Achando os outros nomes"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso — inodes e hard links",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "O nome de um arquivo fica guardado no inode dele.",
+          "resposta": false,
+          "justif": "O nome fica na **entrada de diretório**. O inode guarda o resto."
+        },
+        {
+          "frase": "Um hard link e o arquivo \"original\" têm o mesmo número de inode.",
+          "resposta": true,
+          "justif": "É exatamente isso que um hard link é: outro nome para o mesmo inode."
+        },
+        {
+          "frase": "Apagar o arquivo original deixa o hard link quebrado.",
+          "resposta": false,
+          "justif": "Não existe \"original\": o outro nome continua sendo o arquivo. Quem quebra é **link simbólico**."
+        },
+        {
+          "frase": "É possível criar um hard link para um diretório com `ln`.",
+          "resposta": false,
+          "justif": "*hard link not allowed for directory*."
+        },
+        {
+          "frase": "Hard links podem apontar para arquivos em outra partição.",
+          "resposta": false,
+          "justif": "*Invalid cross-device link*: inode só vale no próprio fs."
+        },
+        {
+          "frase": "O segundo campo do `ls -l` de um arquivo comum mostra quantos nomes ele tem.",
+          "resposta": true,
+          "justif": "É o contador de links do inode."
+        },
+        {
+          "frase": "`mv` dentro da mesma partição muda o número do inode do arquivo.",
+          "resposta": false,
+          "justif": "`mv` só renomeia: mesmo inode. `cp` é que cria um novo."
+        },
+        {
+          "frase": "Mudar as permissões por um hard link muda as permissões do outro nome também.",
+          "resposta": true,
+          "justif": "Permissões ficam no inode, que é um só."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Link simbólico: um arquivo que contém um caminho",
+      "consigna": "`ln -s ALVO NOME` cria um **arquivo novo** (inode próprio, tipo `l`) cujo conteúdo é só o **texto** do caminho. O kernel segue esse texto a cada acesso.",
+      "resumo": "Symlink = **inode próprio** com um **caminho em texto**. Pode apontar para **diretório** e para **outro sistema de arquivos**; **quebra** se o alvo some ou muda de nome. Caminho relativo é resolvido **a partir do diretório do link**, não de onde você estava.",
+      "blocos": [
+        {
+          "subtitulo": "Criando e lendo",
+          "codigo": [
+            "$ ln -s config/app.conf app.conf      # ALVO primeiro, NOME depois (como no cp)",
+            "$ ls -li app.conf config/app.conf",
+            "1310729 lrwxrwxrwx 1 aluno aluno 15 Dec 22 10:45 app.conf -> config/app.conf",
+            "1310725 -rw-r--r-- 1 aluno aluno 32 Dec 22 10:40 config/app.conf",
+            "#  inodes diferentes;  tamanho 15 = comprimento do texto \"config/app.conf\"",
+            "$ cat app.conf                         # o kernel segue o link",
+            "porta=8080",
+            "$ readlink app.conf                    # o texto guardado",
+            "config/app.conf",
+            "$ readlink -f app.conf                 # o caminho final, absoluto",
+            "/home/aluno/links/config/app.conf"
+          ],
+          "nota": "As permissões `lrwxrwxrwx` de um symlink são sempre essas e **não importam**: valem as do alvo. `ls -F` marca links com `@`; `find -type l` encontra todos."
+        },
+        {
+          "subtitulo": "Relativo × absoluto: a pegadinha",
+          "texto": "O texto é guardado **como você digitou**, sem verificação nenhuma. Um caminho relativo vale a partir do **diretório onde o link está**:",
+          "codigo": [
+            "$ pwd",
+            "/home/aluno/links",
+            "$ ln -s config/app.conf /tmp/app-rel.conf     # o ln aceita sem reclamar…",
+            "$ cat /tmp/app-rel.conf",
+            "cat: /tmp/app-rel.conf: No such file or directory     # …procura /tmp/config/app.conf",
+            "$ ln -s /home/aluno/links/config/app.conf /tmp/app.conf   # absoluto: funciona de qualquer lugar",
+            "$ ln -sr config/app.conf /tmp/app2.conf       # -r: o ln calcula o relativo certo",
+            "$ readlink /tmp/app2.conf",
+            "../home/aluno/links/config/app.conf"
+          ],
+          "aviso": "Links **relativos** sobrevivem quando você move a árvore inteira (útil em pacotes e backups). Links **absolutos** sobrevivem quando você move o **link**. Escolha conforme o que vai se mover."
+        },
+        {
+          "subtitulo": "Link quebrado",
+          "codigo": [
+            "$ mv config/app.conf config/app.conf.bak",
+            "$ ls -l app.conf",
+            "lrwxrwxrwx 1 aluno aluno 15 Dec 22 10:45 app.conf -> config/app.conf     # ainda aponta para o nome velho",
+            "$ cat app.conf",
+            "cat: app.conf: No such file or directory"
+          ],
+          "nota": "Um link quebrado (*dangling*) existe e ocupa um inode; só o alvo não existe. `find -xtype l` (ou `find -L . -type l`) lista os quebrados."
+        },
+        {
+          "subtitulo": "Quem segue o link e quem não segue",
+          "tabela": {
+            "cols": [
+              "Comando",
+              "Comportamento"
+            ],
+            "linhas": [
+              [
+                "`cat`, `vi`, `cd`, `cp` (sem -r)",
+                "**seguem**: agem no alvo"
+              ],
+              [
+                "`rm link`, `unlink link`, `mv link`",
+                "**não seguem**: agem no próprio link — o alvo fica intacto"
+              ],
+              [
+                "`ls -l link`, `stat link`",
+                "mostram o link; `stat -L` mostra o alvo"
+              ],
+              [
+                "`ls link` (link para diretório)",
+                "lista o conteúdo do alvo; `ls -l link` mostra o link"
+              ]
+            ]
+          },
+          "aviso": "`rm -r link/` (**com barra**) entra no diretório-alvo e apaga o **conteúdo dele**. Para remover o link: `rm link` ou `unlink link`, sem barra."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Hard, simbólico ou os dois?",
+      "consigna": "Classifique cada característica.",
+      "baldes": [
+        {
+          "id": "hard",
+          "rotulo": "Só hard link"
+        },
+        {
+          "id": "sym",
+          "rotulo": "Só link simbólico"
+        },
+        {
+          "id": "ambos",
+          "rotulo": "Os dois"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "compartilha o número de inode com o alvo",
+          "balde": "hard",
+          "explicacao": "symlink tem inode próprio"
+        },
+        {
+          "texto": "pode apontar para um diretório",
+          "balde": "sym",
+          "explicacao": "hard link para diretório é proibido"
+        },
+        {
+          "texto": "pode atravessar sistemas de arquivos",
+          "balde": "sym",
+          "explicacao": "é só um texto com o caminho"
+        },
+        {
+          "texto": "fica quebrado se o alvo for apagado",
+          "balde": "sym",
+          "explicacao": "hard link não tem \"alvo\": é o arquivo"
+        },
+        {
+          "texto": "aumenta o contador de links do alvo",
+          "balde": "hard",
+          "explicacao": "symlink não mexe no contador"
+        },
+        {
+          "texto": "aparece como `l` no ls -l",
+          "balde": "sym",
+          "explicacao": "lrwxrwxrwx … nome -> alvo"
+        },
+        {
+          "texto": "criado com o comando ln",
+          "balde": "ambos",
+          "explicacao": "`ln` e `ln -s`"
+        },
+        {
+          "texto": "ler o link lê o conteúdo do alvo",
+          "balde": "ambos",
+          "explicacao": "para quem usa, os dois são transparentes"
+        },
+        {
+          "texto": "tamanho = número de caracteres do caminho",
+          "balde": "sym",
+          "explicacao": "o conteúdo dele é o texto"
+        },
+        {
+          "texto": "pode apontar para algo que não existe",
+          "balde": "sym",
+          "explicacao": "o ln -s não verifica o alvo"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "O que aparece na tela?",
+      "consigna": "Escreva exatamente a saída do comando no contexto dado.",
+      "itens": [
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "config é um diretório."
+          ],
+          "linhas": "$ ln config copia-config",
+          "respostas": [
+            "ln: config: hard link not allowed for directory"
+          ],
+          "explicacao": "Hard link para diretório é proibido."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "~/links/relatorio.txt está em /dev/sda2; /boot/efi é /dev/sda1.",
+            "O diretório atual é ~/links."
+          ],
+          "linhas": "$ ln relatorio.txt /boot/efi/relatorio.txt",
+          "respostas": [
+            "ln: failed to create hard link '/boot/efi/relatorio.txt' => 'relatorio.txt': Invalid cross-device link"
+          ],
+          "explicacao": "Outro sistema de arquivos."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "app.conf -> config/app.conf, e o alvo existe."
+          ],
+          "linhas": "$ readlink app.conf",
+          "respostas": [
+            "config/app.conf"
+          ],
+          "explicacao": "Sem opções, o `readlink` mostra o texto como foi gravado."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "O diretório atual é /home/aluno/links.",
+            "atual -> versoes/app-2.0"
+          ],
+          "linhas": "$ readlink -f atual",
+          "respostas": [
+            "/home/aluno/links/versoes/app-2.0"
+          ],
+          "explicacao": "`-f` resolve tudo e devolve o caminho absoluto canônico."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "notas.txt já existe no diretório."
+          ],
+          "linhas": "$ ln -s /etc/hosts notas.txt",
+          "respostas": [
+            "ln: failed to create symbolic link 'notas.txt': File exists"
+          ],
+          "explicacao": "Use `-f` para substituir."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "O diretório atual é /home/aluno."
+          ],
+          "linhas": "$ ln -sv /etc/hosts",
+          "respostas": [
+            "'./hosts' -> '/etc/hosts'"
+          ],
+          "explicacao": "Sem NOME, o link ganha o nome-base do alvo, no diretório atual. `->` = simbólico; `=>` seria hard."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "O diretório atual é /home/aluno/links.",
+            "atual -> versoes/app-2.0"
+          ],
+          "linhas": "$ cd atual ; pwd -P",
+          "respostas": [
+            "/home/aluno/links/versoes/app-2.0"
+          ],
+          "explicacao": "`pwd` (ou `pwd -L`) mostraria `/home/aluno/links/atual`; `-P` mostra o caminho físico."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — inodes e hard links",
+      "consigna": "Em `~/links` há `relatorio.txt`, o diretório `config` e o diretório `versoes`. `/boot/efi` é **outro sistema de arquivos** (vfat).",
+      "banner": "Shell simulado com inodes de verdade: `ls -i`, `stat`, `ln`, `find -samefile/-inum/-links`.",
+      "cenario": "Cenário: dar um segundo nome ao relatório e entender o que acontece com ele.",
+      "ambiente": "104.6",
+      "tarefas": [
+        {
+          "enunciado": "Entre em `~/links` e liste o conteúdo em formato longo **com os números de inode**.",
+          "resposta": "cd ~/links  →  ls -li",
+          "verificacoes": [
+            {
+              "tipo": "cwd",
+              "valor": "/home/aluno/links"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^ls\\s+(.*\\s)?-[a-zA-Z]*i"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie o **hard link** `copia-dura.txt` para `relatorio.txt`.",
+          "resposta": "ln relatorio.txt copia-dura.txt",
+          "verificacoes": [
+            {
+              "tipo": "hardlink",
+              "caminho": "/home/aluno/links/copia-dura.txt",
+              "com": "/home/aluno/links/relatorio.txt"
+            },
+            {
+              "tipo": "nlinks",
+              "caminho": "/home/aluno/links/relatorio.txt",
+              "valor": 2
+            }
+          ]
+        },
+        {
+          "enunciado": "Confirme que os dois nomes têm o **mesmo inode** e o contador **2**.",
+          "resposta": "ls -li relatorio.txt copia-dura.txt",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^(ls\\s+(.*\\s)?-[a-zA-Z]*i|stat)\\b"
+            }
+          ]
+        },
+        {
+          "enunciado": "Acrescente a linha `revisado` **por meio de `copia-dura.txt`** e veja o efeito em `relatorio.txt`.",
+          "resposta": "echo revisado >> copia-dura.txt  →  cat relatorio.txt",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/home/aluno/links/relatorio.txt",
+              "contem": "revisado"
+            },
+            {
+              "tipo": "saida",
+              "contem": "revisado"
+            }
+          ]
+        },
+        {
+          "enunciado": "Encontre, a partir de `~`, todos os nomes do mesmo arquivo que `relatorio.txt`.",
+          "dica": "um teste do `find` que compara inodes",
+          "resposta": "find ~ -samefile relatorio.txt",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-(samefile|inum)"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/home/aluno/links/copia-dura.txt"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente criar um hard link `copia-config` para o **diretório** `config`.",
+          "resposta": "ln config copia-config",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "hard link not allowed for directory"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente criar um hard link de `relatorio.txt` dentro de `/boot/efi`.",
+          "resposta": "ln relatorio.txt /boot/efi/relatorio.txt",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Invalid cross-device link"
+            }
+          ]
+        },
+        {
+          "enunciado": "Apague `relatorio.txt` e mostre que o conteúdo continua acessível por `copia-dura.txt`, agora com contador **1**.",
+          "resposta": "rm relatorio.txt  →  ls -l copia-dura.txt  →  cat copia-dura.txt",
+          "verificacoes": [
+            {
+              "tipo": "semarquivo",
+              "caminho": "/home/aluno/links/relatorio.txt"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/home/aluno/links/copia-dura.txt",
+              "contem": "versão final"
+            },
+            {
+              "tipo": "nlinks",
+              "caminho": "/home/aluno/links/copia-dura.txt",
+              "valor": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "ln: as opções e o destino diretório",
+      "consigna": "O `ln` segue a mesma lógica de destino do `cp`/`mv` — e isso cria a pegadinha mais famosa deste objetivo.",
+      "resumo": "`ln [-s] ALVO [NOME]` · `ln [-s] ALVO… DIRETÓRIO`. **`-s`** simbólico · **`-f`** substitui o que existir · **`-n`** não segue um NOME que seja link para diretório · **`-v`** mostra · **`-r`** relativo. Para trocar um link de diretório: **`ln -sfn`**.",
+      "blocos": [
+        {
+          "subtitulo": "As formas",
+          "tabela": {
+            "cols": [
+              "Forma",
+              "Resultado"
+            ],
+            "linhas": [
+              [
+                "`ln -s /etc/hosts`",
+                "cria `./hosts` → /etc/hosts (nome = nome-base do alvo)"
+              ],
+              [
+                "`ln -s /etc/hosts meu-hosts`",
+                "cria `meu-hosts`"
+              ],
+              [
+                "`ln -s /etc/hosts /etc/fstab ~/atalhos/`",
+                "cria os dois **dentro** de `~/atalhos`"
+              ],
+              [
+                "`ln -sf novo-alvo link`",
+                "substitui `link` (sem `-f`: *File exists*)"
+              ],
+              [
+                "`ln -v a b` / `ln -sv a b`",
+                "`'b' => 'a'` (hard) / `'b' -> 'a'` (simbólico)"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Trocar o link de um diretório: precisa de -n",
+          "texto": "O caso clássico: `atual -> versoes/app-1.0` e você quer apontar para a 2.0. Como `atual` **é (um link para) um diretório**, o `ln` faz o que faria com qualquer diretório: cria o link novo **dentro dele**.",
+          "codigo": [
+            "$ ln -sf versoes/app-2.0 atual",
+            "$ ls -l atual versoes/app-1.0",
+            "lrwxrwxrwx 1 aluno aluno 15 Dec 22 10:40 atual -> versoes/app-1.0     # não mudou!",
+            "",
+            "versoes/app-1.0:",
+            "total 4",
+            "-rw-r--r-- 1 aluno aluno 16 Dec 22 10:40 LEIA-ME",
+            "lrwxrwxrwx 1 aluno aluno 15 Dec 22 10:50 app-2.0 -> versoes/app-2.0   # lixo, e quebrado",
+            "",
+            "$ ln -sfn versoes/app-2.0 atual        # -n: trata \"atual\" como arquivo comum",
+            "$ ls -l atual",
+            "lrwxrwxrwx 1 aluno aluno 15 Dec 22 10:51 atual -> versoes/app-2.0"
+          ],
+          "aviso": "Em prova: \"atualizar o link de uma versão para a outra\" → **`ln -sfn`** (ou `-sfT`)."
+        },
+        {
+          "subtitulo": "Encontrando links",
+          "codigo": [
+            "$ find . -type l                   # todos os links simbólicos",
+            "./app.conf",
+            "./atual",
+            "$ find . -xtype l                  # só os quebrados",
+            "$ find / -samefile copia-dura.txt  # todos os hard links do mesmo inode",
+            "$ find / -inum 1310723             # o mesmo, pelo número",
+            "$ find . -type f -links +1         # arquivos com mais de um nome"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Comando → efeito",
+      "consigna": "Ligue cada comando ao que ele faz.",
+      "rotuloEsquerda": "Comando",
+      "rotuloDireita": "Efeito",
+      "pares": [
+        {
+          "esquerda": "ln a b",
+          "direita": "cria um hard link b para o inode de a"
+        },
+        {
+          "esquerda": "ln -s a b",
+          "direita": "cria o link simbólico b contendo o texto \"a\""
+        },
+        {
+          "esquerda": "ln -sf a b",
+          "direita": "substitui b, se existir, por um link para a"
+        },
+        {
+          "esquerda": "ln -sfn a b",
+          "direita": "substitui b mesmo que b seja um link para diretório"
+        },
+        {
+          "esquerda": "ln -sr a dir/b",
+          "direita": "calcula e grava o caminho relativo de dir até a"
+        },
+        {
+          "esquerda": "ls -i",
+          "direita": "mostra o número do inode"
+        },
+        {
+          "esquerda": "readlink b",
+          "direita": "mostra o texto guardado no link"
+        },
+        {
+          "esquerda": "readlink -f b",
+          "direita": "mostra o caminho absoluto final, resolvendo tudo"
+        },
+        {
+          "esquerda": "unlink b",
+          "direita": "remove um nome (um link) sem opções"
+        },
+        {
+          "esquerda": "stat -L b",
+          "direita": "mostra os dados do alvo, não do link"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "ln ",
+          "respostas": [
+            "-s"
+          ],
+          "depois": " /var/log/app.log app.log",
+          "dica": "simbólico"
+        },
+        {
+          "antes": "ln ",
+          "respostas": [
+            "-sf"
+          ],
+          "depois": " /etc/novo.conf app.conf",
+          "dica": "simbólico, substituindo o existente"
+        },
+        {
+          "antes": "ln ",
+          "respostas": [
+            "-sfn",
+            "-snf",
+            "-nsf",
+            "-sfT"
+          ],
+          "depois": " versoes/app-2.0 atual",
+          "dica": "trocar o link de um diretório"
+        },
+        {
+          "antes": "ls ",
+          "respostas": [
+            "-i",
+            "-li",
+            "-il"
+          ],
+          "depois": " relatorio.txt",
+          "dica": "número do inode"
+        },
+        {
+          "antes": "stat -c ",
+          "respostas": [
+            "%i",
+            "'%i'",
+            "\"%i\""
+          ],
+          "depois": " relatorio.txt",
+          "dica": "só o número do inode"
+        },
+        {
+          "antes": "stat -c ",
+          "respostas": [
+            "%h",
+            "'%h'",
+            "\"%h\""
+          ],
+          "depois": " relatorio.txt",
+          "dica": "só o contador de links"
+        },
+        {
+          "antes": "readlink ",
+          "respostas": [
+            "-f"
+          ],
+          "depois": " atual",
+          "dica": "caminho absoluto final"
+        },
+        {
+          "antes": "find . -type ",
+          "respostas": [
+            "l"
+          ],
+          "depois": "",
+          "dica": "links simbólicos"
+        },
+        {
+          "antes": "find / ",
+          "respostas": [
+            "-samefile"
+          ],
+          "depois": " copia-dura.txt",
+          "dica": "outros nomes do mesmo inode"
+        },
+        {
+          "antes": "find / -inum ",
+          "respostas": [
+            "1310723"
+          ],
+          "depois": "",
+          "dica": "pelo número do inode 1310723"
+        },
+        {
+          "antes": "find . -type f -links ",
+          "respostas": [
+            "+1"
+          ],
+          "depois": "",
+          "dica": "mais de um nome"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: publicar uma versão nova com link \"atual\"",
+      "consigna": "O serviço lê `/opt/app/atual`, que hoje aponta para `releases/1.0`. Ponha na ordem a troca para a 2.0 com volta fácil.",
+      "itens": [
+        "Descompactar a versão nova em `/opt/app/releases/2.0`",
+        "Conferir para onde o link aponta hoje: `readlink /opt/app/atual`",
+        "Trocar o link: `ln -sfn releases/2.0 /opt/app/atual`",
+        "Confirmar com `ls -l /opt/app/atual` ou `readlink -f`",
+        "Reiniciar o serviço",
+        "Se der errado, voltar com `ln -sfn releases/1.0 /opt/app/atual`"
+      ],
+      "explicacao": "O link relativo (`releases/2.0`) é resolvido a partir de `/opt/app`, onde o link está. Sem o `-n`, o link novo iria parar dentro de `releases/1.0`."
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo, como na prova.",
+      "itens": [
+        {
+          "tarefa": "Crie o hard link `backup.txt` para `dados.txt`.",
+          "respostas": [
+            "ln dados.txt backup.txt"
+          ],
+          "explicacao": "Sem opção: hard link. ALVO, depois NOME."
+        },
+        {
+          "tarefa": "Crie o link simbólico `log` apontando para `/var/log/syslog`.",
+          "respostas": [
+            "ln -s /var/log/syslog log",
+            "ln --symbolic /var/log/syslog log"
+          ],
+          "explicacao": "Ordem igual à do `cp`: o que já existe vem primeiro."
+        },
+        {
+          "tarefa": "Crie, no diretório atual, um link simbólico para `/etc/hosts` com o mesmo nome dele (sem informar o nome).",
+          "respostas": [
+            "ln -s /etc/hosts"
+          ],
+          "explicacao": "O nome vira `hosts`."
+        },
+        {
+          "tarefa": "Faça o link simbólico existente `app.conf` passar a apontar para `/etc/app/novo.conf`.",
+          "respostas": [
+            "ln -sf /etc/app/novo.conf app.conf",
+            "ln -fs /etc/app/novo.conf app.conf"
+          ],
+          "explicacao": "Sem `-f`: *File exists*."
+        },
+        {
+          "tarefa": "Faça o link `atual` (que aponta para um diretório) passar a apontar para `versoes/app-2.0`.",
+          "respostas": [
+            "ln -sfn versoes/app-2.0 atual",
+            "ln -snf versoes/app-2.0 atual",
+            "ln -nsf versoes/app-2.0 atual",
+            "ln -fns versoes/app-2.0 atual",
+            "ln -nfs versoes/app-2.0 atual",
+            "ln -fsn versoes/app-2.0 atual",
+            "ln -sfT versoes/app-2.0 atual"
+          ],
+          "explicacao": "O `-n` impede que o novo link seja criado **dentro** do diretório."
+        },
+        {
+          "tarefa": "Liste o diretório atual em formato longo com o número de inode.",
+          "respostas": [
+            "ls -li",
+            "ls -il",
+            "ls -l -i",
+            "ls -i -l"
+          ],
+          "explicacao": "O inode aparece na primeira coluna."
+        },
+        {
+          "tarefa": "Mostre para onde o link `atual` aponta, como texto.",
+          "respostas": [
+            "readlink atual"
+          ],
+          "explicacao": "`ls -l atual` também mostraria, depois do `->`."
+        },
+        {
+          "tarefa": "Mostre o caminho absoluto final do link `atual`, resolvendo tudo.",
+          "respostas": [
+            "readlink -f atual",
+            "realpath atual",
+            "readlink --canonicalize atual"
+          ],
+          "explicacao": "`realpath` faz o mesmo."
+        },
+        {
+          "tarefa": "Encontre em `/srv` todos os nomes do arquivo `/srv/a.txt`.",
+          "respostas": [
+            "find /srv -samefile /srv/a.txt"
+          ],
+          "explicacao": "Ou descubra o inode e use `-inum`."
+        },
+        {
+          "tarefa": "Liste os links simbólicos sob `/etc`.",
+          "respostas": [
+            "find /etc -type l"
+          ],
+          "explicacao": "`-xtype l` listaria só os quebrados."
+        },
+        {
+          "tarefa": "Remova o link simbólico `atual` (um link para diretório) sem tocar no diretório-alvo, usando o comando que só remove um nome.",
+          "respostas": [
+            "unlink atual"
+          ],
+          "explicacao": "`rm atual` também serve. Nunca `rm -r atual/`."
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — links simbólicos",
+      "consigna": "Mesmo cenário, recomeçado: `~/links` com `relatorio.txt`, `config/app.conf` e `versoes/app-1.0` e `app-2.0`. O link `atual` aponta para `versoes/app-1.0`.",
+      "banner": "Shell simulado — `ln -s`, `readlink`, `realpath`, `unlink`, `ls -l`/`-F`, `stat`/`stat -L`, `find -type l`.",
+      "cenario": "Cenário: criar atalhos, provocar e consertar links quebrados, e trocar a versão \"atual\".",
+      "ambiente": "104.6",
+      "tarefas": [
+        {
+          "enunciado": "Em `~/links`, crie o link simbólico `app.conf` apontando para `config/app.conf` (caminho **relativo**) e leia-o com `cat`.",
+          "resposta": "cd ~/links  →  ln -s config/app.conf app.conf  →  cat app.conf",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/home/aluno/links/app.conf",
+              "alvo": "config/app.conf",
+              "quebrado": false
+            },
+            {
+              "tipo": "saida",
+              "contem": "porta=8080"
+            }
+          ]
+        },
+        {
+          "enunciado": "Ainda em `~/links`, crie `/tmp/app-rel.conf` com o **mesmo texto relativo** `config/app.conf` e tente lê-lo.",
+          "resposta": "ln -s config/app.conf /tmp/app-rel.conf  →  cat /tmp/app-rel.conf",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/tmp/app-rel.conf",
+              "alvo": "config/app.conf",
+              "quebrado": true
+            },
+            {
+              "tipo": "saida",
+              "contem": "No such file or directory"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora crie `/tmp/app.conf` de um jeito que funcione de qualquer lugar.",
+          "dica": "caminho absoluto (ou `-r`)",
+          "resposta": "ln -s /home/aluno/links/config/app.conf /tmp/app.conf",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/tmp/app.conf",
+              "quebrado": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Renomeie `config/app.conf` para `config/app.conf.bak`, veja `app.conf` quebrar e **conserte** o link para o novo nome.",
+          "resposta": "mv config/app.conf config/app.conf.bak  →  cat app.conf  →  ln -sf config/app.conf.bak app.conf",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/home/aluno/links/app.conf",
+              "alvo": "config/app.conf.bak",
+              "quebrado": false
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^ln\\s+-[a-zA-Z]*f"
+            }
+          ]
+        },
+        {
+          "enunciado": "Faça `atual` passar a apontar para `versoes/app-2.0` — **sem** deixar lixo dentro de `versoes/app-1.0`.",
+          "dica": "`-f` sozinho não basta quando o link aponta para um diretório",
+          "resposta": "ln -sfn versoes/app-2.0 atual",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/home/aluno/links/atual",
+              "alvo": "versoes/app-2.0"
+            },
+            {
+              "tipo": "link",
+              "caminho": "/home/aluno/links/versoes/app-1.0/app-2.0",
+              "existe": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Mostre o caminho **absoluto final** de `atual`, e entre nele para comparar `pwd` com `pwd -P`.",
+          "resposta": "readlink -f atual  →  cd atual  →  pwd  →  pwd -P  →  cd ..",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/home/aluno/links/versoes/app-2.0"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^pwd\\s+-P"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste todos os links simbólicos sob `~/links`.",
+          "resposta": "find ~/links -type l",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-type\\s+l"
+            },
+            {
+              "tipo": "saida",
+              "contem": "links/atual"
+            }
+          ]
+        },
+        {
+          "enunciado": "Remova o link quebrado `/tmp/app-rel.conf` (só o link).",
+          "resposta": "rm /tmp/app-rel.conf",
+          "verificacoes": [
+            {
+              "tipo": "link",
+              "caminho": "/tmp/app-rel.conf",
+              "existe": false
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/home/aluno/links/config/app.conf.bak",
+              "contem": "porta"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 104.6",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual informação **não** fica no inode?",
+          "opcoes": [
+            "as permissões",
+            "o dono",
+            "o nome do arquivo",
+            "o tamanho"
+          ],
+          "resposta": 2,
+          "explicacao": "O nome fica na entrada de diretório."
+        },
+        {
+          "pergunta": "Depois de `ln a b`, o que é verdade?",
+          "opcoes": [
+            "b tem inode próprio",
+            "a e b têm o mesmo inode e o contador é 2",
+            "b fica quebrado se a for apagado",
+            "b é do tipo l"
+          ],
+          "resposta": 1,
+          "explicacao": "Hard link: mesmo inode."
+        },
+        {
+          "pergunta": "Qual comando cria um link simbólico `atalho` para `/srv/dados`?",
+          "opcoes": [
+            "ln /srv/dados atalho",
+            "ln -s atalho /srv/dados",
+            "ln -s /srv/dados atalho",
+            "link -s /srv/dados atalho"
+          ],
+          "resposta": 2,
+          "explicacao": "ALVO primeiro, NOME depois."
+        },
+        {
+          "pergunta": "Por que `ln /home/a.txt /mnt/usb/a.txt` falha com *Invalid cross-device link*?",
+          "opcoes": [
+            "/mnt/usb é somente leitura",
+            "hard links não atravessam sistemas de arquivos",
+            "faltou -s",
+            "a.txt é um diretório"
+          ],
+          "resposta": 1,
+          "explicacao": "O número do inode só vale no próprio fs. Use `-s`."
+        },
+        {
+          "pergunta": "Quais permissões um link simbólico mostra no `ls -l`?",
+          "opcoes": [
+            "as mesmas do alvo",
+            "rwxrwxrwx",
+            "rw-r--r--",
+            "as da umask"
+          ],
+          "resposta": 1,
+          "explicacao": "`lrwxrwxrwx` sempre; o que vale são as do alvo."
+        },
+        {
+          "pergunta": "Um link simbólico tem 15 bytes de tamanho no `ls -l`. O que isso significa?",
+          "opcoes": [
+            "o alvo tem 15 bytes",
+            "o caminho guardado tem 15 caracteres",
+            "há 15 links",
+            "o inode é 15"
+          ],
+          "resposta": 1,
+          "explicacao": "O conteúdo do link é o texto do caminho."
+        },
+        {
+          "pergunta": "`atual` aponta para o diretório `v1`. Qual comando faz `atual` apontar para `v2`?",
+          "opcoes": [
+            "ln -s v2 atual",
+            "ln -sf v2 atual",
+            "ln -sfn v2 atual",
+            "ln -n v2 atual"
+          ],
+          "resposta": 2,
+          "explicacao": "Sem `-n`, o link é criado dentro de v1."
+        },
+        {
+          "pergunta": "Qual comando mostra o caminho absoluto final de um link?",
+          "opcoes": [
+            "readlink -f",
+            "ls -L",
+            "stat -c %n",
+            "ln -v"
+          ],
+          "resposta": 0,
+          "explicacao": "`realpath` também."
+        },
+        {
+          "pergunta": "Qual comando encontra todos os hard links de `/srv/a.txt`?",
+          "opcoes": [
+            "find / -type l -name a.txt",
+            "find / -samefile /srv/a.txt",
+            "find / -links a.txt",
+            "ls -L /srv/a.txt"
+          ],
+          "resposta": 1,
+          "explicacao": "Ou `find / -inum N`."
+        },
+        {
+          "pergunta": "O que mostra o 2º campo de `drwxr-xr-x 5 root root 4096 … /srv`?",
+          "opcoes": [
+            "5 arquivos dentro",
+            "5 links: o nome, o `.` e três subdiretórios",
+            "5 KiB",
+            "5 usuários com acesso"
+          ],
+          "resposta": 1,
+          "explicacao": "Diretório: 2 + número de subdiretórios."
+        },
+        {
+          "pergunta": "`ln -s config/app.conf /tmp/x` é executado em `/home/aluno`. Para onde `/tmp/x` aponta?",
+          "opcoes": [
+            "/home/aluno/config/app.conf",
+            "/tmp/config/app.conf",
+            "para lugar nenhum: o ln recusa",
+            "/config/app.conf"
+          ],
+          "resposta": 1,
+          "explicacao": "Relativo ao diretório **do link**."
+        },
+        {
+          "pergunta": "Qual comando cria uma cópia com **novo** inode?",
+          "opcoes": [
+            "mv",
+            "ln",
+            "cp",
+            "ln -s"
+          ],
+          "resposta": 2,
+          "explicacao": "`mv` no mesmo fs mantém o inode; `ln` compartilha; `ln -s` cria um inode novo, mas não é cópia."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "O que é um inode e onde fica o nome de um arquivo?",
+        "Por que apagar o \"original\" não afeta um hard link, mas quebra um link simbólico?",
+        "Quais são as duas limitações do hard link e por que elas existem?",
+        "Por que `ln -sf v2 atual` não troca um link que aponta para um diretório, e qual é a correção?"
+      ],
+      "minPalavras": 70,
+      "gabarito": [
+        "A estrutura com os metadados e os ponteiros para os dados (tipo, permissões, dono, tamanho, datas, contador de links). O nome fica na entrada do diretório, que associa nome → número de inode.",
+        "O hard link é outro nome para o **mesmo inode**: apagar um nome só decrementa o contador. O symlink guarda o **caminho**: se esse caminho deixa de existir, o link aponta para o nada.",
+        "Não aponta para **diretórios** (criaria ciclos) e não atravessa **sistemas de arquivos** (inode só é único dentro de um fs).",
+        "Porque `atual` resolve para um diretório e o `ln`, como o `cp`, coloca o novo link **dentro** dele. `-n` (ou `-T`) faz tratar `atual` como um arquivo comum: `ln -sfn v2 atual`."
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "o que fica no inode × no diretório",
+        "ls -i / stat -c %i",
+        "contador de links (2º campo)",
+        "diretório: 2 + subdiretórios",
+        "rm decrementa o contador",
+        "ln ALVO NOME (ordem)",
+        "hard: mesmo inode",
+        "hard: não diretório",
+        "hard: não entre fs (cross-device)",
+        "mv mantém inode, cp não",
+        "ln -s guarda texto",
+        "relativo ao diretório do link",
+        "link quebrado",
+        "lrwxrwxrwx não importa",
+        "tamanho do symlink",
+        "ln -sf",
+        "ln -sfn para link de diretório",
+        "ln -r",
+        "ln -v: => e ->",
+        "readlink / readlink -f / realpath",
+        "stat × stat -L",
+        "pwd × pwd -P",
+        "find -type l / -xtype l",
+        "find -samefile / -inum / -links",
+        "rm link × rm -r link/"
+      ]
+    }
+  ]
+}

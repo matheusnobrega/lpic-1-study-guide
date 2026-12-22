@@ -1,0 +1,1548 @@
+{
+  "id": "102.5",
+  "titulo": "Use RPM and YUM package management",
+  "peso": 3,
+  "utilitarios": [
+    "rpm",
+    "rpm2cpio",
+    "/etc/yum.repos.d/",
+    "yum",
+    "dnf",
+    "zypper"
+  ],
+  "objetivos": [
+    "Instalar, reinstalar, atualizar e remover pacotes com RPM, YUM e Zypper",
+    "Obter informações de pacotes RPM: versão, estado, dependências, integridade e assinaturas",
+    "Descobrir que arquivos um pacote fornece e a que pacote um arquivo pertence",
+    "Conhecer o dnf"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "RPM, dnf/yum e zypper",
+      "consigna": "Na família Red Hat (RHEL, Rocky, AlmaLinux, Fedora, CentOS Stream) e no SUSE, o pacote é um arquivo **`.rpm`**. Como no Debian, há duas camadas: o **`rpm`**, que trabalha com arquivos e com o banco local, e um gerenciador de alto nível que baixa e resolve dependências: **`dnf`** (sucessor do **`yum`**) na Red Hat e **`zypper`** no SUSE.",
+      "resumo": "**rpm** = baixo nível: instala/consulta/verifica **arquivos `.rpm`** e o banco em `/var/lib/rpm`; **não baixa e não resolve dependências**. **dnf/yum** = alto nível, repositórios em **`/etc/yum.repos.d/*.repo`**. **zypper** = o equivalente no openSUSE/SLES (`/etc/zypp/repos.d/`). Nome: `nome-versão-release.arquitetura.rpm`. `rpm2cpio` converte um `.rpm` em arquivo cpio (para extrair sem instalar).",
+      "blocos": [
+        {
+          "subtitulo": "Anatomia do nome",
+          "codigo": [
+            "openssl-libs-3.0.7-28.el9_4.x86_64.rpm",
+            "└────┬─────┘ └─┬─┘ └───┬────┘ └──┬─┘",
+            "    nome     versão  release  arquitetura (x86_64, aarch64, noarch, src)",
+            "",
+            "$ rpm -q openssl",
+            "openssl-3.0.7-27.el9.x86_64",
+            "$ dnf list installed openssl",
+            "openssl.x86_64            1:3.0.7-27.el9          @anaconda",
+            "                          ↑ época (epoch): vence qualquer versão sem época"
+          ],
+          "nota": "Atenção ao separador: no RPM é **hífen** entre nome, versão e release e **ponto** antes da arquitetura (`tree-1.8.0-10.el9.x86_64.rpm`); no Debian é sublinhado (`tree_1.8.0-1_amd64.deb`). O `el9` indica Enterprise Linux 9."
+        },
+        {
+          "subtitulo": "Quem faz o quê",
+          "tabela": {
+            "cols": [
+              "Tarefa",
+              "rpm",
+              "dnf / yum",
+              "zypper"
+            ],
+            "linhas": [
+              [
+                "Instalar do repositório",
+                "—",
+                "`dnf install pkg`",
+                "`zypper install pkg` (`in`)"
+              ],
+              [
+                "Instalar arquivo local",
+                "`rpm -ivh arq.rpm`",
+                "`dnf install ./arq.rpm`",
+                "`zypper install ./arq.rpm`"
+              ],
+              [
+                "Atualizar",
+                "`rpm -Uvh` / `-Fvh`",
+                "`dnf upgrade`",
+                "`zypper update` (`up`)"
+              ],
+              [
+                "Remover",
+                "`rpm -e pkg`",
+                "`dnf remove pkg`",
+                "`zypper remove pkg` (`rm`)"
+              ],
+              [
+                "Procurar",
+                "—",
+                "`dnf search`",
+                "`zypper search` (`se`)"
+              ],
+              [
+                "Quem fornece o arquivo?",
+                "`rpm -qf` (instalado)",
+                "`dnf provides`",
+                "`zypper what-provides`"
+              ],
+              [
+                "Repositórios",
+                "—",
+                "`dnf repolist`",
+                "`zypper repos` (`lr`)"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "yum × dnf",
+          "codigo": [
+            "$ ls -l /usr/bin/yum",
+            "lrwxrwxrwx. 1 root root 5 Apr 30  2024 /usr/bin/yum -> dnf-3"
+          ],
+          "nota": "Desde o RHEL 8 o `yum` é só um apelido do `dnf`: aceita os mesmos subcomandos (`install`, `remove`, `update`, `search`, `info`, `list`, `provides`, `repolist`, `clean`). A prova ainda escreve `yum` em muitas questões; responda com a mesma lógica. `yum update` = `dnf upgrade`."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "rpm: consultas (-q)",
+      "consigna": "Toda consulta começa com **`-q`** (query) e não precisa de root. Os modificadores dizem o que mostrar e sobre o quê.",
+      "resumo": "`-q pkg` versão instalada · `-qa` todos · `-qi` informações · `-ql` arquivos · `-qc` só configuração · `-qd` só documentação · `-qR` dependências (requires) · `-qf ARQ` dono do arquivo · **`-p`** = consultar um **arquivo `.rpm`** em vez do banco (`-qpi`, `-qpl`, `-qpR`) · `--changelog`, `--scripts`.",
+      "blocos": [
+        {
+          "subtitulo": "Sobre o que está instalado",
+          "codigo": [
+            "$ rpm -q bash",
+            "bash-5.1.8-9.el9.x86_64",
+            "$ rpm -q htop",
+            "package htop is not installed",
+            "$ rpm -qa | grep ^open",
+            "openssl-libs-3.0.7-27.el9.x86_64",
+            "openssl-3.0.7-27.el9.x86_64",
+            "$ rpm -qf /usr/bin/less",
+            "less-590-4.el9_4.x86_64",
+            "$ rpm -ql less",
+            "/usr/bin/less",
+            "/usr/share/man/man1/less.1.gz",
+            "$ rpm -qc openssl",
+            "/etc/pki/tls/openssl.cnf"
+          ],
+          "aviso": "`rpm -qf` precisa do **caminho** do arquivo (`rpm -qf /usr/bin/less`). Para um comando, combine: `rpm -qf $(which less)`. E o `-q` consulta o **banco local**: para pacotes ainda não instalados use `dnf provides`/`dnf info`, ou `-p` sobre o arquivo."
+        },
+        {
+          "subtitulo": "rpm -qi",
+          "codigo": [
+            "$ rpm -qi openssl",
+            "Name        : openssl",
+            "Epoch       : 1",
+            "Version     : 3.0.7",
+            "Release     : 27.el9",
+            "Architecture: x86_64",
+            "Install Date: Sun 05 Jul 2026 10:12:33 AM -03",
+            "Group       : Unspecified",
+            "Size        : 1948672",
+            "License     : GPLv2+",
+            "Signature   : RSA/SHA256, Tue 30 Apr 2024 06:21:14 PM -03, Key ID 702d426d350d275d",
+            "Source RPM  : openssl-3.0.7-27.el9.src.rpm",
+            "...",
+            "Summary     : Utilities from the general purpose cryptography library with TLS implementation"
+          ]
+        },
+        {
+          "subtitulo": "Sobre um arquivo .rpm (-p)",
+          "codigo": [
+            "$ rpm -qpl ferramenta-1.4.2-1.el9.x86_64.rpm",
+            "/usr/bin/ferramenta",
+            "/etc/ferramenta.conf",
+            "/usr/share/doc/ferramenta/LEIA-ME",
+            "$ rpm -qpR ferramenta-1.4.2-1.el9.x86_64.rpm",
+            "jq",
+            "glibc",
+            "rpmlib(CompressedFileNames) <= 3.0.4-1",
+            "rpmlib(PayloadFilesHavePrefix) <= 4.0-1",
+            "$ rpm -ql ferramenta-1.4.2-1.el9.x86_64.rpm",
+            "package ferramenta-1.4.2-1.el9.x86_64.rpm is not installed"
+          ],
+          "nota": "Sem `-p`, o rpm procura no banco um pacote com aquele **nome**, e o nome do arquivo não é nome de pacote. Pegadinha frequente."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "rpm: instalar, atualizar, remover, verificar",
+      "consigna": "Operações que alteram o banco exigem root. O par **`-v`** (verboso) + **`-h`** (barra de `#`) é tão comum que `rpm -ivh` / `rpm -Uvh` viraram fórmula.",
+      "resumo": "`-i` instala (falha se já houver outra versão) · **`-U`** atualiza **ou instala** se não existir · **`-F`** (freshen) atualiza **só se já estiver instalado** · `-e` remove (erase) · `--nodeps` ignora dependências · `--test` só simula · `--force` reinstala · `-V` verifica arquivos contra o banco (`-Va` = tudo) · `-K`/`--checksig` confere assinatura · `--import` importa chave GPG.",
+      "blocos": [
+        {
+          "subtitulo": "O rpm não resolve dependências",
+          "codigo": [
+            "$ sudo rpm -ivh ferramenta-1.4.2-1.el9.x86_64.rpm",
+            "error: Failed dependencies:",
+            "\tjq is needed by ferramenta-1.4.2-1.el9.x86_64",
+            "$ sudo dnf install ./ferramenta-1.4.2-1.el9.x86_64.rpm       # o dnf resolve: instala jq + oniguruma",
+            "$ sudo rpm -ivh tree-1.8.0-10.el9.x86_64.rpm",
+            "Verifying...                          ################################# [100%]",
+            "Preparing...                          ################################# [100%]",
+            "Updating / installing...",
+            "   1:tree-1.8.0-10.el9                ################################# [100%]"
+          ],
+          "aviso": "Diferente do `dpkg -i`, o `rpm -i` com dependência faltando **não instala nada** (o dpkg desempacota e deixa `iU`). A solução é a mesma ideia: deixar o gerenciador de alto nível resolver (`dnf install ./arq.rpm`). `--nodeps` força, mas deixa o sistema inconsistente."
+        },
+        {
+          "subtitulo": "-i × -U × -F",
+          "tabela": {
+            "cols": [
+              "",
+              "não instalado",
+              "versão antiga instalada"
+            ],
+            "linhas": [
+              [
+                "`rpm -i`",
+                "instala",
+                "**erro** (conflito) — exceto kernel, que convive"
+              ],
+              [
+                "`rpm -U`",
+                "instala",
+                "atualiza (remove a antiga)"
+              ],
+              [
+                "`rpm -F`",
+                "**nada**",
+                "atualiza"
+              ]
+            ]
+          },
+          "nota": "Kernel se instala com **`-i`**, não `-U`: assim a versão anterior continua lá para dar boot se a nova falhar. O dnf faz isso sozinho (pacotes *installonly*, limite em `installonly_limit` do `/etc/dnf/dnf.conf`)."
+        },
+        {
+          "subtitulo": "Remover e verificar",
+          "codigo": [
+            "$ sudo rpm -e jq",
+            "error: Failed dependencies:",
+            "\tjq is needed by (installed) ferramenta-1.4.2-1.el9.x86_64",
+            "$ rpm -V ferramenta",
+            "S.5....T.  c /etc/ferramenta.conf",
+            "missing     /usr/share/doc/ferramenta/LEIA-ME",
+            "$ sudo rpm -e ferramenta",
+            "warning: /etc/ferramenta.conf saved as /etc/ferramenta.conf.rpmsave"
+          ],
+          "tabela": {
+            "cols": [
+              "Letra do -V",
+              "Mudou"
+            ],
+            "linhas": [
+              [
+                "`S`",
+                "tamanho (size)"
+              ],
+              [
+                "`5`",
+                "conteúdo (hash; antigo MD5)"
+              ],
+              [
+                "`T`",
+                "data de modificação (time)"
+              ],
+              [
+                "`M`",
+                "modo/permissões"
+              ],
+              [
+                "`U` / `G`",
+                "dono / grupo"
+              ],
+              [
+                "`L`",
+                "alvo do link"
+              ],
+              [
+                "`D`",
+                "dispositivo"
+              ],
+              [
+                "`.`",
+                "teste passou"
+              ],
+              [
+                "`c` (coluna)",
+                "é arquivo de configuração"
+              ]
+            ]
+          },
+          "nota": "Sem saída = nada mudou. Configuração **alterada** vira `.rpmsave` na remoção; na atualização, se o pacote traz configuração nova e a sua foi alterada, a nova chega como `.rpmnew`. O RPM não tem \"purge\": não há estado `rc` como no dpkg."
+        },
+        {
+          "subtitulo": "Assinaturas",
+          "codigo": [
+            "$ rpm -K tree-1.8.0-10.el9.x86_64.rpm",
+            "tree-1.8.0-10.el9.x86_64.rpm: digests signatures OK",
+            "$ sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9",
+            "$ rpm -qa 'gpg-pubkey*'          # as chaves importadas aparecem como pacotes",
+            "gpg-pubkey-350d275d-6279464b"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída do rpm",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Qual é a versão (sem release) do bash?",
+          "contexto": [
+            "bash-5.1.8-9.el9.x86_64"
+          ],
+          "linhas": "$ rpm -q bash",
+          "respostas": [
+            "5.1.8"
+          ],
+          "explicacao": "nome-VERSÃO-release.arch."
+        },
+        {
+          "enunciado": "E o release?",
+          "contexto": [
+            "bash-5.1.8-9.el9.x86_64"
+          ],
+          "linhas": "$ rpm -q bash",
+          "respostas": [
+            "9.el9"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que pacote é dono do arquivo? (só o nome)",
+          "contexto": [
+            "less-590-4.el9_4.x86_64"
+          ],
+          "linhas": "$ rpm -qf /usr/bin/less",
+          "respostas": [
+            "less"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Quais propriedades do arquivo mudaram? (letras, sem pontos, na ordem)",
+          "contexto": [
+            "S.5....T.  c /etc/ferramenta.conf"
+          ],
+          "linhas": "$ rpm -V ferramenta",
+          "respostas": [
+            "S5T"
+          ],
+          "explicacao": "Tamanho, hash e data; `c` = configuração."
+        },
+        {
+          "enunciado": "Que pacote precisa ser instalado antes?",
+          "contexto": [
+            "error: Failed dependencies:",
+            "\tjq is needed by ferramenta-1.4.2-1.el9.x86_64"
+          ],
+          "linhas": "$ sudo rpm -ivh ferramenta-1.4.2-1.el9.x86_64.rpm",
+          "respostas": [
+            "jq"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Com que nome ficou a configuração alterada?",
+          "contexto": [
+            "warning: /etc/ferramenta.conf saved as /etc/ferramenta.conf.rpmsave"
+          ],
+          "linhas": "$ sudo rpm -e ferramenta",
+          "respostas": [
+            "/etc/ferramenta.conf.rpmsave",
+            "ferramenta.conf.rpmsave"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — rpm e um .rpm interno",
+      "consigna": "Rocky Linux 9.4. Em `~/downloads` está `ferramenta-1.4.2-1.el9.x86_64.rpm`, um pacote interno. Investigue o sistema com o `rpm`, instale o pacote e desmonte um `.rpm` sem instalá-lo. Mudanças exigem `sudo`.",
+      "banner": "Shell simulado — `rpm` (`-q -qa -qi -ql -qc -qd -qR -qf -p -i -U -F -e -V -K --nodeps --test --import`), `rpm2cpio`, `cpio`, `dnf` (`install ./arq.rpm`, `download`).",
+      "cenario": "Cenário: um .rpm que não veio do repositório.",
+      "ambiente": "102.5",
+      "tarefas": [
+        {
+          "enunciado": "Mostre a versão instalada do pacote `bash`.",
+          "resposta": "rpm -q bash",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "bash-5.1.8-9.el9.x86_64"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^rpm\\s+-q\\s+bash"
+            }
+          ]
+        },
+        {
+          "enunciado": "Descubra a que pacote pertence `/usr/bin/less`.",
+          "resposta": "rpm -qf /usr/bin/less",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "less-590-4.el9_4.x86_64"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^rpm\\s+-q[a-zA-Z]*f"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste **só os arquivos de configuração** do pacote `openssl`.",
+          "resposta": "rpm -qc openssl",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/etc/pki/tls/openssl.cnf"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^rpm\\s+(-qc|-cq|-q\\s+-c|-q\\s+--configfiles)\\s+openssl"
+            }
+          ]
+        },
+        {
+          "enunciado": "Sem instalar, veja **de que o arquivo** `~/downloads/ferramenta-1.4.2-1.el9.x86_64.rpm` depende.",
+          "resposta": "rpm -qpR ~/downloads/ferramenta-1.4.2-1.el9.x86_64.rpm",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "rpmlib(CompressedFileNames)"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^rpm\\s+-q[a-zA-Z]*p"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente instalá-lo com o **rpm** (`-ivh`) e leia o erro.",
+          "resposta": "sudo rpm -ivh ~/downloads/ferramenta-1.4.2-1.el9.x86_64.rpm",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "jq is needed by ferramenta"
+            },
+            {
+              "tipo": "rpm",
+              "pkg": "ferramenta",
+              "instalado": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Instale o arquivo com o **dnf**, que resolve as dependências, e execute `ferramenta`.",
+          "resposta": "sudo dnf install -y ~/downloads/ferramenta-1.4.2-1.el9.x86_64.rpm  →  ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "ferramenta",
+              "instalado": true
+            },
+            {
+              "tipo": "rpm",
+              "pkg": "jq",
+              "instalado": true,
+              "auto": true
+            },
+            {
+              "tipo": "saida",
+              "contem": "3 relatórios processados"
+            }
+          ]
+        },
+        {
+          "enunciado": "Acrescente a linha `debug=1` a `/etc/ferramenta.conf` e verifique o pacote com o rpm.",
+          "dica": "`echo debug=1 | sudo tee -a /etc/ferramenta.conf`",
+          "resposta": "echo debug=1 | sudo tee -a /etc/ferramenta.conf  →  rpm -V ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "S.5....T.  c /etc/ferramenta.conf"
+            }
+          ]
+        },
+        {
+          "enunciado": "Remova o pacote `ferramenta` com o rpm. O que aconteceu com a configuração alterada?",
+          "resposta": "sudo rpm -e ferramenta  →  ls /etc/ferramenta*",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "ferramenta",
+              "instalado": false
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/ferramenta.conf.rpmsave",
+              "contem": "debug=1"
+            }
+          ]
+        },
+        {
+          "enunciado": "No seu diretório pessoal, baixe o `.rpm` do `tree` **sem instalar** e extraia o conteúdo dele ali mesmo, com `rpm2cpio` e `cpio`.",
+          "dica": "`dnf download tree`, depois `rpm2cpio ARQ | cpio -idmv`",
+          "resposta": "cd ~  →  dnf download tree  →  rpm2cpio tree-1.8.0-10.el9.x86_64.rpm | cpio -idmv",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/home/aluno/usr/bin/tree"
+            },
+            {
+              "tipo": "rpm",
+              "pkg": "tree",
+              "instalado": false
+            },
+            {
+              "tipo": "comando",
+              "padrao": "rpm2cpio\\s+\\S+\\.rpm\\s*\\|\\s*cpio\\s+-[a-z]*i"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "dnf / yum: o dia a dia",
+      "consigna": "O dnf lê os repositórios, baixa metadados (cache em `/var/cache/dnf`), resolve dependências e chama o rpm. Pede confirmação **`Is this ok [y/N]:`** — atenção: o padrão é **N**, Enter cancela (no apt o padrão é Y).",
+      "resumo": "`install` · `remove` (`erase`) · **`upgrade`** (`update`) · `check-update` · `search` · `info` · `list [installed|available|updates]` · **`provides`** (`whatprovides`) · `repolist [all]` · `download` · `autoremove` · `clean all` · `makecache` · `history` · `-y` responde sim. No dnf **não há** `update` de índice separado como no apt: os metadados são renovados sozinhos (`metadata_expire`).",
+      "blocos": [
+        {
+          "subtitulo": "Instalar",
+          "codigo": [
+            "$ sudo dnf install htop",
+            "Last metadata expiration check: 0:12:34 ago on Tue 22 Dec 2026 08:01:12 AM -03.",
+            "Dependencies resolved.",
+            "========================================================================",
+            " Package          Architecture Version                Repository     Size",
+            "========================================================================",
+            "Installing:",
+            " htop             x86_64       3.3.0-1.el9            epel          182 k",
+            "Installing dependencies:",
+            " hwloc-libs       x86_64       2.4.1-5.el9            baseos        2.1 M",
+            "",
+            "Transaction Summary",
+            "========================================================================",
+            "Install  2 Packages",
+            "",
+            "Total download size: 2.2 M",
+            "Installed size: 6.4 M",
+            "Is this ok [y/N]: y",
+            "...",
+            "Importing GPG key 0x3228467C:",
+            " Userid     : \"Fedora (epel9) <epel@fedoraproject.org>\"",
+            " Fingerprint: FF8A D134 4597 106E CE81 3B91 8A38 72BF 3228 467C",
+            " From       : /etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9",
+            "Is this ok [y/N]: y",
+            "Key imported successfully",
+            "...",
+            "Complete!"
+          ],
+          "nota": "Na primeira instalação de um repositório novo, o dnf pede para **importar a chave GPG** dele (o `gpgkey=` do `.repo`)."
+        },
+        {
+          "subtitulo": "Consultar",
+          "codigo": [
+            "$ dnf search json",
+            "=========================== Summary Matched: json =============================",
+            "jq.x86_64 : Command-line JSON processor",
+            "$ dnf provides '*/jq'               # que pacote (instalado ou não) traz o arquivo",
+            "jq-1.6-16.el9.x86_64 : Command-line JSON processor",
+            "Repo        : appstream",
+            "Matched from:",
+            "Filename    : /usr/bin/jq",
+            "$ dnf check-update                  # status 100 se houver atualizações",
+            "glibc.x86_64                 2.34-100.el9_4.4           baseos",
+            "kernel-core.x86_64           5.14.0-427.22.1.el9_4      baseos",
+            "openssl.x86_64               1:3.0.7-28.el9_4           baseos",
+            "openssl-libs.x86_64          1:3.0.7-28.el9_4           baseos"
+          ],
+          "aviso": "`rpm -qf` só conhece o que **está instalado**; `dnf provides` (`yum whatprovides`) procura também nos repositórios. Para nome de comando sem caminho, use o curinga: `dnf provides '*/jq'` ou `*bin/jq`."
+        },
+        {
+          "subtitulo": "Atualizar e remover",
+          "codigo": [
+            "$ sudo dnf upgrade",
+            "Installing:",
+            " kernel-core      x86_64       5.14.0-427.22.1.el9_4  baseos        18.1 M",
+            "Upgrading:",
+            " glibc            x86_64       2.34-100.el9_4.4       baseos         2.0 M",
+            " openssl          x86_64       1:3.0.7-28.el9_4       baseos         1.2 M",
+            " openssl-libs     x86_64       1:3.0.7-28.el9_4       baseos         2.1 M",
+            "$ rpm -q kernel-core               # o kernel novo convive com o antigo",
+            "kernel-core-5.14.0-427.13.1.el9_4.x86_64",
+            "kernel-core-5.14.0-427.22.1.el9_4.x86_64",
+            "$ sudo dnf remove htop",
+            "Removing:",
+            " htop             x86_64       3.3.0-1.el9            @epel         458 k",
+            "Removing unused dependencies:",
+            " hwloc-libs       x86_64       2.4.1-5.el9            @baseos       6.0 M"
+          ],
+          "nota": "Diferente do `apt upgrade`, o `dnf upgrade` **instala** o kernel novo (não há \"kept back\"). E o `dnf remove` já leva as dependências órfãs (`clean_requirements_on_remove=True`)."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "/etc/yum.repos.d/ e repositórios",
+      "consigna": "Cada arquivo **`.repo`** em `/etc/yum.repos.d/` tem uma ou mais seções `[id]` no formato INI. O dnf e o yum leem todos.",
+      "resumo": "Chaves: **`[id]`**, `name=`, **`baseurl=`** (ou `mirrorlist=`/`metalink=`), **`enabled=`** 0/1, **`gpgcheck=`** 0/1, `gpgkey=`. Variáveis: `$releasever` (9), `$basearch` (x86_64). Ligar/desligar: editar `enabled=` ou **`dnf config-manager --set-enabled ID`** / `--set-disabled`; para um comando só: `--enablerepo=ID`. Repositórios extras costumam vir num pacote: **`dnf install epel-release`**. Opções globais: `/etc/dnf/dnf.conf` (antigo `/etc/yum.conf`).",
+      "blocos": [
+        {
+          "subtitulo": "Um .repo",
+          "codigo": [
+            "$ cat /etc/yum.repos.d/rocky.repo",
+            "[baseos]",
+            "name=Rocky Linux $releasever - BaseOS",
+            "mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=BaseOS-$releasever$rltype",
+            "#baseurl=http://dl.rockylinux.org/$contentdir/$releasever/BaseOS/$basearch/os/",
+            "gpgcheck=1",
+            "enabled=1",
+            "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9",
+            "",
+            "[crb]",
+            "name=Rocky Linux $releasever - CRB",
+            "...",
+            "enabled=0",
+            "$ dnf repolist all",
+            "repo id                       repo name                                               status",
+            "appstream                     Rocky Linux 9 - AppStream                               enabled",
+            "baseos                        Rocky Linux 9 - BaseOS                                  enabled",
+            "crb                           Rocky Linux 9 - CRB                                     disabled",
+            "extras                        Rocky Linux 9 - Extras                                  enabled"
+          ]
+        },
+        {
+          "subtitulo": "\"No match for argument\"",
+          "codigo": [
+            "$ sudo dnf install htop",
+            "No match for argument: htop",
+            "Error: Unable to find a match: htop",
+            "$ sudo dnf install epel-release      # vem do repositório extras",
+            "$ ls /etc/yum.repos.d/",
+            "epel-testing.repo  epel.repo  rocky-extras.repo  rocky.repo",
+            "$ sudo dnf install htop              # agora sim",
+            "$ sudo dnf config-manager --set-enabled crb    # o EPEL também pede o CRB"
+          ],
+          "aviso": "Mesma lógica do *Unable to locate package* do apt: nome errado ou repositório que não está habilitado. O EPEL (Extra Packages for Enterprise Linux, do Fedora) não vem habilitado no RHEL/Rocky."
+        },
+        {
+          "subtitulo": "zypper (openSUSE / SLES)",
+          "codigo": [
+            "$ zypper repos                       # ou: zypper lr",
+            "$ sudo zypper addrepo URL apelido     # ar — grava em /etc/zypp/repos.d/",
+            "$ sudo zypper refresh                 # ref — renova metadados",
+            "$ zypper search figlet                # se",
+            "S | Name   | Summary                                                 | Type",
+            "--+--------+---------------------------------------------------------+--------",
+            "  | figlet | A program for making large letters out of ordinary text | package",
+            "$ sudo zypper install figlet          # in",
+            "$ sudo zypper update                  # up",
+            "$ sudo zypper remove figlet           # rm",
+            "$ zypper info figlet                  # if",
+            "$ zypper what-provides /usr/bin/figlet"
+          ],
+          "nota": "O zypper usa o mesmo formato `.repo`, só que em `/etc/zypp/repos.d/`. Na busca, `i` na coluna S marca o que já está instalado. A prova cobra principalmente os subcomandos e suas abreviações."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "`rpm -i` baixa e instala as dependências que faltam.",
+          "resposta": false,
+          "justif": "O rpm não resolve dependências: só recusa."
+        },
+        {
+          "frase": "`rpm -U` instala o pacote mesmo que nenhuma versão dele esteja instalada.",
+          "resposta": true,
+          "justif": "Quem só atualiza o que existe é `-F`."
+        },
+        {
+          "frase": "`rpm -qf /etc/passwd` mostra a que pacote pertence o arquivo.",
+          "resposta": true,
+          "justif": "setup."
+        },
+        {
+          "frase": "`rpm -ql arquivo.rpm` lista o conteúdo de um .rpm não instalado.",
+          "resposta": false,
+          "justif": "Precisa do `-p`: `rpm -qpl`."
+        },
+        {
+          "frase": "Os repositórios do yum/dnf ficam em arquivos `.repo` em `/etc/yum.repos.d/`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "No RHEL 8 e posteriores, `yum` é um apelido do `dnf`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Na confirmação do dnf, apertar Enter aceita a transação.",
+          "resposta": false,
+          "justif": "`[y/N]`: o padrão é não."
+        },
+        {
+          "frase": "`rpm2cpio pacote.rpm | cpio -idmv` instala o pacote.",
+          "resposta": false,
+          "justif": "Só extrai os arquivos no diretório atual; o banco não muda."
+        },
+        {
+          "frase": "`dnf provides` encontra o pacote que fornece um arquivo, mesmo que ele não esteja instalado.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O `zypper` é o gerenciador de alto nível do openSUSE.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`rpm -e` aceita a opção `--purge` para apagar as configurações.",
+          "resposta": false,
+          "justif": "Não existe; configuração alterada vira `.rpmsave`."
+        },
+        {
+          "frase": "O dnf atualiza o kernel instalando a versão nova ao lado da antiga.",
+          "resposta": true,
+          "justif": "installonly."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Pergunta → comando",
+      "consigna": "Ligue cada pergunta ao comando que a responde.",
+      "rotuloEsquerda": "Pergunta",
+      "rotuloDireita": "Comando",
+      "pares": [
+        {
+          "esquerda": "que versão do pacote está instalada?",
+          "direita": "rpm -q"
+        },
+        {
+          "esquerda": "quais pacotes estão instalados?",
+          "direita": "rpm -qa"
+        },
+        {
+          "esquerda": "que arquivos o pacote instalou?",
+          "direita": "rpm -ql"
+        },
+        {
+          "esquerda": "de que pacote instalado veio este arquivo?",
+          "direita": "rpm -qf"
+        },
+        {
+          "esquerda": "quais os arquivos de configuração do pacote?",
+          "direita": "rpm -qc"
+        },
+        {
+          "esquerda": "de que este .rpm depende?",
+          "direita": "rpm -qpR"
+        },
+        {
+          "esquerda": "algum arquivo do pacote foi alterado?",
+          "direita": "rpm -V"
+        },
+        {
+          "esquerda": "que pacote do repositório traz este arquivo?",
+          "direita": "dnf provides"
+        },
+        {
+          "esquerda": "quais repositórios existem, ligados ou não?",
+          "direita": "dnf repolist all"
+        },
+        {
+          "esquerda": "há atualizações disponíveis?",
+          "direita": "dnf check-update"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Família Debian ou família Red Hat/SUSE?",
+      "consigna": "Classifique cada item pelo mundo a que pertence.",
+      "baldes": [
+        {
+          "id": "deb",
+          "rotulo": "Debian / Ubuntu"
+        },
+        {
+          "id": "rpm",
+          "rotulo": "Red Hat / SUSE"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "/etc/yum.repos.d/",
+          "balde": "rpm",
+          "explicacao": ""
+        },
+        {
+          "texto": "/etc/apt/sources.list",
+          "balde": "deb",
+          "explicacao": ""
+        },
+        {
+          "texto": "rpm2cpio",
+          "balde": "rpm",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg-reconfigure",
+          "balde": "deb",
+          "explicacao": ""
+        },
+        {
+          "texto": "zypper",
+          "balde": "rpm",
+          "explicacao": "openSUSE/SLES"
+        },
+        {
+          "texto": "apt-cache",
+          "balde": "deb",
+          "explicacao": ""
+        },
+        {
+          "texto": "tree-1.8.0-10.el9.x86_64.rpm",
+          "balde": "rpm",
+          "explicacao": ""
+        },
+        {
+          "texto": "tree_2.0.2-1_amd64.deb",
+          "balde": "deb",
+          "explicacao": ""
+        },
+        {
+          "texto": "noarch",
+          "balde": "rpm",
+          "explicacao": "no Debian: all"
+        },
+        {
+          "texto": "Is this ok [y/N]",
+          "balde": "rpm",
+          "explicacao": "dnf"
+        },
+        {
+          "texto": "estado rc (configuração restante)",
+          "balde": "deb",
+          "explicacao": ""
+        },
+        {
+          "texto": ".rpmsave / .rpmnew",
+          "balde": "rpm",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: instalar o htop no Rocky Linux",
+      "consigna": "`dnf install htop` responde *No match for argument*. Ponha a solução na ordem.",
+      "itens": [
+        "Conferir os repositórios ativos com `dnf repolist`",
+        "Instalar o pacote de repositório: `sudo dnf install epel-release`",
+        "Habilitar o CRB, de que o EPEL depende: `sudo dnf config-manager --set-enabled crb`",
+        "Rodar `sudo dnf install htop`",
+        "Aceitar a importação da chave GPG do EPEL",
+        "Confirmar com `rpm -q htop`"
+      ],
+      "explicacao": "Repositório → dependência de repositório → instalação → chave → conferência."
+    },
+    {
+      "id": "s12",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "sudo rpm ",
+          "respostas": [
+            "-ivh"
+          ],
+          "depois": " tree-1.8.0-10.el9.x86_64.rpm",
+          "dica": "instalar, verboso, com barra"
+        },
+        {
+          "antes": "sudo rpm ",
+          "respostas": [
+            "-Uvh"
+          ],
+          "depois": " openssl-3.0.7-28.el9_4.x86_64.rpm",
+          "dica": "atualizar ou instalar"
+        },
+        {
+          "antes": "sudo rpm ",
+          "respostas": [
+            "-Fvh"
+          ],
+          "depois": " *.rpm",
+          "dica": "atualizar só o que já está instalado"
+        },
+        {
+          "antes": "sudo rpm ",
+          "respostas": [
+            "-e"
+          ],
+          "depois": " tree",
+          "dica": "remover"
+        },
+        {
+          "antes": "rpm ",
+          "respostas": [
+            "-qa"
+          ],
+          "depois": " | grep kernel",
+          "dica": "todos os instalados"
+        },
+        {
+          "antes": "rpm ",
+          "respostas": [
+            "-qf"
+          ],
+          "depois": " /etc/passwd",
+          "dica": "dono do arquivo"
+        },
+        {
+          "antes": "rpm ",
+          "respostas": [
+            "-qpl"
+          ],
+          "depois": " figlet-2.2.5-23.el9.x86_64.rpm",
+          "dica": "arquivos de um .rpm"
+        },
+        {
+          "antes": "rpm ",
+          "respostas": [
+            "-V"
+          ],
+          "depois": " openssh-server",
+          "dica": "verificar"
+        },
+        {
+          "antes": "",
+          "respostas": [
+            "rpm2cpio"
+          ],
+          "depois": " tree-1.8.0-10.el9.x86_64.rpm | cpio -idmv",
+          "dica": "converter para cpio"
+        },
+        {
+          "antes": "rpm2cpio tree-1.8.0-10.el9.x86_64.rpm | cpio ",
+          "respostas": [
+            "-idmv",
+            "-idv",
+            "-id"
+          ],
+          "depois": "",
+          "dica": "extrair criando diretórios"
+        },
+        {
+          "antes": "sudo dnf ",
+          "respostas": [
+            "install"
+          ],
+          "depois": " ./ferramenta-1.4.2-1.el9.x86_64.rpm",
+          "dica": "arquivo local com dependências"
+        },
+        {
+          "antes": "dnf ",
+          "respostas": [
+            "provides",
+            "whatprovides"
+          ],
+          "depois": " '*/jq'",
+          "dica": "quem fornece"
+        },
+        {
+          "antes": "sudo dnf config-manager ",
+          "respostas": [
+            "--set-enabled"
+          ],
+          "depois": " crb",
+          "dica": "ligar o repositório"
+        },
+        {
+          "antes": "/etc/",
+          "respostas": [
+            "yum.repos.d"
+          ],
+          "depois": "/epel.repo",
+          "dica": "diretório dos repositórios"
+        },
+        {
+          "antes": "sudo zypper ",
+          "respostas": [
+            "in",
+            "install"
+          ],
+          "depois": " figlet",
+          "dica": "instalar no openSUSE"
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Liste todos os pacotes RPM instalados.",
+          "respostas": [
+            "rpm -qa",
+            "rpm --query --all",
+            "rpm -aq"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as informações detalhadas do pacote instalado `openssh`.",
+          "respostas": [
+            "rpm -qi openssh",
+            "rpm -q -i openssh",
+            "rpm --query --info openssh"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Descubra a que pacote pertence `/usr/bin/vim`.",
+          "respostas": [
+            "rpm -qf /usr/bin/vim",
+            "rpm -q -f /usr/bin/vim",
+            "rpm -q --file /usr/bin/vim"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os arquivos contidos em `nginx-1.20.1-14.el9.x86_64.rpm` (não instalado).",
+          "respostas": [
+            "rpm -qpl nginx-1.20.1-14.el9.x86_64.rpm",
+            "rpm -qlp nginx-1.20.1-14.el9.x86_64.rpm",
+            "rpm -q -p -l nginx-1.20.1-14.el9.x86_64.rpm",
+            "rpm -q -l -p nginx-1.20.1-14.el9.x86_64.rpm"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Instale `nginx-1.20.1-14.el9.x86_64.rpm` com o rpm, mostrando progresso.",
+          "respostas": [
+            "sudo rpm -ivh nginx-1.20.1-14.el9.x86_64.rpm",
+            "rpm -ivh nginx-1.20.1-14.el9.x86_64.rpm",
+            "sudo rpm -i nginx-1.20.1-14.el9.x86_64.rpm",
+            "sudo rpm -Uvh nginx-1.20.1-14.el9.x86_64.rpm"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Remova o pacote `nginx` com o rpm.",
+          "respostas": [
+            "sudo rpm -e nginx",
+            "rpm -e nginx",
+            "sudo rpm --erase nginx"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Verifique se algum arquivo do pacote `openssh-server` foi alterado.",
+          "respostas": [
+            "rpm -V openssh-server",
+            "rpm --verify openssh-server",
+            "rpm -Vv openssh-server"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Extraia o conteúdo de `pacote.rpm` no diretório atual, sem instalar.",
+          "respostas": [
+            "rpm2cpio pacote.rpm | cpio -idmv",
+            "rpm2cpio pacote.rpm | cpio -idv",
+            "rpm2cpio pacote.rpm | cpio -id",
+            "rpm2cpio pacote.rpm | cpio -imdv",
+            "rpm2cpio pacote.rpm | cpio -ivd"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Instale o pacote `httpd` com o yum respondendo sim automaticamente.",
+          "respostas": [
+            "sudo yum install -y httpd",
+            "sudo yum -y install httpd",
+            "yum install -y httpd",
+            "sudo yum install httpd -y"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Atualize todos os pacotes do sistema com o dnf.",
+          "respostas": [
+            "sudo dnf upgrade",
+            "sudo dnf update",
+            "sudo dnf upgrade -y",
+            "sudo dnf -y upgrade",
+            "sudo dnf update -y"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Descubra que pacote do repositório fornece o arquivo `/usr/bin/htop`.",
+          "respostas": [
+            "dnf provides /usr/bin/htop",
+            "yum provides /usr/bin/htop",
+            "dnf whatprovides /usr/bin/htop",
+            "yum whatprovides /usr/bin/htop"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste todos os repositórios configurados, inclusive os desabilitados.",
+          "respostas": [
+            "dnf repolist all",
+            "yum repolist all",
+            "dnf repolist --all",
+            "yum repolist --all"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Habilite o repositório `crb`.",
+          "respostas": [
+            "sudo dnf config-manager --set-enabled crb",
+            "dnf config-manager --set-enabled crb",
+            "sudo yum config-manager --set-enabled crb"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "No openSUSE, instale o pacote `figlet` com o zypper.",
+          "respostas": [
+            "sudo zypper install figlet",
+            "sudo zypper in figlet",
+            "zypper install figlet",
+            "zypper in figlet",
+            "sudo zypper -n install figlet",
+            "sudo zypper install -y figlet"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "No openSUSE, liste os repositórios configurados.",
+          "respostas": [
+            "zypper repos",
+            "zypper lr",
+            "zypper repos -d",
+            "zypper lr -d"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — dnf, repositórios e atualizações",
+      "consigna": "Mesmo Rocky Linux 9.4, recomeçado. Habilitados: baseos, appstream e extras; o crb está desligado e o EPEL não existe. Mudanças exigem `sudo`. O dnf pergunta `[y/N]` (use `-y` ou responda `y`).",
+      "banner": "Shell simulado — `dnf`/`yum` (`install remove upgrade check-update search info list provides repolist download clean config-manager`), `/etc/yum.repos.d/*.repo`, `rpm -q`, `zypper` (`lr se in rm up if ar rr`).",
+      "cenario": "Cenário: preparar um servidor Rocky Linux.",
+      "ambiente": "102.5",
+      "tarefas": [
+        {
+          "enunciado": "Liste **todos** os repositórios, inclusive os desligados.",
+          "resposta": "dnf repolist all",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "disabled"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(dnf|yum)\\s+repolist\\s+(all|--all)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente instalar o `htop`.",
+          "resposta": "sudo dnf install htop",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "No match for argument: htop"
+            }
+          ]
+        },
+        {
+          "enunciado": "Instale o pacote que configura o repositório **EPEL** e confira que ele apareceu em `/etc/yum.repos.d/`.",
+          "resposta": "sudo dnf install -y epel-release  →  ls /etc/yum.repos.d/",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "epel-release",
+              "instalado": true
+            },
+            {
+              "tipo": "repo",
+              "id": "epel",
+              "ativo": true
+            },
+            {
+              "tipo": "saida",
+              "contem": "epel.repo"
+            }
+          ]
+        },
+        {
+          "enunciado": "Habilite também o repositório `crb` com o `config-manager`.",
+          "resposta": "sudo dnf config-manager --set-enabled crb",
+          "verificacoes": [
+            {
+              "tipo": "repo",
+              "id": "crb",
+              "ativo": true
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora instale o `htop`, aceitando a chave GPG do EPEL, e execute-o.",
+          "resposta": "sudo dnf install htop  →  htop",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "htop",
+              "instalado": true
+            },
+            {
+              "tipo": "gpgchave",
+              "chave": "epel"
+            },
+            {
+              "tipo": "saida",
+              "contem": "Load average"
+            }
+          ]
+        },
+        {
+          "enunciado": "Que pacote, instalado ou não, fornece o arquivo `/usr/bin/jq`?",
+          "resposta": "dnf provides /usr/bin/jq",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Filename    : /usr/bin/jq"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(dnf|yum)\\s+(provides|whatprovides)\\s"
+            }
+          ]
+        },
+        {
+          "enunciado": "Remova o `htop`. A dependência `hwloc-libs` vai junto?",
+          "resposta": "sudo dnf remove htop  →  rpm -q hwloc-libs",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "htop",
+              "instalado": false
+            },
+            {
+              "tipo": "rpm",
+              "pkg": "hwloc-libs",
+              "instalado": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja as atualizações disponíveis e aplique-as. Depois confira quantos kernels há.",
+          "resposta": "dnf check-update  →  sudo dnf upgrade  →  rpm -q kernel-core",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "kernel-core",
+              "qtd": 2
+            },
+            {
+              "tipo": "rpm",
+              "pkg": "openssl",
+              "versao": "3.0.7-28.el9_4"
+            },
+            {
+              "tipo": "saida",
+              "contem": "kernel-core-5.14.0-427.22.1.el9_4.x86_64"
+            }
+          ]
+        },
+        {
+          "enunciado": "Use a sintaxe do openSUSE: procure `figlet` e instale-o com o **zypper** (o simulador usa os mesmos repositórios).",
+          "resposta": "zypper se figlet  →  sudo zypper in figlet  →  figlet",
+          "verificacoes": [
+            {
+              "tipo": "rpm",
+              "pkg": "figlet",
+              "instalado": true
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?zypper\\s+(in|install)\\b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 102.5",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando lista todos os pacotes RPM instalados?",
+          "opcoes": [
+            "rpm -l",
+            "rpm -qa",
+            "rpm -qi",
+            "rpm --list"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra a qual pacote pertence /usr/bin/ls?",
+          "opcoes": [
+            "rpm -ql /usr/bin/ls",
+            "rpm -qf /usr/bin/ls",
+            "rpm -qi /usr/bin/ls",
+            "yum search /usr/bin/ls"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual opção do rpm atualiza um pacote apenas se ele já estiver instalado?",
+          "opcoes": [
+            "-U",
+            "-F",
+            "-i",
+            "-R"
+          ],
+          "resposta": 1,
+          "explicacao": "-U instala se não houver."
+        },
+        {
+          "pergunta": "Qual opção do rpm é usada para consultar um arquivo .rpm em vez do banco de dados?",
+          "opcoes": [
+            "-f",
+            "-p",
+            "-a",
+            "-d"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em que diretório ficam os arquivos de repositório do yum/dnf?",
+          "opcoes": [
+            "/etc/yum/repos",
+            "/etc/yum.repos.d/",
+            "/var/lib/yum/repos",
+            "/etc/dnf/repos"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando extrai os arquivos de um .rpm sem instalá-lo?",
+          "opcoes": [
+            "rpm -x pacote.rpm",
+            "rpm2cpio pacote.rpm | cpio -idmv",
+            "rpm -qpl pacote.rpm",
+            "tar xf pacote.rpm"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando do yum encontra o pacote que fornece um arquivo?",
+          "opcoes": [
+            "yum search",
+            "yum provides",
+            "yum info",
+            "yum list"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual é o gerenciador de pacotes de alto nível do openSUSE?",
+          "opcoes": [
+            "dnf",
+            "apt",
+            "zypper",
+            "pacman"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando verifica a integridade dos arquivos instalados por um pacote?",
+          "opcoes": [
+            "rpm -K",
+            "rpm -V",
+            "rpm -c",
+            "rpm -qs"
+          ],
+          "resposta": 1,
+          "explicacao": "-K confere a assinatura de um arquivo .rpm."
+        },
+        {
+          "pergunta": "Ao remover com rpm -e um pacote cujo arquivo de configuração foi alterado, o que acontece com ele?",
+          "opcoes": [
+            "é apagado",
+            "é salvo como .rpmsave",
+            "é salvo como .rpmnew",
+            "a remoção falha"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual linha em um .repo desabilita o repositório?",
+          "opcoes": [
+            "disabled=1",
+            "enabled=0",
+            "active=no",
+            "gpgcheck=0"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que faz rpm -ivh?",
+          "opcoes": [
+            "instala, verboso, com barra de progresso",
+            "instala, verifica e mostra hash MD5",
+            "informa a versão e o histórico",
+            "importa a chave e verifica"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando lista apenas os arquivos de configuração de um pacote instalado?",
+          "opcoes": [
+            "rpm -ql",
+            "rpm -qc",
+            "rpm -qd",
+            "rpm -qC"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "No rpm -V, o que significa um 5 na saída?",
+          "opcoes": [
+            "permissões mudaram",
+            "o conteúdo (hash) mudou",
+            "o arquivo tem 5 links",
+            "o arquivo é de configuração"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Qual a diferença de papel entre rpm e dnf/yum?",
+        "Diferença entre rpm -i, -U e -F, e por que o kernel se instala com -i.",
+        "Como descobrir o dono de um arquivo instalado e o pacote que fornece um arquivo não instalado?",
+        "Como extrair um .rpm sem instalar?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "rpm instala, remove, consulta e verifica arquivos .rpm e o banco local, sem baixar nem resolver dependências. dnf/yum (e zypper no SUSE) usa os repositórios de /etc/yum.repos.d, resolve dependências e chama o rpm.",
+        "-i instala (erro se houver outra versão), -U atualiza ou instala, -F só atualiza o que já existe. O kernel usa -i para manter o antigo como reserva de boot.",
+        "rpm -qf CAMINHO para o que está instalado; dnf provides (yum whatprovides) procura também nos repositórios.",
+        "rpm2cpio pacote.rpm | cpio -idmv, no diretório onde se quer os arquivos."
+      ]
+    },
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "rpm × dnf/yum × zypper",
+        "nome-versão-release.arch.rpm",
+        "época (epoch)",
+        "rpm -q / -qa / -qi",
+        "rpm -ql × -qc × -qd",
+        "rpm -qf",
+        "-p para arquivos .rpm",
+        "rpm -qpR",
+        "rpm -ivh",
+        "-i × -U × -F",
+        "kernel com -i",
+        "rpm -e",
+        "--nodeps / --test",
+        "rpm -V e as letras S 5 T M",
+        ".rpmsave × .rpmnew",
+        "rpm -K / --import",
+        "rpm2cpio | cpio -idmv",
+        "yum = dnf",
+        "[y/N]",
+        "dnf install ./arq.rpm",
+        "dnf provides",
+        "dnf check-update / upgrade",
+        "dnf repolist all",
+        "/etc/yum.repos.d/*.repo: enabled gpgcheck baseurl",
+        "config-manager --set-enabled",
+        "epel-release",
+        "zypper in/rm/up/se/lr/ar/ref"
+      ]
+    }
+  ]
+}

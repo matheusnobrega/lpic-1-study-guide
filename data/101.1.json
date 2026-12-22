@@ -1,0 +1,1229 @@
+{
+  "id": "101.1",
+  "titulo": "Determine and configure hardware settings",
+  "peso": 2,
+  "utilitarios": [
+    "lsusb",
+    "lspci",
+    "lsmod",
+    "modprobe",
+    "rmmod",
+    "insmod",
+    "/sys",
+    "/proc",
+    "/dev",
+    "udev",
+    "dmesg"
+  ],
+  "objetivos": [
+    "Habilitar e desabilitar periféricos integrados",
+    "Diferenciar os tipos de dispositivos de armazenamento",
+    "Determinar recursos de hardware dos dispositivos",
+    "Ferramentas para listar informações de hardware (lsusb, lspci etc.)",
+    "Ferramentas para manipular dispositivos USB",
+    "Entender sysfs, udev e dbus"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "/proc, /sys e /dev",
+      "consigna": "O kernel expõe o hardware em três árvores de arquivos. Nenhuma delas está no disco: são **sistemas de arquivos virtuais** criados em memória no boot.",
+      "resumo": "**`/proc`** (procfs): processos (`/proc/PID/`) e informações do kernel — `cpuinfo`, `meminfo`, `interrupts`, `ioports`, `dma`, `modules`, `cmdline`, `version`; `/proc/sys/` tem parâmetros ajustáveis (sysctl). **`/sys`** (sysfs): a árvore de **dispositivos, drivers e barramentos** organizada (`/sys/class`, `/sys/bus`, `/sys/block`, `/sys/devices`, `/sys/module`). **`/dev`** (devtmpfs): os **arquivos de dispositivo** (bloco `b` e caractere `c`), criados e nomeados pelo **udev**.",
+      "blocos": [
+        {
+          "subtitulo": "/proc",
+          "codigo": [
+            "$ grep \"model name\" /proc/cpuinfo | head -1",
+            "model name\t: Intel(R) Core(TM) i5-9400 CPU @ 2.90GHz",
+            "$ grep -c processor /proc/cpuinfo        # quantas CPUs lógicas",
+            "6",
+            "$ head -3 /proc/meminfo",
+            "MemTotal:       16241356 kB",
+            "MemFree:         9826432 kB",
+            "MemAvailable:   13502148 kB",
+            "$ cat /proc/interrupts | head -3",
+            "            CPU0       CPU1       CPU2       CPU3       CPU4       CPU5",
+            "   0:         10          0          0          0          0          0   IO-APIC    2-edge      timer",
+            "   1:          0          0          0          0          0          9   IO-APIC    1-edge      i8042",
+            "$ cat /proc/dma",
+            " 4: cascade"
+          ],
+          "tabela": {
+            "cols": [
+              "Arquivo",
+              "Mostra"
+            ],
+            "linhas": [
+              [
+                "`/proc/cpuinfo`",
+                "CPUs: modelo, núcleos, flags (`vmx`/`svm`, `lm` = 64 bits)"
+              ],
+              [
+                "`/proc/meminfo`",
+                "memória e swap"
+              ],
+              [
+                "`/proc/interrupts`",
+                "**IRQs** e contadores por CPU"
+              ],
+              [
+                "`/proc/ioports`",
+                "faixas de **portas de E/S**"
+              ],
+              [
+                "`/proc/dma`",
+                "canais de **DMA** em uso"
+              ],
+              [
+                "`/proc/modules`",
+                "módulos carregados (o que o `lsmod` formata)"
+              ],
+              [
+                "`/proc/cmdline`",
+                "parâmetros passados ao kernel no boot"
+              ],
+              [
+                "`/proc/version`",
+                "versão do kernel"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "/sys",
+          "codigo": [
+            "$ ls /sys",
+            "block  bus  class  dev  devices  firmware  fs  hypervisor  kernel  module  power",
+            "$ cat /sys/class/net/enp0s31f6/address",
+            "04:d9:f5:7c:3a:12",
+            "$ cat /sys/block/sda/removable",
+            "0",
+            "$ cat /sys/module/snd_hda_intel/parameters/power_save",
+            "1"
+          ],
+          "nota": "`/proc` é mais antigo e mistura tudo; o `/sys` (kernel 2.6) organiza o modelo de dispositivos e é de onde o **udev**, o `lspci` e o `lsusb` tiram as informações."
+        },
+        {
+          "subtitulo": "/dev",
+          "codigo": [
+            "$ ls -l /dev/sda /dev/null /dev/ttyS0",
+            "brw-rw---- 1 root disk    8,  0 Dec 22 09:16 /dev/sda",
+            "crw-rw-rw- 1 root root    1,  3 Dec 22 09:16 /dev/null",
+            "crw-rw---- 1 root dialout 4, 64 Dec 22 09:16 /dev/ttyS0"
+          ],
+          "nota": "Primeira letra: **`b`** = dispositivo de **bloco** (discos), **`c`** = de **caractere** (terminais, som, câmera). No lugar do tamanho aparecem os números **major, minor**: o major identifica o driver, o minor o dispositivo."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "lspci, lsusb e dmesg",
+      "consigna": "Para saber **que hardware existe** e **qual driver o atende**: `lspci` (barramento PCI/PCIe), `lsusb` (USB) e as mensagens do kernel (`dmesg`).",
+      "resumo": "`lspci` lista; **`-k`** mostra o driver em uso e os módulos possíveis; `-v` detalha (IRQ); `-nn` mostra IDs `[fornecedor:produto]`; `-s 00:1f.6` um slot. `lsusb` lista com `ID fornecedor:produto`; `-t` em árvore (com driver); `-v` detalhado; `-d 046d:` filtra. **`dmesg`** = buffer de mensagens do kernel (ring buffer); `-T` horário legível; `-c` mostra e limpa; no Ubuntu exige root (`kernel.dmesg_restrict=1`). Também: `journalctl -k`.",
+      "blocos": [
+        {
+          "subtitulo": "lspci",
+          "codigo": [
+            "$ lspci",
+            "00:00.0 Host bridge: Intel Corporation 8th Gen Core Processor Host Bridge/DRAM Registers (rev 07)",
+            "00:02.0 VGA compatible controller: Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630]",
+            "00:14.0 USB controller: Intel Corporation Cannon Lake PCH USB 3.1 xHCI Host Controller (rev 10)",
+            "00:17.0 SATA controller: Intel Corporation Cannon Lake PCH SATA AHCI Controller (rev 10)",
+            "00:1f.3 Audio device: Intel Corporation Cannon Lake PCH cAVS (rev 10)",
+            "00:1f.6 Ethernet controller: Intel Corporation Ethernet Connection (7) I219-V (rev 10)",
+            "03:00.0 Network controller: Intel Corporation Wi-Fi 6 AX200 (rev 1a)",
+            "$ lspci -k -s 00:1f.6",
+            "00:1f.6 Ethernet controller: Intel Corporation Ethernet Connection (7) I219-V (rev 10)",
+            "\tSubsystem: ASUSTeK Computer Inc. Device 8694",
+            "\tKernel driver in use: e1000e",
+            "\tKernel modules: e1000e"
+          ],
+          "nota": "Endereço `barramento:dispositivo.função`. Se falta a linha *Kernel driver in use*, nenhum driver assumiu o dispositivo — o primeiro sinal de hardware \"sem driver\"."
+        },
+        {
+          "subtitulo": "lsusb",
+          "codigo": [
+            "$ lsusb",
+            "Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub",
+            "Bus 001 Device 002: ID 046d:c52b Logitech, Inc. Unifying Receiver",
+            "Bus 001 Device 003: ID 046d:0825 Logitech, Inc. Webcam C270",
+            "Bus 001 Device 004: ID 0781:5583 SanDisk Corp. Ultra Fit",
+            "Bus 001 Device 005: ID 8087:0029 Intel Corp. AX200 Bluetooth",
+            "Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub",
+            "$ lsusb -t",
+            "/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/16p, 480M",
+            "    |__ Port 3: Dev 3, If 0, Class=Video, Driver=, 480M",
+            "    |__ Port 4: Dev 4, If 0, Class=Mass Storage, Driver=usb-storage, 480M"
+          ],
+          "aviso": "`Driver=` vazio no `lsusb -t` = o dispositivo foi detectado, mas nenhum driver está ligado a ele. Aqui, a webcam."
+        },
+        {
+          "subtitulo": "dmesg",
+          "codigo": [
+            "$ dmesg",
+            "dmesg: read kernel buffer failed: Operation not permitted",
+            "$ sudo dmesg | grep -i usb | tail -4",
+            "[   31.969307] usb 1-3: New USB device found, idVendor=046d, idProduct=0825, bcdDevice= 0.12",
+            "[   33.501920] usb 1-4: new high-speed USB device number 4 using xhci_hcd",
+            "[   34.078554] usb 1-4: Product: Ultra Fit",
+            "[   35.290117] usb 1-4: Manufacturer: SanDisk",
+            "$ sudo dmesg -T | tail -1",
+            "[Tue Dec 22 09:16:41 2026] uvcvideo: Found UVC 1.00 device C270 HD WEBCAM (046d:0825)"
+          ],
+          "nota": "O número entre colchetes = segundos desde o boot. O buffer é circular (as mensagens antigas do boot podem sumir); a cópia persistente fica no journal (`journalctl -k`, `journalctl -k -b -1` do boot anterior) ou em `/var/log/kern.log`/`dmesg`. Use logo depois de plugar algo."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Módulos do kernel: lsmod, modinfo, modprobe, insmod, rmmod",
+      "consigna": "A maior parte dos drivers vem como **módulos** (`.ko`) em `/lib/modules/$(uname -r)/`, carregados sob demanda. O `udev` carrega automaticamente o módulo de cada hardware detectado; à mão, usa-se o **modprobe**.",
+      "resumo": "`lsmod` lista (lê `/proc/modules`) · `modinfo MOD` informações (`-p` parâmetros, `-d` descrição) · **`modprobe MOD [param=valor]`** carrega **com as dependências** (pelo nome, consulta `modules.dep`) · **`modprobe -r MOD`** remove ele e as dependências que ficarem sem uso · **`insmod /caminho/mod.ko`** carrega **um arquivo**, **sem dependências** · **`rmmod MOD`** remove um, sem tocar dependências · `depmod` refaz o `modules.dep`. Configuração: **`/etc/modprobe.d/*.conf`** (`options`, `blacklist`, `alias`, `install`); carregar no boot: **`/etc/modules-load.d/*.conf`** (Debian: também `/etc/modules`).",
+      "blocos": [
+        {
+          "subtitulo": "lsmod e \"Used by\"",
+          "codigo": [
+            "$ lsmod | grep snd",
+            "snd_hda_intel          57344  3",
+            "snd_hda_codec         188416  1 snd_hda_intel",
+            "snd_pcm               151552  2 snd_hda_codec,snd_hda_intel",
+            "snd                   114688  3 snd_pcm,snd_hda_codec,snd_hda_intel",
+            "soundcore              16384  1 snd",
+            "$ sudo rmmod snd",
+            "rmmod: ERROR: Module snd is in use by: snd_pcm snd_hda_codec snd_hda_intel",
+            "$ sudo rmmod snd_hda_intel",
+            "rmmod: ERROR: Module snd_hda_intel is in use"
+          ],
+          "nota": "Colunas: nome, tamanho em bytes, **contador de uso** e os módulos que dependem dele. Contador maior que zero sem nomes = algum **processo** usa o dispositivo (aqui o servidor de som). Enquanto o contador não for 0, não dá para remover."
+        },
+        {
+          "subtitulo": "modprobe × insmod",
+          "codigo": [
+            "$ sudo insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko",
+            "insmod: ERROR: could not insert module /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko: Unknown symbol in module",
+            "$ sudo dmesg | tail -1",
+            "[   61.905076] uvcvideo: Unknown symbol video_ioctl2 (err -2)",
+            "$ sudo modprobe -v uvcvideo",
+            "insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/common/videobuf2/videobuf2_memops.ko",
+            "insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/common/videobuf2/videobuf2_vmalloc.ko",
+            "insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/mc/mc.ko",
+            "insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/v4l2-core/videodev.ko",
+            "...",
+            "insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko",
+            "$ sudo modprobe -r uvcvideo           # sai ele e as 6 dependências",
+            "$ sudo insmod uvcvideo",
+            "insmod: ERROR: could not load module uvcvideo: No such file or directory"
+          ],
+          "tabela": {
+            "cols": [
+              "",
+              "modprobe",
+              "insmod / rmmod"
+            ],
+            "linhas": [
+              [
+                "Argumento",
+                "**nome** do módulo (`uvcvideo`)",
+                "insmod: **caminho** do `.ko`; rmmod: nome"
+              ],
+              [
+                "Dependências",
+                "resolve (modules.dep)",
+                "**não** resolve"
+              ],
+              [
+                "Lê /etc/modprobe.d",
+                "sim (options, blacklist…)",
+                "não"
+              ],
+              [
+                "Remover",
+                "`modprobe -r` leva as dependências ociosas",
+                "`rmmod` só o pedido"
+              ]
+            ]
+          },
+          "aviso": "Pegadinha clássica: \"qual comando carrega um módulo **e suas dependências**?\" → **modprobe**. `insmod` exige o caminho completo e falha com *Unknown symbol* se faltar dependência."
+        },
+        {
+          "subtitulo": "Parâmetros, blacklist e boot",
+          "codigo": [
+            "$ modinfo -p dummy",
+            "numdummies:Number of dummy pseudo devices (int)",
+            "$ sudo modprobe dummy numdummies=2",
+            "$ cat /sys/module/dummy/parameters/numdummies",
+            "2",
+            "$ cat /etc/modprobe.d/alsa-base.conf",
+            "options snd-hda-intel power_save=1        # parâmetro aplicado sempre que carregar",
+            "$ cat /etc/modprobe.d/blacklist-webcam.conf",
+            "blacklist uvcvideo                        # não carregar automaticamente",
+            "$ echo uvcvideo | sudo tee /etc/modules-load.d/webcam.conf   # carregar em todo boot"
+          ],
+          "nota": "**`blacklist`** só impede o carregamento **automático** (por alias, quando o udev detecta o hardware). Um `modprobe uvcvideo` explícito **carrega mesmo assim**. Para proibir de vez: `install uvcvideo /bin/false`. Nomes com `-` e `_` são equivalentes (`snd-hda-intel` = `snd_hda_intel`)."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "udev, hotplug e coldplug",
+      "consigna": "Quando um dispositivo aparece, o kernel envia um **uevent**. O **udev** (`systemd-udevd`) recebe, carrega o módulo correspondente (pelo `modalias`), cria o nó em `/dev` com nome, dono e permissões, e cria links simbólicos estáveis.",
+      "resumo": "Regras: **`/lib/udev/rules.d/`** (do sistema, não editar) e **`/etc/udev/rules.d/`** (locais, têm prioridade; mesmo nome sobrepõe). Ordem por nome (`60-…`, `70-…`). `udevadm info /dev/X` (atributos), `udevadm monitor` (eventos ao vivo), `udevadm control --reload` + `udevadm trigger` (reaplicar regras). **Hotplug** = conectar com o sistema ligado (USB); **coldplug** = dispositivos que já estavam lá no boot, que o udev \"reprocessa\". Links estáveis: `/dev/disk/by-uuid`, `by-id`, `by-label`.",
+      "blocos": [
+        {
+          "subtitulo": "Uma regra",
+          "codigo": [
+            "$ cat /etc/udev/rules.d/70-webcam.rules",
+            "# webcam da sala: link fixo /dev/webcam, grupo video",
+            "SUBSYSTEM==\"video4linux\", ATTRS{idVendor}==\"046d\", ATTRS{idProduct}==\"0825\", SYMLINK+=\"webcam\", GROUP=\"video\", MODE=\"0660\"",
+            "$ ls -l /dev/video0 /dev/webcam",
+            "crw-rw---- 1 root video 81, 0 Dec 22 09:16 /dev/video0",
+            "lrwxrwxrwx 1 root root      6 Dec 22 09:16 /dev/webcam -> video0",
+            "$ udevadm info /dev/video0",
+            "P: /devices/pci0000:00/0000:00:14.0/usb1/1-3/1-3:1.0/video4linux/video0",
+            "N: video0",
+            "E: DEVNAME=/dev/video0",
+            "E: MAJOR=81",
+            "E: MINOR=0",
+            "E: SUBSYSTEM=video4linux",
+            "E: ID_VENDOR_ID=046d"
+          ],
+          "nota": "`==` compara, `=` atribui, `+=` acrescenta. O `/dev/video0` só existe **enquanto o driver estiver carregado**: o udev o cria e o apaga. Por isso `/dev` não é um diretório comum no disco (é um devtmpfs)."
+        },
+        {
+          "subtitulo": "Linha do tempo de um pendrive plugado",
+          "codigo": [
+            "1. o controlador USB detecta e o kernel lê os descritores (dmesg: \"New USB device found\")",
+            "2. o kernel emite o uevent com MODALIAS=usb:v0781p5583...ic08isc06ip50",
+            "3. o udev roda \"modprobe <modalias>\" → usb_storage (via modules.alias)",
+            "4. o driver registra o disco → novo uevent de bloco (sdb, sdb1)",
+            "5. o udev aplica as regras: cria /dev/sdb, /dev/sdb1 e /dev/disk/by-uuid/...",
+            "6. o ambiente gráfico (udisks) monta em /media/USUÁRIO/..."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Qual o ID de fornecedor da webcam?",
+          "contexto": [
+            "Bus 001 Device 003: ID 046d:0825 Logitech, Inc. Webcam C270"
+          ],
+          "linhas": "$ lsusb",
+          "respostas": [
+            "046d"
+          ],
+          "explicacao": "fornecedor:produto."
+        },
+        {
+          "enunciado": "Que driver atende a placa de rede?",
+          "contexto": [
+            "00:1f.6 Ethernet controller: Intel Corporation Ethernet Connection (7) I219-V (rev 10)",
+            "\tKernel driver in use: e1000e",
+            "\tKernel modules: e1000e"
+          ],
+          "linhas": "$ lspci -k -s 00:1f.6",
+          "respostas": [
+            "e1000e"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Quantos módulos dependem de snd_pcm?",
+          "contexto": [
+            "snd_pcm               151552  2 snd_hda_codec,snd_hda_intel"
+          ],
+          "linhas": "$ lsmod | grep ^snd_pcm",
+          "respostas": [
+            "2"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "É um dispositivo de bloco ou de caractere?",
+          "contexto": [
+            "crw-rw---- 1 root video 81, 0 Dec 22 09:16 /dev/video0"
+          ],
+          "linhas": "$ ls -l /dev/video0",
+          "respostas": [
+            "caractere",
+            "caracter",
+            "c",
+            "character"
+          ],
+          "explicacao": "`c`."
+        },
+        {
+          "enunciado": "Qual o número major de /dev/sda?",
+          "contexto": [
+            "brw-rw---- 1 root disk 8, 0 Dec 22 09:16 /dev/sda"
+          ],
+          "linhas": "$ ls -l /dev/sda",
+          "respostas": [
+            "8"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Por que o insmod falhou? (duas palavras da mensagem)",
+          "contexto": [
+            "insmod: ERROR: could not insert module /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko: Unknown symbol in module"
+          ],
+          "linhas": "$ sudo insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko",
+          "respostas": [
+            "Unknown symbol",
+            "unknown symbol"
+          ],
+          "explicacao": "Faltam as dependências; use modprobe."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — a webcam que não funciona",
+      "consigna": "Desktop físico com Ubuntu 22.04. Um usuário reclama que a **webcam USB** não aparece em nenhum programa. Investigue o hardware, descubra a causa, faça a câmera funcionar agora e também nos próximos boots. Mudanças exigem `sudo`.",
+      "banner": "Shell simulado — `lsusb` (`-t -v -d`), `lspci` (`-k -v -nn -s`), `lsmod`, `modinfo` (`-p -d -F`), `modprobe` (`-r -v -n --show-depends`, parâmetros), `insmod`, `rmmod`, `depmod`, `dmesg` (`-T -c`), `udevadm info`, `/proc`, `/sys`, `/dev`, `/etc/modprobe.d`, `/etc/modules-load.d`.",
+      "cenario": "Cenário: hardware detectado, driver ausente.",
+      "ambiente": "101.1",
+      "tarefas": [
+        {
+          "enunciado": "Confirme que a webcam foi detectada no barramento USB e anote o ID `fornecedor:produto` dela.",
+          "resposta": "lsusb",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "046d:0825"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^lsusb"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja na árvore USB qual driver está ligado a cada dispositivo. O da webcam está vazio?",
+          "resposta": "lsusb -t",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Class=Video, Driver=,"
+            }
+          ]
+        },
+        {
+          "enunciado": "Procure nas mensagens do kernel a detecção do fornecedor `046d`.",
+          "dica": "o dmesg exige root neste Ubuntu",
+          "resposta": "sudo dmesg | grep 046d",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "idVendor=046d"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "dmesg"
+            }
+          ]
+        },
+        {
+          "enunciado": "O driver de webcams USB é o `uvcvideo`. Confirme que ele **não** está carregado e descubra por que, procurando-o em `/etc/modprobe.d/`.",
+          "resposta": "lsmod | grep uvc  →  grep -r uvcvideo /etc/modprobe.d",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "blacklist uvcvideo"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^lsmod"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente carregá-lo com o **insmod** pelo arquivo `/lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko` e leia o erro.",
+          "resposta": "sudo insmod /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Unknown symbol in module"
+            },
+            {
+              "tipo": "modulo",
+              "nome": "uvcvideo",
+              "carregado": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Carregue-o do jeito certo, com as dependências, vendo cada passo.",
+          "resposta": "sudo modprobe -v uvcvideo",
+          "verificacoes": [
+            {
+              "tipo": "modulo",
+              "nome": "uvcvideo",
+              "carregado": true
+            },
+            {
+              "tipo": "modulo",
+              "nome": "videodev",
+              "carregado": true
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/dev/video0"
+            }
+          ]
+        },
+        {
+          "enunciado": "Uma regra do udev cria um link fixo para a câmera. Encontre-a em `/etc/udev/rules.d/` e confira para onde o link aponta.",
+          "resposta": "cat /etc/udev/rules.d/70-webcam.rules  →  ls -l /dev/webcam",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/dev/webcam -> video0"
+            }
+          ]
+        },
+        {
+          "enunciado": "Para valer nos próximos boots, tire o `uvcvideo` da blacklist (apague `/etc/modprobe.d/blacklist-webcam.conf` ou a linha).",
+          "resposta": "sudo rm /etc/modprobe.d/blacklist-webcam.conf",
+          "verificacoes": [
+            {
+              "tipo": "modulo",
+              "nome": "uvcvideo",
+              "blacklist": false
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/modprobe.d/blacklist.conf",
+              "contem": "blacklist floppy"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente remover o módulo `videodev` com o `rmmod` e leia por que não dá. Depois remova o `uvcvideo` **e as dependências** com um só comando.",
+          "resposta": "sudo rmmod videodev  →  sudo modprobe -r uvcvideo",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "is in use by"
+            },
+            {
+              "tipo": "modulo",
+              "nome": "uvcvideo",
+              "carregado": false
+            },
+            {
+              "tipo": "modulo",
+              "nome": "videodev",
+              "carregado": false
+            },
+            {
+              "tipo": "semarquivo",
+              "caminho": "/dev/video0"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja os parâmetros do módulo `dummy` e carregue-o com `numdummies=2`. Confira o valor em `/sys/module`.",
+          "resposta": "modinfo -p dummy  →  sudo modprobe dummy numdummies=2  →  cat /sys/module/dummy/parameters/numdummies",
+          "verificacoes": [
+            {
+              "tipo": "modulo",
+              "nome": "dummy",
+              "carregado": true,
+              "param": "numdummies",
+              "valor": "2"
+            },
+            {
+              "tipo": "saida",
+              "contem": "numdummies:Number of dummy"
+            }
+          ]
+        },
+        {
+          "enunciado": "Por fim, use `/proc` e `/sys`: quantas CPUs lógicas a máquina tem, e qual o MAC da interface `enp0s31f6`?",
+          "resposta": "grep -c processor /proc/cpuinfo  →  cat /sys/class/net/enp0s31f6/address",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "04:d9:f5:7c:3a:12"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "/proc/cpuinfo|nproc|lscpu"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "`modprobe` carrega um módulo e as dependências dele.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`insmod` resolve dependências consultando `modules.dep`.",
+          "resposta": false,
+          "justif": "Quem consulta é o modprobe."
+        },
+        {
+          "frase": "`rmmod` remove um módulo mesmo que outros dependam dele.",
+          "resposta": false,
+          "justif": "\"is in use by\"."
+        },
+        {
+          "frase": "`lsmod` formata o conteúdo de `/proc/modules`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Os arquivos em `/proc` e `/sys` ocupam espaço no disco.",
+          "resposta": false,
+          "justif": "São virtuais, gerados pelo kernel."
+        },
+        {
+          "frase": "Uma linha `blacklist mod` impede até um `modprobe mod` manual.",
+          "resposta": false,
+          "justif": "Só o carregamento automático; `install mod /bin/false` bloqueia de vez."
+        },
+        {
+          "frase": "As regras locais do udev ficam em `/etc/udev/rules.d/`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Em `ls -l`, um `b` no início indica dispositivo de bloco.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`lspci -k` mostra o driver do kernel em uso por cada dispositivo PCI.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`lsusb` lista dispositivos PCI.",
+          "resposta": false,
+          "justif": "USB."
+        },
+        {
+          "frase": "`/proc/interrupts` mostra as IRQs em uso.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Módulos ficam em `/lib/modules/` dentro de um diretório com a versão do kernel.",
+          "resposta": true,
+          "justif": "`/lib/modules/$(uname -r)`."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Pergunta → onde olhar",
+      "consigna": "Ligue cada pergunta ao comando ou arquivo que responde.",
+      "rotuloEsquerda": "Pergunta",
+      "rotuloDireita": "Comando / arquivo",
+      "pares": [
+        {
+          "esquerda": "que placas PCI existem e que driver usam?",
+          "direita": "lspci -k"
+        },
+        {
+          "esquerda": "que dispositivos USB estão conectados?",
+          "direita": "lsusb"
+        },
+        {
+          "esquerda": "que módulos estão carregados?",
+          "direita": "lsmod"
+        },
+        {
+          "esquerda": "que parâmetros um módulo aceita?",
+          "direita": "modinfo -p"
+        },
+        {
+          "esquerda": "o que o kernel disse ao detectar o hardware?",
+          "direita": "dmesg"
+        },
+        {
+          "esquerda": "que IRQs estão em uso?",
+          "direita": "/proc/interrupts"
+        },
+        {
+          "esquerda": "que portas de E/S estão em uso?",
+          "direita": "/proc/ioports"
+        },
+        {
+          "esquerda": "que canais de DMA estão em uso?",
+          "direita": "/proc/dma"
+        },
+        {
+          "esquerda": "quantas CPUs e que modelo?",
+          "direita": "/proc/cpuinfo"
+        },
+        {
+          "esquerda": "que atributos o udev vê neste dispositivo?",
+          "direita": "udevadm info"
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Resolve dependências ou não?",
+      "consigna": "Classifique cada comando.",
+      "baldes": [
+        {
+          "id": "sim",
+          "rotulo": "Trata dependências"
+        },
+        {
+          "id": "nao",
+          "rotulo": "Não trata dependências"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "modprobe uvcvideo",
+          "balde": "sim",
+          "explicacao": ""
+        },
+        {
+          "texto": "modprobe -r uvcvideo",
+          "balde": "sim",
+          "explicacao": "remove as ociosas"
+        },
+        {
+          "texto": "insmod /lib/modules/.../uvcvideo.ko",
+          "balde": "nao",
+          "explicacao": ""
+        },
+        {
+          "texto": "rmmod uvcvideo",
+          "balde": "nao",
+          "explicacao": ""
+        },
+        {
+          "texto": "modprobe --show-depends uvcvideo",
+          "balde": "sim",
+          "explicacao": "lista a ordem"
+        },
+        {
+          "texto": "insmod uvcvideo.ko",
+          "balde": "nao",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "ordenar",
+      "competencia": "conceito",
+      "titulo": "Ordene: o que acontece ao plugar um pendrive",
+      "consigna": "Ponha os eventos na ordem.",
+      "itens": [
+        "O controlador USB detecta o dispositivo e o kernel registra em `dmesg`",
+        "O kernel emite um uevent com o MODALIAS do dispositivo",
+        "O udev carrega o módulo correspondente (`usb_storage`)",
+        "O driver registra o disco e o kernel emite o uevent de bloco",
+        "O udev aplica as regras e cria `/dev/sdb`, `/dev/sdb1` e os links em `/dev/disk/`",
+        "O ambiente gráfico monta a partição em `/media/`"
+      ],
+      "explicacao": "Detecção → uevent → módulo → disco → nós em /dev → montagem."
+    },
+    {
+      "id": "s11",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "lspci ",
+          "respostas": [
+            "-k"
+          ],
+          "depois": "",
+          "dica": "driver em uso"
+        },
+        {
+          "antes": "lsusb ",
+          "respostas": [
+            "-t"
+          ],
+          "depois": "",
+          "dica": "em árvore"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "modprobe"
+          ],
+          "depois": " uvcvideo",
+          "dica": "carregar com dependências"
+        },
+        {
+          "antes": "sudo modprobe ",
+          "respostas": [
+            "-r"
+          ],
+          "depois": " uvcvideo",
+          "dica": "remover"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "insmod"
+          ],
+          "depois": " /lib/modules/5.15.0-113-generic/kernel/drivers/media/usb/uvc/uvcvideo.ko",
+          "dica": "carregar um arquivo .ko"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "rmmod"
+          ],
+          "depois": " dummy",
+          "dica": "remover um módulo"
+        },
+        {
+          "antes": "modinfo ",
+          "respostas": [
+            "-p"
+          ],
+          "depois": " e1000e",
+          "dica": "parâmetros"
+        },
+        {
+          "antes": "sudo dmesg ",
+          "respostas": [
+            "-T"
+          ],
+          "depois": " | tail",
+          "dica": "horário legível"
+        },
+        {
+          "antes": "cat /proc/",
+          "respostas": [
+            "interrupts"
+          ],
+          "depois": "",
+          "dica": "IRQs"
+        },
+        {
+          "antes": "cat /proc/",
+          "respostas": [
+            "ioports"
+          ],
+          "depois": "",
+          "dica": "portas de E/S"
+        },
+        {
+          "antes": "cat /proc/",
+          "respostas": [
+            "dma"
+          ],
+          "depois": "",
+          "dica": "canais DMA"
+        },
+        {
+          "antes": "/etc/",
+          "respostas": [
+            "modprobe.d"
+          ],
+          "depois": "/blacklist.conf",
+          "dica": "configuração do modprobe"
+        },
+        {
+          "antes": "/etc/",
+          "respostas": [
+            "modules-load.d"
+          ],
+          "depois": "/webcam.conf",
+          "dica": "carregar no boot (systemd)"
+        },
+        {
+          "antes": "/etc/udev/",
+          "respostas": [
+            "rules.d"
+          ],
+          "depois": "/70-webcam.rules",
+          "dica": "regras locais"
+        },
+        {
+          "antes": "/lib/modules/$(",
+          "respostas": [
+            "uname -r"
+          ],
+          "depois": ")/modules.dep",
+          "dica": "versão do kernel"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Liste os dispositivos PCI mostrando o driver do kernel de cada um.",
+          "respostas": [
+            "lspci -k",
+            "lspci -nnk",
+            "lspci -kv",
+            "lspci -vk"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os dispositivos USB conectados.",
+          "respostas": [
+            "lsusb"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os módulos do kernel carregados.",
+          "respostas": [
+            "lsmod",
+            "cat /proc/modules"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Carregue o módulo `e1000e` e suas dependências.",
+          "respostas": [
+            "sudo modprobe e1000e",
+            "modprobe e1000e"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Remova o módulo `e1000e` e as dependências que ficarem sem uso.",
+          "respostas": [
+            "sudo modprobe -r e1000e",
+            "modprobe -r e1000e",
+            "sudo modprobe --remove e1000e"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Remova só o módulo `dummy`, sem usar o modprobe.",
+          "respostas": [
+            "sudo rmmod dummy",
+            "rmmod dummy"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Carregue o arquivo de módulo `/tmp/teste.ko`.",
+          "respostas": [
+            "sudo insmod /tmp/teste.ko",
+            "insmod /tmp/teste.ko"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre os parâmetros aceitos pelo módulo `snd_hda_intel`.",
+          "respostas": [
+            "modinfo -p snd_hda_intel",
+            "modinfo -p snd-hda-intel",
+            "modinfo snd_hda_intel"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Carregue o módulo `dummy` passando `numdummies=4`.",
+          "respostas": [
+            "sudo modprobe dummy numdummies=4",
+            "modprobe dummy numdummies=4"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as mensagens do kernel com horário legível.",
+          "respostas": [
+            "sudo dmesg -T",
+            "dmesg -T",
+            "sudo dmesg --ctime",
+            "journalctl -k"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as IRQs em uso.",
+          "respostas": [
+            "cat /proc/interrupts",
+            "less /proc/interrupts",
+            "more /proc/interrupts"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre os atributos que o udev conhece de `/dev/sda`.",
+          "respostas": [
+            "udevadm info /dev/sda",
+            "udevadm info -n /dev/sda",
+            "udevadm info --name=/dev/sda",
+            "udevadm info -a /dev/sda",
+            "udevadm info -a -n /dev/sda"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre que módulos seriam carregados, e em que ordem, para `uvcvideo`, sem carregar nada.",
+          "respostas": [
+            "modprobe --show-depends uvcvideo",
+            "modprobe -n -v uvcvideo",
+            "modprobe -nv uvcvideo",
+            "sudo modprobe -nv uvcvideo",
+            "modprobe -vn uvcvideo"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 101.1",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando carrega um módulo do kernel juntamente com suas dependências?",
+          "opcoes": [
+            "insmod",
+            "modprobe",
+            "lsmod",
+            "depmod"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra os dispositivos PCI e os drivers que os atendem?",
+          "opcoes": [
+            "lsusb -v",
+            "lspci -k",
+            "lsmod -p",
+            "dmesg -k"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em qual arquivo se vê os canais DMA em uso?",
+          "opcoes": [
+            "/proc/dma",
+            "/sys/dma",
+            "/dev/dma",
+            "/proc/interrupts"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual diretório contém as regras de udev criadas pelo administrador?",
+          "opcoes": [
+            "/lib/udev/rules.d",
+            "/etc/udev/rules.d",
+            "/dev/udev",
+            "/etc/udev.conf.d"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que faz `rmmod snd` se outros módulos dependem de snd?",
+          "opcoes": [
+            "remove todos",
+            "falha informando que está em uso",
+            "remove só snd e quebra os outros",
+            "agenda para o próximo boot"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que sistema de arquivos virtual expõe a árvore de dispositivos e drivers do kernel 2.6+?",
+          "opcoes": [
+            "/proc",
+            "/sys",
+            "/dev",
+            "/run"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando lê o buffer de mensagens do kernel?",
+          "opcoes": [
+            "dmesg",
+            "lsmod",
+            "klogd -r",
+            "cat /dev/kmsg"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Como impedir que o módulo floppy seja carregado automaticamente?",
+          "opcoes": [
+            "options floppy off em /etc/modules",
+            "blacklist floppy em /etc/modprobe.d/*.conf",
+            "rmmod -p floppy",
+            "apagar /dev/fd0"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual a diferença entre insmod e modprobe?",
+          "opcoes": [
+            "nenhuma",
+            "insmod exige o caminho do arquivo e não resolve dependências",
+            "modprobe só funciona com root",
+            "insmod é o comando novo"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em ls -l, o que significa a letra c no início de /dev/ttyS0?",
+          "opcoes": [
+            "configuração",
+            "dispositivo de caractere",
+            "diretório compactado",
+            "link"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que arquivo o lsmod formata?",
+          "opcoes": [
+            "/proc/modules",
+            "/etc/modules",
+            "/lib/modules/modules.dep",
+            "/sys/modules"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual arquivo o systemd lê para carregar módulos no boot?",
+          "opcoes": [
+            "/etc/modprobe.d/*.conf",
+            "/etc/modules-load.d/*.conf",
+            "/etc/rc.modules",
+            "/boot/modules"
+          ],
+          "resposta": 1,
+          "explicacao": "modprobe.d é configuração (options, blacklist)."
+        },
+        {
+          "pergunta": "Qual comando mostra os dispositivos USB em árvore, com o driver de cada interface?",
+          "opcoes": [
+            "lsusb -t",
+            "lsusb -v",
+            "lspci -t",
+            "usb-devices -k"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que é coldplug?",
+          "opcoes": [
+            "conectar USB com a máquina ligada",
+            "o udev processar no boot os dispositivos que já estavam presentes",
+            "desligar um dispositivo pelo /sys",
+            "trocar hardware com a máquina desligada"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "O que há em /proc, /sys e /dev?",
+        "Diferença entre modprobe, insmod e rmmod.",
+        "O que faz o udev quando um dispositivo é conectado?",
+        "Como fazer um módulo carregar (ou não) no boot?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "/proc: processos e informações do kernel (cpuinfo, meminfo, interrupts, ioports, dma, modules). /sys: modelo de dispositivos, drivers, barramentos e módulos. /dev: nós de dispositivo de bloco e caractere criados pelo udev.",
+        "modprobe carrega/remove pelo nome resolvendo dependências e lendo /etc/modprobe.d; insmod carrega um .ko pelo caminho, sem dependências; rmmod remove um módulo, falhando se estiver em uso.",
+        "Recebe o uevent do kernel, carrega o módulo pelo modalias, cria o nó em /dev com permissões e links conforme as regras de /lib/udev/rules.d e /etc/udev/rules.d.",
+        "Carregar: nome em /etc/modules-load.d/*.conf (ou /etc/modules). Não carregar automaticamente: blacklist em /etc/modprobe.d/*.conf. Parâmetros: options em /etc/modprobe.d."
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "/proc × /sys × /dev",
+        "/proc/cpuinfo meminfo",
+        "/proc/interrupts ioports dma",
+        "bloco (b) × caractere (c)",
+        "major, minor",
+        "lspci -k / -v / -nn",
+        "lsusb / -t / -v",
+        "dmesg / -T / exige root",
+        "lsmod e Used by",
+        "modinfo -p",
+        "modprobe × insmod",
+        "modprobe -r × rmmod",
+        "Unknown symbol in module",
+        "modules.dep / depmod",
+        "/lib/modules/$(uname -r)",
+        "options em /etc/modprobe.d",
+        "blacklist (só automático)",
+        "/etc/modules-load.d",
+        "udev e uevent",
+        "/etc/udev/rules.d × /lib/udev/rules.d",
+        "udevadm info / monitor",
+        "hotplug × coldplug"
+      ]
+    }
+  ]
+}

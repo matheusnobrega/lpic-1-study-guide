@@ -1,0 +1,1534 @@
+{
+  "id": "104.3",
+  "titulo": "Control mounting and unmounting of filesystems",
+  "peso": 3,
+  "utilitarios": [
+    "mount",
+    "umount",
+    "/etc/fstab",
+    "blkid",
+    "lsblk",
+    "systemd .mount"
+  ],
+  "objetivos": [
+    "Montar e desmontar sistemas de arquivos **manualmente**",
+    "Configurar a montagem de sistemas de arquivos **no boot** (`/etc/fstab`)",
+    "Configurar sistemas de arquivos **removíveis montáveis por usuários**",
+    "Usar **rótulos e UUIDs** para identificar e montar sistemas de arquivos",
+    "Conhecer as **unidades de montagem do systemd**"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Montar é pendurar um volume na árvore",
+      "consigna": "No Linux não existe \"C:\" nem \"D:\": tudo vive numa árvore só, que começa em `/`. Montar é o que liga um sistema de arquivos a um diretório dessa árvore.",
+      "resumo": "**`mount DISPOSITIVO DIRETÓRIO`** liga o sistema de arquivos ao diretório (o **ponto de montagem**). **`umount`** (sem o primeiro *n*!) desliga. O ponto de montagem precisa **existir** antes, e o que havia dentro dele fica **escondido**, não apagado.",
+      "blocos": [
+        {
+          "subtitulo": "A forma básica",
+          "texto": "Montar exige root. O ponto de montagem é um diretório comum, que precisa existir:",
+          "codigo": [
+            "$ sudo mkdir /mnt/dados                 # o ponto de montagem precisa existir",
+            "$ sudo mount /dev/sdb1 /mnt/dados       # dispositivo  →  diretório",
+            "$ ls /mnt/dados",
+            "LEIA-ME.txt  lost+found  site",
+            "$ sudo umount /mnt/dados                # pelo diretório…",
+            "$ sudo umount /dev/sdb1                 # …ou pelo dispositivo: tanto faz"
+          ],
+          "aviso": "O comando é **`umount`**, sem o *n* de *unmount*. `unmount` não existe — e aparece como alternativa errada na prova."
+        },
+        {
+          "subtitulo": "O tipo é detectado sozinho",
+          "texto": "O `mount` lê a assinatura do sistema de arquivos (a mesma que o `blkid` mostra) e descobre o tipo. `-t` força um tipo; se ele não bater com o que está no disco, a montagem falha com a mensagem genérica mais famosa do Linux:",
+          "codigo": [
+            "$ sudo mount -t xfs /dev/sdb1 /mnt/dados",
+            "mount: /mnt/dados: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error.",
+            "$ sudo mount -t ext5 /dev/sdb1 /mnt/dados",
+            "mount: /mnt/dados: unknown filesystem type 'ext5'."
+          ],
+          "nota": "`-t auto` é o mesmo que não passar `-t`. Os tipos que o kernel conhece estão em `/proc/filesystems`."
+        },
+        {
+          "subtitulo": "O que havia no diretório fica escondido",
+          "texto": "Se o ponto de montagem não estava vazio, o conteúdo antigo **some enquanto o volume estiver montado** — e volta intacto depois do `umount`. Clássico de prova (e de suporte: \"meus arquivos sumiram!\").",
+          "codigo": [
+            "$ ls /mnt/projetos",
+            "NAO-MONTADO.txt",
+            "$ sudo mount /dev/sdb1 /mnt/projetos",
+            "$ ls /mnt/projetos",
+            "LEIA-ME.txt  lost+found  orcamento-2027.ods  site",
+            "$ sudo umount /mnt/projetos",
+            "$ ls /mnt/projetos",
+            "NAO-MONTADO.txt                    # estava lá o tempo todo"
+          ]
+        },
+        {
+          "subtitulo": "Quem está montado onde",
+          "texto": "Três jeitos de ver, todos cobrados:",
+          "tabela": {
+            "cols": [
+              "Comando",
+              "O que mostra"
+            ],
+            "linhas": [
+              [
+                "`mount` (sem argumentos)",
+                "todas as montagens, no formato `DEV on DIR type TIPO (opções)`"
+              ],
+              [
+                "`mount -t ext4`",
+                "só as montagens daquele tipo"
+              ],
+              [
+                "`cat /proc/mounts`",
+                "a lista do **kernel** (`/etc/mtab` hoje é um link para `/proc/self/mounts`)"
+              ],
+              [
+                "`findmnt`",
+                "árvore com TARGET, SOURCE, FSTYPE, OPTIONS; `findmnt /mnt/x` mostra uma só"
+              ],
+              [
+                "`lsblk` / `df -h`",
+                "a coluna MOUNTPOINTS / Mounted on"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ mount -t ext4",
+            "/dev/sda2 on / type ext4 (rw,relatime,errors=remount-ro)",
+            "/dev/sdb1 on /mnt/projetos type ext4 (rw,relatime)",
+            "$ findmnt /mnt/projetos",
+            "TARGET        SOURCE    FSTYPE OPTIONS",
+            "/mnt/projetos /dev/sdb1 ext4   rw,relatime"
+          ]
+        },
+        {
+          "subtitulo": "target is busy",
+          "texto": "Não dá para desmontar um sistema que está em uso: um processo com arquivo aberto lá dentro ou — o caso mais comum — **o seu próprio shell com o diretório atual lá dentro**.",
+          "codigo": [
+            "$ cd /mnt/backup",
+            "$ sudo umount /mnt/backup",
+            "umount: /mnt/backup: target is busy.",
+            "$ cd                                  # sai de lá",
+            "$ sudo umount /mnt/backup             # agora vai",
+            "",
+            "$ sudo lsof +D /mnt/backup            # quem está usando?",
+            "$ sudo fuser -vm /mnt/backup          # idem, com o PID e o usuário"
+          ],
+          "nota": "`umount -l` (*lazy*) desliga o volume da árvore na hora e termina a desmontagem quando ele deixar de ser usado. `umount -f` força (útil em NFS que não responde).",
+          "notaLabel": "Saídas de emergência"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso — o básico do mount",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "O comando para desmontar um sistema de arquivos é `unmount`.",
+          "resposta": false,
+          "justif": "É **`umount`**, sem o primeiro *n*. `unmount` dá *command not found*."
+        },
+        {
+          "frase": "Montar um volume num diretório que tinha arquivos apaga esses arquivos.",
+          "resposta": false,
+          "justif": "Eles ficam **escondidos** sob o volume montado e reaparecem depois do `umount`."
+        },
+        {
+          "frase": "`mount` sem argumentos lista os sistemas de arquivos montados.",
+          "resposta": true,
+          "justif": "Formato `DEV on DIR type TIPO (opções)`. Com `-t tipo`, filtra."
+        },
+        {
+          "frase": "O ponto de montagem é criado automaticamente pelo `mount` se não existir.",
+          "resposta": false,
+          "justif": "*mount point does not exist*. É preciso `mkdir` antes. (Uma unidade `.mount` do systemd é que cria o diretório sozinha.)"
+        },
+        {
+          "frase": "`umount /dev/sdb1` e `umount /mnt/dados` (onde sdb1 está montado) fazem a mesma coisa.",
+          "resposta": true,
+          "justif": "O `umount` aceita o dispositivo **ou** o ponto de montagem."
+        },
+        {
+          "frase": "Se o shell estiver com o diretório atual dentro do ponto de montagem, o `umount` falha com *target is busy*.",
+          "resposta": true,
+          "justif": "O cwd de um processo conta como uso. `cd` para fora e tente de novo, ou use `lsof`/`fuser` para achar o culpado."
+        },
+        {
+          "frase": "Sem `-t`, o `mount` detecta o tipo do sistema de arquivos pela assinatura no dispositivo.",
+          "resposta": true,
+          "justif": "Ele usa a libblkid — a mesma do `blkid`."
+        },
+        {
+          "frase": "`/etc/mtab` é, em sistemas atuais, um link simbólico para a lista que o kernel mantém em `/proc`.",
+          "resposta": true,
+          "justif": "`/etc/mtab -> ../proc/self/mounts`. Por isso `/proc/mounts` e `mount` mostram a mesma coisa."
+        },
+        {
+          "frase": "Um usuário comum pode montar qualquer dispositivo se souber o caminho dele.",
+          "resposta": false,
+          "justif": "Só root monta — a não ser que o `/etc/fstab` tenha uma linha para aquele volume com a opção `user` ou `users`."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Identificar o volume: lsblk, blkid, UUID e LABEL",
+      "consigna": "Antes de montar (e, principalmente, antes de escrever no fstab) você precisa saber **qual** volume é qual. Nome de dispositivo não é confiável; UUID é.",
+      "resumo": "**`lsblk -f`** mostra a árvore de discos com tipo, rótulo, UUID e onde está montado. **`blkid`** mostra os atributos de cada volume no formato `CHAVE=\"valor\"`. No fstab, prefira **`UUID=`** (ou `LABEL=`) a `/dev/sdb1`.",
+      "blocos": [
+        {
+          "subtitulo": "lsblk -f",
+          "texto": "Sem opções, o `lsblk` mostra tamanhos e pontos de montagem. Com `-f` (*filesystems*), o que interessa para montar:",
+          "codigo": [
+            "$ lsblk -f",
+            "NAME   FSTYPE FSVER LABEL    UUID                                 FSAVAIL FSUSE% MOUNTPOINTS",
+            "sda",
+            "├─sda1 vfat   FAT32          0F91-68F5                             505.8M     2% /boot/efi",
+            "└─sda2 ext4   1.0            3a7db9c0-3b62-492f-998f-bade9fba38a6   23.5G    16% /",
+            "sdb",
+            "├─sdb1 ext4   1.0   projetos 9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2",
+            "├─sdb2 xfs          backup   c5e0f3b1-0d8a-47e2-9b61-2a4f8e7d1c35",
+            "└─sdb3 vfat   FAT32 PENDRIVE 4C1E-77A0"
+          ],
+          "nota": "`lsblk -o NAME,FSTYPE,LABEL,MOUNTPOINTS` escolhe as colunas. `lsblk -p` mostra o caminho completo (`/dev/sdb1`)."
+        },
+        {
+          "subtitulo": "blkid",
+          "texto": "Sem argumentos, lista todos os volumes com assinatura; com um dispositivo, só ele. As opções que valem decorar servem para **usar o valor num script**:",
+          "codigo": [
+            "$ blkid /dev/sdb1",
+            "/dev/sdb1: LABEL=\"projetos\" UUID=\"9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2\" BLOCK_SIZE=\"4096\" TYPE=\"ext4\" PARTUUID=\"7b3e10a4-01\"",
+            "$ blkid -s UUID -o value /dev/sdb1      # só o valor do UUID",
+            "9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2",
+            "$ blkid -L backup                       # qual dispositivo tem esse rótulo?",
+            "/dev/sdb2",
+            "$ blkid -U 9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2",
+            "/dev/sdb1"
+          ],
+          "aviso": "`UUID` é do **sistema de arquivos** (muda se você reformatar). `PARTUUID` é da **partição** (muda se você recriar a partição). Não confunda os dois."
+        },
+        {
+          "subtitulo": "Por que não usar /dev/sdb1 no fstab",
+          "texto": "O nome `sdX` depende da **ordem em que o kernel detecta os discos**. Plugue um pendrive ou troque um cabo SATA e o que era `sdb` vira `sdc` — e o boot monta o volume errado ou para no modo de emergência. UUID e LABEL viajam com o sistema de arquivos.",
+          "tabela": {
+            "cols": [
+              "Forma no fstab / mount",
+              "Estável?",
+              "Observação"
+            ],
+            "linhas": [
+              [
+                "`/dev/sdb1`",
+                {
+                  "v": "não",
+                  "cor": "err"
+                },
+                "muda com a ordem de detecção"
+              ],
+              [
+                "`UUID=9d3c1a7e…`",
+                {
+                  "v": "sim",
+                  "cor": "ok"
+                },
+                "o padrão dos instaladores; único por definição"
+              ],
+              [
+                "`LABEL=projetos`",
+                {
+                  "v": "sim*",
+                  "cor": "inf"
+                },
+                "legível, mas dois volumes podem ter o mesmo rótulo"
+              ],
+              [
+                "`/dev/disk/by-uuid/…`",
+                {
+                  "v": "sim",
+                  "cor": "ok"
+                },
+                "links do udev; o systemd usa esta forma em `What=`"
+              ],
+              [
+                "`PARTUUID=…`",
+                {
+                  "v": "sim",
+                  "cor": "ok"
+                },
+                "identifica a partição, não o fs"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Montando por rótulo ou UUID",
+          "texto": "O `mount` aceita qualquer dessas formas como origem — e tem atalhos próprios:",
+          "codigo": [
+            "$ sudo mount LABEL=backup /mnt/backup",
+            "$ sudo mount -L backup /mnt/backup        # o mesmo",
+            "$ sudo mount UUID=c5e0f3b1-0d8a-47e2-9b61-2a4f8e7d1c35 /mnt/backup",
+            "$ sudo mount -U c5e0f3b1-0d8a-47e2-9b61-2a4f8e7d1c35 /mnt/backup  # o mesmo",
+            "$ sudo mount /dev/disk/by-label/backup /mnt/backup"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "O que aparece na tela?",
+      "consigna": "Escreva exatamente a saída (ou a mensagem de erro) que o comando produz no contexto dado.",
+      "itens": [
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "/dev/sdb2 tem LABEL=\"backup\" e não está montado.",
+            "/mnt/backup NÃO existe."
+          ],
+          "linhas": "$ sudo mount LABEL=backup /mnt/backup",
+          "respostas": [
+            "mount: /mnt/backup: mount point does not exist."
+          ],
+          "explicacao": "O `mount` não cria o ponto de montagem. `sudo mkdir /mnt/backup` e repita."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "/dev/sdb1 está montado em /mnt/projetos.",
+            "O shell está em /mnt/projetos/site."
+          ],
+          "linhas": "$ sudo umount /mnt/projetos",
+          "respostas": [
+            "umount: /mnt/projetos: target is busy."
+          ],
+          "explicacao": "O diretório atual do shell está **dentro** do volume. `cd` para fora primeiro."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "Você é o usuário comum aluno.",
+            "/etc/fstab não tem nenhuma linha para /mnt/projetos."
+          ],
+          "linhas": "$ mount /dev/sdb1 /mnt/projetos",
+          "respostas": [
+            "mount: /mnt/projetos: must be superuser to use mount."
+          ],
+          "explicacao": "Montar é privilégio de root — exceto volumes que o fstab libera com `user`/`users`."
+        },
+        {
+          "enunciado": "Qual é a saída? (um valor por linha)",
+          "contexto": [
+            "/dev/sdb1 é ext4 com rótulo projetos."
+          ],
+          "linhas": "$ blkid -s TYPE -o value /dev/sdb1",
+          "respostas": [
+            "ext4"
+          ],
+          "explicacao": "`-s` escolhe a etiqueta, `-o value` imprime só o valor, sem `TYPE=\"…\"`."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "/etc/fstab não menciona /mnt/x."
+          ],
+          "linhas": "$ sudo mount /mnt/x",
+          "respostas": [
+            "mount: /mnt/x: can't find in /etc/fstab."
+          ],
+          "explicacao": "Com **um** argumento só, o `mount` procura o resto (dispositivo, tipo, opções) no fstab."
+        },
+        {
+          "enunciado": "Qual é a saída?",
+          "contexto": [
+            "/dev/sdb1 foi remontado com `-o remount,ro` em /mnt/projetos."
+          ],
+          "linhas": "$ sudo touch /mnt/projetos/novo.txt",
+          "respostas": [
+            "touch: cannot touch '/mnt/projetos/novo.txt': Read-only file system"
+          ],
+          "explicacao": "Nem o root escreve num sistema montado somente leitura. `mount -o remount,rw /mnt/projetos` devolve a escrita."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — montar, remontar e desmontar à mão",
+      "consigna": "O disco `/dev/sdb` tem três volumes **desmontados**: `sdb1` (ext4 **projetos**), `sdb2` (XFS **backup**) e `sdb3` (vfat **PENDRIVE**). `/mnt/projetos` já existe; `/mnt/backup` não. Montar exige `sudo`.",
+      "banner": "Shell simulado — os comandos de disco exigem `sudo`. `mount`, `umount`, `findmnt`, `lsblk` e `blkid` funcionam como no Ubuntu 22.04.",
+      "cenario": "Cenário: identificar os volumes do disco novo e montá-los sem tocar no fstab.",
+      "ambiente": "104.3",
+      "tarefas": [
+        {
+          "enunciado": "Liste os dispositivos de bloco com **tipo, rótulo e UUID** de cada sistema de arquivos.",
+          "dica": "`lsblk` com a opção de *filesystems*, ou `blkid`",
+          "resposta": "lsblk -f",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?(lsblk\\s+(.*\\s)?-[a-zA-Z]*f|blkid)"
+            },
+            {
+              "tipo": "saida",
+              "contem": "projetos"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja o que há em `/mnt/projetos` **antes** de montar qualquer coisa ali.",
+          "resposta": "ls /mnt/projetos",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "NAO-MONTADO.txt"
+            }
+          ]
+        },
+        {
+          "enunciado": "Monte `/dev/sdb1` em `/mnt/projetos` e liste o diretório de novo. Para onde foi o `NAO-MONTADO.txt`?",
+          "resposta": "sudo mount /dev/sdb1 /mnt/projetos  →  ls /mnt/projetos",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb1",
+              "dir": "/mnt/projetos"
+            },
+            {
+              "tipo": "saida",
+              "contem": "orcamento-2027.ods"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste **só** os sistemas ext4 montados.",
+          "dica": "o `mount` sem dispositivo, com um filtro de tipo",
+          "resposta": "mount -t ext4",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?(mount\\s+(.*\\s)?-t\\s*ext4|findmnt\\s+(.*\\s)?-t\\s*ext4)\\s*$"
+            }
+          ]
+        },
+        {
+          "enunciado": "Remonte `/mnt/projetos` como **somente leitura**, sem desmontar.",
+          "dica": "a opção `remount` vai junto com a nova opção, separadas por vírgula",
+          "resposta": "sudo mount -o remount,ro /mnt/projetos",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb1",
+              "dir": "/mnt/projetos",
+              "opcao": "ro"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente criar um arquivo em `/mnt/projetos` (mesmo com `sudo`) e leia o erro.",
+          "resposta": "sudo touch /mnt/projetos/teste.txt",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Read-only file system"
+            }
+          ]
+        },
+        {
+          "enunciado": "Devolva a escrita a `/mnt/projetos` e confirme as opções com o `findmnt`.",
+          "resposta": "sudo mount -o remount,rw /mnt/projetos  →  findmnt /mnt/projetos",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb1",
+              "opcao": "rw"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?findmnt\\b"
+            }
+          ]
+        },
+        {
+          "enunciado": "Monte o volume de rótulo **backup** em `/mnt/backup` **usando o rótulo**, não o nome do dispositivo. (O ponto de montagem ainda não existe.)",
+          "dica": "`LABEL=…` ou `-L`",
+          "resposta": "sudo mkdir /mnt/backup  →  sudo mount LABEL=backup /mnt/backup",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb2",
+              "dir": "/mnt/backup"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "mount\\s+.*(LABEL=[\"']?backup|-L\\s*[\"']?backup|by-label/backup)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Entre em `/mnt/backup` e tente desmontá-lo dali. Depois resolva e desmonte.",
+          "resposta": "cd /mnt/backup  →  sudo umount /mnt/backup  →  cd  →  sudo umount /mnt/backup",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "target is busy"
+            },
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb2",
+              "valor": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Desmonte `/mnt/projetos` **pelo dispositivo** e confirme que o arquivo antigo voltou.",
+          "resposta": "sudo umount /dev/sdb1  →  ls /mnt/projetos",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb1",
+              "valor": false
+            },
+            {
+              "tipo": "comando",
+              "padrao": "umount\\s+/dev/sdb1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "/etc/fstab: os seis campos",
+      "consigna": "O `/etc/fstab` diz o que montar no boot e com quais opções. A prova cobra a ordem dos campos, as opções e o significado do 5º e do 6º campo.",
+      "resumo": "Cada linha: **`origem  ponto  tipo  opções  dump  pass`**. `pass` = **0** (não verifica), **1** (a raiz, primeiro), **2** (os outros, depois). `defaults` = `rw,suid,dev,exec,auto,nouser,async`.",
+      "blocos": [
+        {
+          "subtitulo": "Uma linha, campo a campo",
+          "codigo": [
+            "# <file system>                           <mount point>  <type> <options>         <dump> <pass>",
+            "UUID=3a7db9c0-3b62-492f-998f-bade9fba38a6 /              ext4   errors=remount-ro 0      1",
+            "UUID=0F91-68F5                            /boot/efi      vfat   umask=0077        0      1",
+            "UUID=9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2 /mnt/projetos  ext4   defaults          0      2",
+            "/swapfile                                 none           swap   sw                0      0",
+            "LABEL=PENDRIVE                            /media/pendrive vfat  noauto,user       0      0"
+          ],
+          "tabela": {
+            "cols": [
+              "#",
+              "Campo",
+              "O que vai ali"
+            ],
+            "linhas": [
+              [
+                "1",
+                "origem",
+                "`UUID=…`, `LABEL=…`, `/dev/sdb1`, `servidor:/export` (NFS)…"
+              ],
+              [
+                "2",
+                "ponto de montagem",
+                "diretório; `none` para swap"
+              ],
+              [
+                "3",
+                "tipo",
+                "`ext4`, `xfs`, `vfat`, `swap`, `nfs`, `auto`…"
+              ],
+              [
+                "4",
+                "opções",
+                "separadas por **vírgula, sem espaço**; `defaults` se nada especial"
+              ],
+              [
+                "5",
+                "dump",
+                "`0` ou `1`: o velho utilitário `dump` faz backup? Hoje quase sempre `0`"
+              ],
+              [
+                "6",
+                "pass (fsck)",
+                "`0` não verifica · `1` raiz · `2` demais, depois da raiz"
+              ]
+            ]
+          },
+          "aviso": "Espaço dentro do campo de opções quebra a linha em campos a mais: `defaults, noatime` vira lixo. É **`defaults,noatime`**."
+        },
+        {
+          "subtitulo": "As opções que caem na prova",
+          "tabela": {
+            "cols": [
+              "Opção",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`defaults`",
+                "`rw,suid,dev,exec,auto,nouser,async`"
+              ],
+              [
+                "`auto` / `noauto`",
+                "monta (ou não) no boot e no `mount -a`"
+              ],
+              [
+                "`user`",
+                "usuário comum pode montar; **só quem montou** desmonta; implica `noexec,nosuid,nodev`"
+              ],
+              [
+                "`users`",
+                "qualquer usuário monta e **qualquer um** desmonta; também implica `noexec,nosuid,nodev`"
+              ],
+              [
+                "`owner`",
+                "só o dono do dispositivo monta"
+              ],
+              [
+                "`ro` / `rw`",
+                "somente leitura / leitura e escrita"
+              ],
+              [
+                "`noexec`",
+                "proíbe executar binários dali"
+              ],
+              [
+                "`nosuid`",
+                "ignora os bits SUID/SGID"
+              ],
+              [
+                "`nodev`",
+                "ignora arquivos de dispositivo"
+              ],
+              [
+                "`noatime` / `relatime`",
+                "não atualiza / atualiza com moderação o horário de acesso"
+              ],
+              [
+                "`sync` / `async`",
+                "escrita imediata / em buffer"
+              ],
+              [
+                "`_netdev`",
+                "espera a rede (NFS, iSCSI)"
+              ],
+              [
+                "`nofail`",
+                "se o dispositivo não existir, o boot segue sem erro"
+              ],
+              [
+                "`errors=remount-ro`",
+                "(ext4) erro no fs → remonta somente leitura"
+              ]
+            ]
+          },
+          "nota": "`user` coloca `noexec,nosuid,nodev` **implicitamente**. Para permitir executar, escreva `user,exec` — a ordem importa: o que vem depois vence."
+        },
+        {
+          "subtitulo": "mount com um argumento e mount -a",
+          "texto": "Com uma linha no fstab, basta dar **o ponto de montagem ou o dispositivo**; o resto vem de lá. `mount -a` monta **tudo** o que não tiver `noauto` e ainda não estiver montado — é o jeito de testar o fstab **antes** de reiniciar.",
+          "codigo": [
+            "$ sudo mount /mnt/projetos            # dispositivo, tipo e opções vêm do fstab",
+            "$ sudo mount -av                      # -a: tudo; -v: conta o que fez",
+            "/                        : ignored",
+            "/boot/efi                : already mounted",
+            "/mnt/projetos            : successfully mounted",
+            "$ mount /media/pendrive               # usuário comum: a linha tem \"user\""
+          ],
+          "aviso": "Erro no fstab (UUID errado, ponto que não existe) pode jogar o boot no **modo de emergência**. Rode sempre `sudo mount -a` depois de editar — e use `nofail` para discos removíveis."
+        },
+        {
+          "subtitulo": "Editar o fstab: o sudo não atravessa o >>",
+          "texto": "O redirecionamento é feito pelo **seu** shell, como usuário comum, antes do `sudo` entrar em cena. Por isso a forma óbvia falha:",
+          "codigo": [
+            "$ sudo echo \"LABEL=backup /mnt/backup xfs defaults 0 2\" >> /etc/fstab",
+            "bash: /etc/fstab: Permission denied",
+            "",
+            "$ echo \"LABEL=backup /mnt/backup xfs defaults 0 2\" | sudo tee -a /etc/fstab",
+            "LABEL=backup /mnt/backup xfs defaults 0 2      # o tee, como root, grava",
+            "",
+            "$ sudo vi /etc/fstab                   # ou simplesmente edite como root"
+          ],
+          "nota": "`tee -a` **acrescenta**; sem `-a`, o `tee` sobrescreve o fstab inteiro com uma linha só — e o próximo boot não acha a raiz.",
+          "notaLabel": "Cuidado"
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Opção de montagem → efeito",
+      "consigna": "Ligue cada opção ao que ela faz.",
+      "rotuloEsquerda": "Opção",
+      "rotuloDireita": "Efeito",
+      "pares": [
+        {
+          "esquerda": "noauto",
+          "direita": "não monta no boot nem no `mount -a`"
+        },
+        {
+          "esquerda": "user",
+          "direita": "usuário comum monta; só ele desmonta"
+        },
+        {
+          "esquerda": "users",
+          "direita": "qualquer usuário monta e desmonta"
+        },
+        {
+          "esquerda": "noexec",
+          "direita": "impede executar programas do volume"
+        },
+        {
+          "esquerda": "nosuid",
+          "direita": "ignora os bits SUID e SGID"
+        },
+        {
+          "esquerda": "nodev",
+          "direita": "não interpreta arquivos de dispositivo"
+        },
+        {
+          "esquerda": "ro",
+          "direita": "monta somente leitura"
+        },
+        {
+          "esquerda": "noatime",
+          "direita": "não grava o horário de acesso a cada leitura"
+        },
+        {
+          "esquerda": "_netdev",
+          "direita": "só monta depois que a rede subir"
+        },
+        {
+          "esquerda": "nofail",
+          "direita": "não trava o boot se o dispositivo faltar"
+        },
+        {
+          "esquerda": "remount",
+          "direita": "muda as opções de algo já montado"
+        },
+        {
+          "esquerda": "defaults",
+          "direita": "rw,suid,dev,exec,auto,nouser,async"
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Qual campo do fstab?",
+      "consigna": "Cada valor abaixo apareceria em qual campo de uma linha do `/etc/fstab`?",
+      "baldes": [
+        {
+          "id": "c1",
+          "rotulo": "1 · origem"
+        },
+        {
+          "id": "c2",
+          "rotulo": "2 · ponto de montagem"
+        },
+        {
+          "id": "c3",
+          "rotulo": "3 · tipo"
+        },
+        {
+          "id": "c4",
+          "rotulo": "4 · opções"
+        },
+        {
+          "id": "c56",
+          "rotulo": "5/6 · dump e pass"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "LABEL=backup",
+          "balde": "c1",
+          "explicacao": "identifica o volume pelo rótulo"
+        },
+        {
+          "texto": "/dev/disk/by-uuid/9d3c…",
+          "balde": "c1",
+          "explicacao": "link do udev para o volume"
+        },
+        {
+          "texto": "nfs01:/export/home",
+          "balde": "c1",
+          "explicacao": "origem de uma montagem NFS"
+        },
+        {
+          "texto": "none",
+          "balde": "c2",
+          "explicacao": "o \"ponto\" de uma swap"
+        },
+        {
+          "texto": "/media/pendrive",
+          "balde": "c2",
+          "explicacao": "diretório onde o volume aparece"
+        },
+        {
+          "texto": "xfs",
+          "balde": "c3",
+          "explicacao": "tipo do sistema de arquivos"
+        },
+        {
+          "texto": "swap",
+          "balde": "c3",
+          "explicacao": "tipo da área de troca"
+        },
+        {
+          "texto": "auto",
+          "balde": "c3",
+          "explicacao": "no 3º campo, \"detecte o tipo\"; como opção (4º), \"monte no boot\""
+        },
+        {
+          "texto": "noauto,user",
+          "balde": "c4",
+          "explicacao": "opções, separadas por vírgula"
+        },
+        {
+          "texto": "errors=remount-ro",
+          "balde": "c4",
+          "explicacao": "opção do ext4, típica da raiz"
+        },
+        {
+          "texto": "2",
+          "balde": "c56",
+          "explicacao": "pass: verificar depois da raiz"
+        },
+        {
+          "texto": "0",
+          "balde": "c56",
+          "explicacao": "dump desligado / pass \"não verifica\""
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "sudo mount ",
+          "respostas": [
+            "-a",
+            "--all"
+          ],
+          "depois": "",
+          "dica": "tudo o que está no fstab"
+        },
+        {
+          "antes": "sudo mount -o ",
+          "respostas": [
+            "remount,ro",
+            "ro,remount"
+          ],
+          "depois": " /mnt/dados",
+          "dica": "somente leitura, sem desmontar"
+        },
+        {
+          "antes": "sudo mount ",
+          "respostas": [
+            "-t"
+          ],
+          "depois": " vfat /dev/sdc1 /media/usb",
+          "dica": "força o tipo"
+        },
+        {
+          "antes": "sudo mount ",
+          "respostas": [
+            "-L"
+          ],
+          "depois": " backup /mnt/backup",
+          "dica": "pelo rótulo"
+        },
+        {
+          "antes": "sudo mount ",
+          "respostas": [
+            "-U"
+          ],
+          "depois": " 9d3c1a7e-52b4-4c1f-8f0a-6e21b7c4d9a2 /mnt/projetos",
+          "dica": "pelo UUID"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "umount"
+          ],
+          "depois": " /mnt/dados",
+          "dica": "sem o \"n\""
+        },
+        {
+          "antes": "sudo umount ",
+          "respostas": [
+            "-l",
+            "--lazy"
+          ],
+          "depois": " /mnt/dados",
+          "dica": "solta agora, termina quando liberar"
+        },
+        {
+          "antes": "blkid -s UUID -o ",
+          "respostas": [
+            "value"
+          ],
+          "depois": " /dev/sdb1",
+          "dica": "só o valor"
+        },
+        {
+          "antes": "blkid ",
+          "respostas": [
+            "-L"
+          ],
+          "depois": " backup",
+          "dica": "qual dispositivo tem esse rótulo"
+        },
+        {
+          "antes": "lsblk ",
+          "respostas": [
+            "-f",
+            "--fs"
+          ],
+          "depois": "",
+          "dica": "tipo, rótulo e UUID"
+        },
+        {
+          "antes": "UUID=9d3c…  /mnt/projetos  ext4  defaults  0  ",
+          "respostas": [
+            "2"
+          ],
+          "depois": "",
+          "dica": "fsck depois da raiz"
+        },
+        {
+          "antes": "LABEL=PENDRIVE  /media/pendrive  vfat  ",
+          "respostas": [
+            "noauto,user",
+            "user,noauto"
+          ],
+          "depois": "  0  0",
+          "dica": "fora do boot, e o aluno monta"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Unidades .mount do systemd",
+      "consigna": "No systemd, toda montagem é uma **unidade**. As do fstab são geradas automaticamente; você também pode escrever as suas.",
+      "resumo": "O nome da unidade **é o caminho** do ponto de montagem, escapado: `/mnt/backup` → **`mnt-backup.mount`**. Seções `[Unit]`, `[Mount]` (`What=`, `Where=`, `Type=`, `Options=`) e `[Install]`. Depois de mexer: **`systemctl daemon-reload`**.",
+      "blocos": [
+        {
+          "subtitulo": "O fstab vira unidade",
+          "texto": "No boot (e a cada `daemon-reload`), o **systemd-fstab-generator** lê o `/etc/fstab` e cria uma unidade `.mount` para cada linha, em `/run/systemd/generator/`. Por isso, depois de editar o fstab, o `mount` avisa:",
+          "codigo": [
+            "$ sudo mount -a",
+            "mount: (hint) your fstab has been modified, but systemd still uses",
+            "       the old version; use 'systemctl daemon-reload' to reload.",
+            "$ sudo systemctl daemon-reload",
+            "$ systemctl status mnt-projetos.mount",
+            "● mnt-projetos.mount - /mnt/projetos",
+            "     Loaded: loaded (/run/systemd/generator/mnt-projetos.mount; generated)",
+            "     Active: active (mounted) since Mon 2026-12-21 10:02:11 -03; 4s ago",
+            "      Where: /mnt/projetos",
+            "       What: /dev/sdb1"
+          ]
+        },
+        {
+          "subtitulo": "O nome é obrigatório",
+          "texto": "O nome do arquivo precisa ser o caminho de `Where=` com as barras trocadas por `-` (sem a primeira). Caracteres especiais — inclusive um `-` que já estava no caminho — viram `\\xNN`. O `systemd-escape` calcula para você:",
+          "codigo": [
+            "$ systemd-escape -p --suffix=mount /mnt/backup",
+            "mnt-backup.mount",
+            "$ systemd-escape -p --suffix=mount /mnt/meus-dados",
+            "mnt-meus\\x2ddados.mount",
+            "$ systemd-escape -p --suffix=mount /",
+            "-.mount                                  # a raiz"
+          ],
+          "aviso": "Unidade com nome que não bate com o `Where=` **não sobe**: *Unit backup.mount has a bad unit file setting* (no log: *Where= setting doesn't match unit name. Refusing.*)."
+        },
+        {
+          "subtitulo": "Escrevendo uma unidade",
+          "codigo": [
+            "$ sudo vi /etc/systemd/system/mnt-backup.mount",
+            "[Unit]",
+            "Description=Volume de backup",
+            "",
+            "[Mount]",
+            "What=/dev/disk/by-label/backup     # origem (o 1º campo do fstab)",
+            "Where=/mnt/backup                  # ponto de montagem (o 2º)",
+            "Type=xfs                           # tipo (o 3º)",
+            "Options=defaults                   # opções (o 4º)",
+            "",
+            "[Install]",
+            "WantedBy=multi-user.target         # sem isto, não dá para \"enable\""
+          ],
+          "tabela": {
+            "cols": [
+              "Comando",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`systemctl daemon-reload`",
+                "relê unidades e regenera as do fstab"
+              ],
+              [
+                "`systemctl start mnt-backup.mount`",
+                "monta agora (cria o `Where=` se faltar)"
+              ],
+              [
+                "`systemctl stop mnt-backup.mount`",
+                "desmonta"
+              ],
+              [
+                "`systemctl enable mnt-backup.mount`",
+                "monta no boot (link em `multi-user.target.wants/`)"
+              ],
+              [
+                "`systemctl enable --now …`",
+                "as duas coisas de uma vez"
+              ],
+              [
+                "`systemctl status …` / `is-active`",
+                "estado da montagem"
+              ],
+              [
+                "`systemctl list-units -t mount`",
+                "todas as unidades de montagem"
+              ]
+            ]
+          },
+          "nota": "`systemctl start mnt-backup` (sem `.mount`) procura **`mnt-backup.service`** e falha com *Unit mnt-backup.service not found*. Para montagens, o sufixo é obrigatório."
+        },
+        {
+          "subtitulo": ".automount",
+          "texto": "Uma unidade **`mnt-backup.automount`** (mesmo nome, outro sufixo, seção `[Automount]` com `Where=` e `TimeoutIdleSec=`) monta o volume **no primeiro acesso** ao diretório e pode desmontá-lo após um tempo ocioso. No fstab, o equivalente é a opção `x-systemd.automount`."
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: uma montagem nova pelo systemd",
+      "consigna": "Você quer que o XFS de rótulo **backup** seja montado em `/mnt/backup` agora e a cada boot, com uma unidade própria (não pelo fstab). Ponha os passos na ordem.",
+      "itens": [
+        "Descobrir a origem estável com `blkid -L backup` ou `lsblk -f`",
+        "Calcular o nome com `systemd-escape -p --suffix=mount /mnt/backup`",
+        "Criar `/etc/systemd/system/mnt-backup.mount` com `[Mount]` e `[Install]`",
+        "Rodar `systemctl daemon-reload`",
+        "Rodar `systemctl enable --now mnt-backup.mount`",
+        "Conferir com `systemctl status mnt-backup.mount` ou `findmnt /mnt/backup`"
+      ],
+      "explicacao": "Não é preciso `mkdir`: a unidade `.mount` cria o `Where=` sozinha. O `enable` cria o link em `multi-user.target.wants/`; o `--now` faz também o `start`."
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo. É o formato da prova que mais derruba: sem alternativas para reconhecer.",
+      "itens": [
+        {
+          "tarefa": "Monte `/dev/sdc1` em `/media/usb` (o diretório existe).",
+          "respostas": [
+            "mount /dev/sdc1 /media/usb",
+            "sudo mount /dev/sdc1 /media/usb"
+          ],
+          "explicacao": "Origem primeiro, destino depois. O tipo é detectado."
+        },
+        {
+          "tarefa": "Desmonte o que está em `/media/usb`.",
+          "respostas": [
+            "umount /media/usb",
+            "sudo umount /media/usb"
+          ],
+          "explicacao": "`umount`, sem *n*. Também aceitaria o dispositivo."
+        },
+        {
+          "tarefa": "Monte todos os sistemas do `/etc/fstab` que ainda não estão montados (exceto os `noauto`).",
+          "respostas": [
+            "mount -a",
+            "sudo mount -a",
+            "mount --all",
+            "sudo mount --all"
+          ],
+          "explicacao": "É também o teste do fstab antes de reiniciar."
+        },
+        {
+          "tarefa": "Remonte `/` como somente leitura, sem desmontar.",
+          "respostas": [
+            "mount -o remount,ro /",
+            "sudo mount -o remount,ro /",
+            "mount -o ro,remount /",
+            "sudo mount -o ro,remount /"
+          ],
+          "dica": "uma opção para \"remontar\" e outra para \"somente leitura\"",
+          "explicacao": "Útil antes de um `fsck` de emergência, ou o inverso (`remount,rw`) no modo de recuperação."
+        },
+        {
+          "tarefa": "Monte o volume de rótulo `DADOS` em `/srv/dados`, pelo rótulo.",
+          "respostas": [
+            "mount LABEL=DADOS /srv/dados",
+            "sudo mount LABEL=DADOS /srv/dados",
+            "mount -L DADOS /srv/dados",
+            "sudo mount -L DADOS /srv/dados"
+          ],
+          "explicacao": "`LABEL=` ou `-L`. Rótulo diferencia maiúsculas."
+        },
+        {
+          "tarefa": "Mostre só o UUID de `/dev/sdb1`, sem nome de chave nem aspas.",
+          "respostas": [
+            "blkid -s UUID -o value /dev/sdb1",
+            "blkid -o value -s UUID /dev/sdb1",
+            "sudo blkid -s UUID -o value /dev/sdb1",
+            "sudo blkid -o value -s UUID /dev/sdb1"
+          ],
+          "explicacao": "Pronto para usar em `$(…)` ao montar uma linha de fstab num script."
+        },
+        {
+          "tarefa": "Mostre a árvore de dispositivos com o tipo de fs, o rótulo e o UUID.",
+          "respostas": [
+            "lsblk -f",
+            "lsblk --fs"
+          ],
+          "explicacao": "`-f` = *filesystems*."
+        },
+        {
+          "tarefa": "Liste apenas os sistemas XFS montados (com o `mount`).",
+          "respostas": [
+            "mount -t xfs"
+          ],
+          "explicacao": "`-t` sem dispositivo filtra a listagem."
+        },
+        {
+          "tarefa": "Calcule o nome da unidade systemd que monta `/srv/web-data`.",
+          "respostas": [
+            "systemd-escape -p --suffix=mount /srv/web-data",
+            "systemd-escape --path --suffix=mount /srv/web-data",
+            "systemd-escape --suffix=mount -p /srv/web-data",
+            "systemd-escape --suffix=mount --path /srv/web-data"
+          ],
+          "explicacao": "Resultado: `srv-web\\x2ddata.mount` — o hífen do caminho é escapado."
+        },
+        {
+          "tarefa": "Faça o systemd reler as unidades depois de editar o `/etc/fstab`.",
+          "respostas": [
+            "systemctl daemon-reload",
+            "sudo systemctl daemon-reload"
+          ],
+          "explicacao": "Regenera as unidades `.mount` a partir do fstab."
+        },
+        {
+          "tarefa": "Ative a unidade `mnt-backup.mount` para o boot **e** monte-a agora, num comando só.",
+          "respostas": [
+            "systemctl enable --now mnt-backup.mount",
+            "sudo systemctl enable --now mnt-backup.mount",
+            "systemctl --now enable mnt-backup.mount",
+            "sudo systemctl --now enable mnt-backup.mount"
+          ],
+          "explicacao": "Sem `--now`, o `enable` só vale a partir do próximo boot."
+        },
+        {
+          "tarefa": "Escreva a linha do fstab que monta `/dev/sdb2` (xfs) em `/backup` com as opções padrão, sem dump e com fsck depois da raiz.",
+          "respostas": [
+            "/dev/sdb2 /backup xfs defaults 0 2"
+          ],
+          "explicacao": "Seis campos: origem, ponto, tipo, opções, dump, pass. (Em produção, troque `/dev/sdb2` por `UUID=…`.)"
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — fstab, montagem por usuário e uma unidade .mount",
+      "consigna": "Mesmo disco do Lab 1 (tudo desmontado de novo). Agora as montagens têm de **sobreviver ao boot**. Lembre: `sudo echo … >> /etc/fstab` **não** funciona; use `sudo tee -a` ou edite com `sudo vi`/`sudo nano`. Here documents (`<<EOF`) funcionam.",
+      "banner": "Shell simulado — `/etc` só aceita escrita como root. O `systemctl` entende unidades `.mount`.",
+      "cenario": "Cenário: tornar permanentes as montagens de projetos (fstab), do pendrive (usuário comum) e do backup (unidade systemd).",
+      "ambiente": "104.3",
+      "tarefas": [
+        {
+          "enunciado": "Mostre o conteúdo atual do `/etc/fstab` e identifique o UUID de `/dev/sdb1`.",
+          "resposta": "cat /etc/fstab  →  blkid /dev/sdb1",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?(cat|less|more|vi|vim|view|nano)\\s+/etc/fstab"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(sudo\\s+)?(blkid|lsblk)\\b"
+            }
+          ]
+        },
+        {
+          "enunciado": "Acrescente ao fstab uma linha que monte `/dev/sdb1` **pelo UUID** em `/mnt/projetos`, ext4, opções padrão, sem dump e com fsck **depois da raiz**.",
+          "dica": "`blkid -s UUID -o value` dentro de `$(…)`, e `sudo tee -a` para gravar",
+          "resposta": "echo \"UUID=$(blkid -s UUID -o value /dev/sdb1) /mnt/projetos ext4 defaults 0 2\" | sudo tee -a /etc/fstab",
+          "verificacoes": [
+            {
+              "tipo": "fstab",
+              "dir": "/mnt/projetos",
+              "dev": "/dev/sdb1",
+              "fonte": "^UUID=",
+              "fstipo": "ext4",
+              "pass": 2
+            }
+          ]
+        },
+        {
+          "enunciado": "Teste a linha nova montando **tudo** o que está no fstab.",
+          "resposta": "sudo mount -a",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb1",
+              "dir": "/mnt/projetos"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "mount\\s+(.*\\s)?(-[a-zA-Z]*a|--all)\\b"
+            }
+          ]
+        },
+        {
+          "enunciado": "O `mount` deu uma dica sobre o systemd. Faça o que ela pede.",
+          "resposta": "sudo systemctl daemon-reload",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^sudo\\s+systemctl\\s+daemon-reload"
+            }
+          ]
+        },
+        {
+          "enunciado": "Acrescente uma linha para o volume **PENDRIVE** (vfat), pelo rótulo, em `/media/pendrive`: **fora do boot** e montável por **usuário comum**. Crie o ponto de montagem.",
+          "resposta": "echo 'LABEL=PENDRIVE /media/pendrive vfat noauto,user 0 0' | sudo tee -a /etc/fstab  →  sudo mkdir /media/pendrive",
+          "verificacoes": [
+            {
+              "tipo": "fstab",
+              "dir": "/media/pendrive",
+              "dev": "/dev/sdb3",
+              "opcao": [
+                "noauto",
+                "user"
+              ]
+            },
+            {
+              "tipo": "dir",
+              "caminho": "/media/pendrive"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora **sem sudo**, monte o pendrive dando só o ponto de montagem.",
+          "resposta": "mount /media/pendrive",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb3",
+              "dir": "/media/pendrive",
+              "usuario": true
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja as opções com que o pendrive foi montado. Quais opções a palavra `user` trouxe de brinde?",
+          "resposta": "findmnt /media/pendrive",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb3",
+              "opcao": "noexec"
+            },
+            {
+              "tipo": "saida",
+              "contem": "nosuid,nodev,noexec"
+            }
+          ]
+        },
+        {
+          "enunciado": "Para o volume **backup** você vai usar uma unidade do systemd. Calcule o nome que a unidade de `/mnt/backup` precisa ter.",
+          "resposta": "systemd-escape -p --suffix=mount /mnt/backup",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "mnt-backup.mount"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie a unidade em `/etc/systemd/system/` com `What=` (o rótulo, via `/dev/disk/by-label/`), `Where=`, `Type=xfs` e `WantedBy=multi-user.target`.",
+          "dica": "`sudo tee arquivo <<EOF` … `EOF`, ou `sudo vi`",
+          "resposta": "sudo tee /etc/systemd/system/mnt-backup.mount <<EOF\n[Unit]\nDescription=Volume de backup\n\n[Mount]\nWhat=/dev/disk/by-label/backup\nWhere=/mnt/backup\nType=xfs\nOptions=defaults\n\n[Install]\nWantedBy=multi-user.target\nEOF",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/systemd/system/mnt-backup.mount",
+              "contem": "Where=/mnt/backup"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/systemd/system/mnt-backup.mount",
+              "contem": "WantedBy=multi-user.target"
+            }
+          ]
+        },
+        {
+          "enunciado": "Recarregue o systemd, habilite a unidade para o boot **e** monte-a agora. Confira o estado.",
+          "resposta": "sudo systemctl daemon-reload  →  sudo systemctl enable --now mnt-backup.mount  →  systemctl status mnt-backup.mount",
+          "verificacoes": [
+            {
+              "tipo": "montado",
+              "dev": "/dev/sdb2",
+              "dir": "/mnt/backup"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/systemd/system/multi-user.target.wants/mnt-backup.mount"
+            },
+            {
+              "tipo": "saida",
+              "contem": "active (mounted)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 104.3",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual é o 6º campo de uma linha do `/etc/fstab`?",
+          "opcoes": [
+            "As opções de montagem",
+            "A ordem de verificação do `fsck`",
+            "O indicador do `dump`",
+            "O tipo do sistema de arquivos"
+          ],
+          "resposta": 1,
+          "explicacao": "Ordem: origem, ponto, tipo, opções, **dump** (5º), **pass** (6º)."
+        },
+        {
+          "pergunta": "No 6º campo do fstab, qual valor deve ter o sistema de arquivos raiz?",
+          "opcoes": [
+            "0",
+            "1",
+            "2",
+            "qualquer valor maior que 0"
+          ],
+          "resposta": 1,
+          "explicacao": "`1` para a raiz (verificada primeiro), `2` para os demais, `0` para não verificar."
+        },
+        {
+          "pergunta": "Qual opção do fstab permite que um usuário comum monte o volume, mas só ele possa desmontá-lo?",
+          "opcoes": [
+            "users",
+            "owner",
+            "user",
+            "auto"
+          ],
+          "resposta": 2,
+          "explicacao": "`user`: quem montou desmonta. `users`: qualquer um monta e desmonta."
+        },
+        {
+          "pergunta": "A opção `user` no fstab, sozinha, implica também:",
+          "opcoes": [
+            "rw,exec",
+            "noexec,nosuid,nodev",
+            "noauto",
+            "sync"
+          ],
+          "resposta": 1,
+          "explicacao": "Por segurança. Para permitir executar: `user,exec`."
+        },
+        {
+          "pergunta": "O que faz `mount -a`?",
+          "opcoes": [
+            "Lista todos os sistemas montados",
+            "Monta tudo do fstab, menos `noauto` e o que já está montado",
+            "Monta todos os dispositivos de `/dev`",
+            "Remonta tudo como somente leitura"
+          ],
+          "resposta": 1,
+          "explicacao": "É o teste do fstab antes de reiniciar."
+        },
+        {
+          "pergunta": "Um administrador roda `sudo echo \"/dev/sdb1 /dados ext4 defaults 0 2\" >> /etc/fstab` e recebe *Permission denied*. Por quê?",
+          "opcoes": [
+            "O `echo` não pode ser usado com `sudo`",
+            "O redirecionamento é feito pelo shell do usuário, sem privilégio",
+            "Falta `-e` no `echo`",
+            "O fstab está montado somente leitura"
+          ],
+          "resposta": 1,
+          "explicacao": "O `>>` é aberto pelo shell **antes** do `sudo` rodar. Use `| sudo tee -a /etc/fstab`."
+        },
+        {
+          "pergunta": "Qual comando mostra apenas o dispositivo cujo rótulo é `backup`?",
+          "opcoes": [
+            "blkid -L backup",
+            "lsblk -L backup",
+            "findfs backup",
+            "blkid -s LABEL backup"
+          ],
+          "resposta": 0,
+          "explicacao": "`blkid -L rótulo` (e `-U uuid`) devolvem o dispositivo. `findfs LABEL=backup` também funcionaria, mas não na forma da alternativa."
+        },
+        {
+          "pergunta": "Qual nome deve ter o arquivo de unidade systemd que monta `/var/lib/dados`?",
+          "opcoes": [
+            "var-lib-dados.mount",
+            "/var/lib/dados.mount",
+            "var_lib_dados.mount",
+            "dados.mount"
+          ],
+          "resposta": 0,
+          "explicacao": "Barras viram `-`, sem a primeira. Nome errado → *bad unit file setting*."
+        },
+        {
+          "pergunta": "Em uma unidade `.mount`, qual diretiva corresponde ao 1º campo do fstab?",
+          "opcoes": [
+            "Where=",
+            "What=",
+            "Source=",
+            "Device="
+          ],
+          "resposta": 1,
+          "explicacao": "`What=` é a origem, `Where=` o ponto, `Type=` o tipo, `Options=` as opções."
+        },
+        {
+          "pergunta": "`umount /mnt/dados` responde *target is busy*. Qual comando ajuda a descobrir o motivo?",
+          "opcoes": [
+            "fuser -vm /mnt/dados",
+            "blkid /mnt/dados",
+            "mount -a",
+            "df -i /mnt/dados"
+          ],
+          "resposta": 0,
+          "explicacao": "`fuser -m` (ou `lsof +D /mnt/dados`) lista os processos que usam o volume — inclusive o seu shell, se ele estiver lá dentro."
+        },
+        {
+          "pergunta": "Depois de `mount /dev/sdb1 /srv`, os arquivos que existiam em `/srv`:",
+          "opcoes": [
+            "foram apagados",
+            "foram movidos para `lost+found`",
+            "ficam ocultos até o `umount`",
+            "foram copiados para o volume"
+          ],
+          "resposta": 2,
+          "explicacao": "O volume é \"pendurado\" por cima; o conteúdo original volta ao desmontar."
+        },
+        {
+          "pergunta": "Qual comando remonta `/home` com `noexec` sem desmontá-lo?",
+          "opcoes": [
+            "mount -o noexec /home",
+            "mount -o remount,noexec /home",
+            "umount -r noexec /home",
+            "mount --bind noexec /home"
+          ],
+          "resposta": 1,
+          "explicacao": "`remount` é a opção que muda as opções de algo já montado."
+        },
+        {
+          "pergunta": "Por que preferir `UUID=` a `/dev/sdb1` no fstab?",
+          "opcoes": [
+            "O UUID é mais curto",
+            "O nome sdX pode mudar com a ordem de detecção dos discos",
+            "O kernel não aceita /dev/sdX no boot",
+            "Só o UUID permite fsck"
+          ],
+          "resposta": 1,
+          "explicacao": "Plugar um disco novo pode transformar `sdb` em `sdc`. O UUID pertence ao sistema de arquivos."
+        },
+        {
+          "pergunta": "Qual é o efeito de `nofail` numa linha do fstab?",
+          "opcoes": [
+            "Força o fsck a nunca falhar",
+            "O boot continua mesmo se o dispositivo não estiver presente",
+            "Remonta somente leitura em caso de erro",
+            "Impede o umount"
+          ],
+          "resposta": 1,
+          "explicacao": "Essencial para discos externos: sem ele, a falta do disco joga o boot no modo de emergência."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Quais são os seis campos do fstab e o que vale no 5º e no 6º?",
+        "Qual é a diferença entre `user` e `users`, e o que mais a opção `user` liga sozinha?",
+        "Por que `sudo echo … >> /etc/fstab` falha, e qual é a alternativa?",
+        "Como o nome de uma unidade `.mount` é formado e o que acontece se ele não bater com o `Where=`?"
+      ],
+      "minPalavras": 70,
+      "gabarito": [
+        "Origem, ponto de montagem, tipo, opções, dump, pass. **dump**: 0/1, se o `dump` faz backup. **pass**: 0 não verifica, 1 a raiz (primeiro), 2 os demais.",
+        "`user`: um usuário comum monta e **só ele** desmonta. `users`: qualquer um monta e qualquer um desmonta. Ambas implicam `noexec,nosuid,nodev` (reverta com `exec` etc. depois).",
+        "O redirecionamento é aberto pelo shell do usuário, sem privilégio, antes do `sudo`. Use `echo … | sudo tee -a /etc/fstab`, `sudo sh -c \"echo … >> /etc/fstab\"` ou edite com `sudo vi`.",
+        "É o caminho do `Where=` sem a barra inicial, com `/` → `-` e caracteres especiais em `\\xNN` (`systemd-escape -p --suffix=mount`). Se não bater, a unidade é recusada: *bad unit file setting*."
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "umount (sem n)",
+        "ponto de montagem precisa existir",
+        "arquivos escondidos sob a montagem",
+        "target is busy · lsof / fuser",
+        "umount -l / -f",
+        "mount sem argumentos / -t tipo",
+        "/proc/mounts e /etc/mtab",
+        "findmnt",
+        "lsblk -f",
+        "blkid -s UUID -o value",
+        "blkid -L / -U",
+        "UUID × LABEL × PARTUUID",
+        "mount LABEL= / -L / -U",
+        "os 6 campos do fstab",
+        "pass 0 / 1 / 2",
+        "defaults = rw,suid,dev,exec,auto,nouser,async",
+        "noauto · nofail · _netdev",
+        "user × users",
+        "user ⇒ noexec,nosuid,nodev",
+        "mount -o remount,ro",
+        "mount -a para testar o fstab",
+        "sudo echo >> não funciona (tee -a)",
+        "nome da unidade = caminho escapado",
+        "systemd-escape -p --suffix=mount",
+        "What= Where= Type= Options=",
+        "daemon-reload após editar o fstab",
+        "enable --now",
+        ".automount"
+      ]
+    }
+  ]
+}

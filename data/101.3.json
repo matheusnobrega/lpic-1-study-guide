@@ -1,0 +1,1155 @@
+{
+  "id": "101.3",
+  "titulo": "Change runlevels / boot targets and shutdown or reboot system",
+  "peso": 3,
+  "utilitarios": [
+    "systemctl",
+    "systemd targets",
+    "/etc/inittab",
+    "shutdown",
+    "init",
+    "telinit",
+    "wall",
+    "acpid"
+  ],
+  "objetivos": [
+    "Definir o runlevel ou boot target padrão",
+    "Mudar de runlevel / boot target, inclusive para o modo monousuário",
+    "Desligar e reiniciar pela linha de comando",
+    "Alertar os usuários antes de mudar de runlevel ou de outro evento importante",
+    "Terminar processos corretamente",
+    "Conhecer o acpid"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "SysV init: runlevels e /etc/inittab",
+      "consigna": "Antes do systemd, o PID 1 era o **SysV init**. O sistema ficava sempre em um **runlevel** (nível de execução), e cada runlevel tinha seu conjunto de serviços. A prova ainda cobra isso, inclusive em sistemas modernos, que mantêm compatibilidade.",
+      "resumo": "Runlevels: **0** desligar (halt) · **1** (ou `S`/`single`) monousuário, manutenção · **2** multiusuário sem rede (Debian: completo) · **3** multiusuário com rede, modo texto · **4** livre · **5** multiusuário + interface gráfica · **6** reiniciar. O padrão fica em **`/etc/inittab`** na linha **`id:5:initdefault:`**. Scripts em `/etc/init.d/` (ou `/etc/rc.d/init.d`), ligados por links `S##nome` (start) e `K##nome` (kill) em `/etc/rcN.d/`. Trocar: **`init N`** ou **`telinit N`**; ver: **`runlevel`** (anterior e atual).",
+      "blocos": [
+        {
+          "subtitulo": "/etc/inittab",
+          "codigo": [
+            "# formato: id:runlevels:ação:processo",
+            "id:5:initdefault:                              ← runlevel padrão",
+            "si::sysinit:/etc/rc.d/rc.sysinit",
+            "l3:3:wait:/etc/rc.d/rc 3                       ← ao entrar no 3, roda os scripts de rc3.d",
+            "ca::ctrlaltdel:/sbin/shutdown -t3 -r now       ← o que Ctrl+Alt+Del faz",
+            "pf::powerfail:/sbin/shutdown -f -h +2 \"Power Failure; System Shutting Down\"",
+            "1:2345:respawn:/sbin/mingetty tty1             ← terminal de login, recriado se morrer",
+            "x:5:respawn:/etc/X11/prefdm -nodaemon"
+          ],
+          "tabela": {
+            "cols": [
+              "Ação",
+              "Significado"
+            ],
+            "linhas": [
+              [
+                "`initdefault`",
+                "runlevel padrão (o campo de processo fica vazio)"
+              ],
+              [
+                "`sysinit`",
+                "roda no boot, antes de tudo"
+              ],
+              [
+                "`wait`",
+                "roda uma vez ao entrar no runlevel e espera"
+              ],
+              [
+                "`respawn`",
+                "reinicia o processo se ele terminar (gettys)"
+              ],
+              [
+                "`once`",
+                "roda uma vez, sem esperar"
+              ],
+              [
+                "`ctrlaltdel`",
+                "ao receber Ctrl+Alt+Del"
+              ],
+              [
+                "`powerfail`",
+                "aviso de falta de energia do nobreak"
+              ]
+            ]
+          },
+          "aviso": "Nunca ponha `initdefault` em **0** ou **6**: o sistema desligaria ou reiniciaria em loop a cada boot. Depois de editar o inittab, `telinit q` faz o init reler o arquivo."
+        },
+        {
+          "subtitulo": "Scripts e links",
+          "codigo": [
+            "$ ls -l /etc/rc3.d/",
+            "K15httpd -> ../init.d/httpd      ← K = parar (kill) ao entrar no runlevel 3, na ordem 15",
+            "S10network -> ../init.d/network  ← S = iniciar (start), na ordem 10",
+            "S55sshd -> ../init.d/sshd",
+            "$ sudo /etc/init.d/sshd restart          # ou: service sshd restart",
+            "$ runlevel",
+            "N 3                                       ← N = não houve runlevel anterior (desde o boot)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "systemd: targets",
+      "consigna": "No systemd, o papel dos runlevels é feito por **targets** (alvos): unidades `.target` que agrupam outras unidades. A diferença é que vários targets podem estar ativos ao mesmo tempo (`graphical.target` puxa `multi-user.target`, que puxa `basic.target`...).",
+      "resumo": "Equivalências: runlevel 0 → **`poweroff.target`** · 1 → **`rescue.target`** · 2, 3, 4 → **`multi-user.target`** · 5 → **`graphical.target`** · 6 → **`reboot.target`**; além de **`emergency.target`** (menos que o rescue). Existem links `runlevelN.target` para compatibilidade. Padrão: **`systemctl get-default`** / **`systemctl set-default X.target`** (o link `/etc/systemd/system/default.target`). Trocar agora: **`systemctl isolate X.target`**. Atalhos: `systemctl rescue`, `systemctl emergency`, `systemctl default`.",
+      "blocos": [
+        {
+          "subtitulo": "Ver e mudar",
+          "codigo": [
+            "$ systemctl get-default",
+            "graphical.target",
+            "$ sudo systemctl isolate multi-user.target     # agora: para a interface gráfica",
+            "$ systemctl is-active gdm",
+            "inactive",
+            "$ runlevel                                      # o comando antigo ainda funciona",
+            "5 3",
+            "$ sudo systemctl set-default multi-user.target  # a partir do próximo boot",
+            "Removed /etc/systemd/system/default.target.",
+            "Created symlink /etc/systemd/system/default.target → /lib/systemd/system/multi-user.target.",
+            "$ ls -l /lib/systemd/system/runlevel3.target",
+            "lrwxrwxrwx 1 root root 17 Dec  2 09:31 /lib/systemd/system/runlevel3.target -> multi-user.target"
+          ],
+          "aviso": "**`isolate`** muda **agora** e não mexe no padrão; **`set-default`** muda o **próximo boot** e não mexe no estado atual. Só targets com `AllowIsolate=yes` podem ser isolados (`multi-user`, `graphical`, `rescue`, `emergency`...; `basic.target` não). No boot, dá para escolher outro alvo com o parâmetro do kernel `systemd.unit=rescue.target` (ou `1`, `single`, `3`)."
+        },
+        {
+          "subtitulo": "Rescue × emergency",
+          "tabela": {
+            "cols": [
+              "",
+              "rescue.target (runlevel 1)",
+              "emergency.target"
+            ],
+            "linhas": [
+              [
+                "Sistemas de arquivos",
+                "todos do fstab montados",
+                "só a raiz, **somente leitura**"
+              ],
+              [
+                "Serviços",
+                "básicos (sysinit)",
+                "praticamente nenhum"
+              ],
+              [
+                "Rede, login remoto",
+                "não",
+                "não"
+              ],
+              [
+                "Pede",
+                "senha de root",
+                "senha de root"
+              ],
+              [
+                "Quando usar",
+                "manutenção geral, senha esquecida de usuário",
+                "fstab quebrado, raiz com problema"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Listar",
+          "codigo": [
+            "$ systemctl list-units --type=target",
+            "  UNIT                   LOAD   ACTIVE   SUB    DESCRIPTION",
+            "  basic.target           loaded active   active Basic System",
+            "  graphical.target       loaded active   active Graphical Interface",
+            "  multi-user.target      loaded active   active Multi-User System",
+            "  ...",
+            "$ systemctl list-dependencies graphical.target",
+            "graphical.target",
+            "● ├─gdm.service",
+            "● └─multi-user.target",
+            "●   ├─cron.service",
+            "●   ├─ssh.service",
+            "●   └─basic.target",
+            "$ systemctl cat graphical.target",
+            "[Unit]",
+            "Description=Graphical Interface",
+            "Requires=multi-user.target",
+            "Wants=display-manager.service",
+            "AllowIsolate=yes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Desligar e reiniciar: shutdown, wall e cia.",
+      "consigna": "Desligar avisando os usuários e dando tempo: **`shutdown`**. Sem tempo, `shutdown` usa **+1** minuto (no systemd). Mensagem para todos os terminais: **`wall`**.",
+      "resumo": "`shutdown [opções] [TEMPO] [MENSAGEM]` — TEMPO: **`now`**, **`+M`** (minutos), **`HH:MM`**. Opções: **`-h`** desligar (halt/poweroff), **`-P`** poweroff, **`-H`** halt (para a CPU, sem cortar a energia), **`-r`** reiniciar, **`-c`** cancelar um agendado, **`-k`** só manda o aviso (não desliga). Equivalentes imediatos: `poweroff`, `reboot`, `halt`, `systemctl poweroff|reboot|halt|suspend|hibernate`, `init 0`/`init 6`. `wall \"msg\"` ou `echo msg | wall`. Cinco minutos antes do horário, novos logins são bloqueados (`/run/nologin`).",
+      "blocos": [
+        {
+          "subtitulo": "Agendar, conferir, cancelar",
+          "codigo": [
+            "$ sudo shutdown -r +15 'Manutenção do kernel'",
+            "",
+            "Broadcast message from root@srv01 on pts/0 (Tue 2026-12-22 09:31:07 -03):",
+            "",
+            "Manutenção do kernel",
+            "The system is going down for reboot at Tue 2026-12-22 09:46:07 -03!",
+            "",
+            "Shutdown scheduled for Tue 2026-12-22 09:46:07 -03, use 'shutdown -c' to cancel.",
+            "$ shutdown --show",
+            "Shutdown scheduled for Tue 2026-12-22 09:46:07 -03, use 'shutdown -c' to cancel.",
+            "$ sudo shutdown -c",
+            "",
+            "Broadcast message from root@srv01 on pts/0 (Tue 2026-12-22 09:31:07 -03):",
+            "",
+            "System shutdown has been cancelled",
+            "$ sudo shutdown -h 23:00 \"Desligando para troca do nobreak\"",
+            "$ sudo shutdown -k +5 \"Teste: ninguém vai desligar nada\"     # só o aviso"
+          ],
+          "aviso": "Pegadinhas: `-h` = **halt/poweroff** (não \"help\"); `-k` **não desliga**; `shutdown` sem `now`/`+M` **não** é imediato. Com SysV, havia `-t SEGUNDOS` entre o aviso e o sinal, e `-f`/`-F` para pular ou forçar o fsck no próximo boot."
+        },
+        {
+          "subtitulo": "wall e os outros comandos",
+          "codigo": [
+            "$ echo 'backup em 5 min, salvem seus arquivos' | wall",
+            "",
+            "Broadcast message from aluno@srv01 (pts/0) (Tue Dec 22 09:31:07 2026):",
+            "",
+            "backup em 5 min, salvem seus arquivos",
+            "",
+            "$ sudo reboot             # = systemctl reboot = shutdown -r now = init 6",
+            "$ sudo poweroff           # = systemctl poweroff = shutdown -h now = init 0",
+            "$ sudo halt               # para o sistema; a energia pode continuar ligada"
+          ],
+          "nota": "Usuários comuns não desligam um servidor: `shutdown`/`reboot` exigem root (num desktop, o logind pode permitir a quem está sentado na máquina). O `wall` não exige root; os usuários podem bloquear mensagens com `mesg n` (o root sempre passa)."
+        },
+        {
+          "subtitulo": "Botão de energia: acpid e logind",
+          "codigo": [
+            "$ cat /etc/acpi/events/powerbtn",
+            "event=button/power",
+            "action=/etc/acpi/powerbtn.sh",
+            "$ cat /etc/acpi/powerbtn.sh",
+            "/sbin/shutdown -h now \"Power button pressed\"",
+            "$ grep Handle /etc/systemd/logind.conf",
+            "#HandlePowerKey=poweroff",
+            "#HandleLidSwitch=suspend"
+          ],
+          "nota": "O **ACPI** (Advanced Configuration and Power Interface) informa eventos de energia: botão de liga/desliga, tampa do notebook, bateria. O daemon **`acpid`** recebe esses eventos e roda as ações de `/etc/acpi/events/` (formato `event=` + `action=`). Nos sistemas com systemd, quem costuma tratar o botão é o **systemd-logind** (`HandlePowerKey=` em `/etc/systemd/logind.conf`)."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Em que runlevel o sistema está agora?",
+          "contexto": [
+            "5 3"
+          ],
+          "linhas": "$ runlevel",
+          "respostas": [
+            "3"
+          ],
+          "explicacao": "Anterior 5, atual 3."
+        },
+        {
+          "enunciado": "E qual era o anterior?",
+          "contexto": [
+            "N 5"
+          ],
+          "linhas": "$ runlevel",
+          "respostas": [
+            "N",
+            "nenhum"
+          ],
+          "explicacao": "N = nenhum desde o boot."
+        },
+        {
+          "enunciado": "Qual o runlevel padrão deste sistema SysV?",
+          "contexto": [
+            "id:3:initdefault:"
+          ],
+          "linhas": "$ grep initdefault /etc/inittab",
+          "respostas": [
+            "3"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que target equivale a esse runlevel?",
+          "contexto": [
+            "id:3:initdefault:"
+          ],
+          "linhas": "$ grep initdefault /etc/inittab",
+          "respostas": [
+            "multi-user.target",
+            "multi-user"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que tipo de desligamento foi agendado?",
+          "contexto": [
+            "The system is going down for reboot at Tue 2026-12-22 09:46:07 -03!"
+          ],
+          "linhas": "$ sudo shutdown ??? +15",
+          "respostas": [
+            "reboot",
+            "reiniciar",
+            "-r"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Para onde aponta o alvo padrão?",
+          "contexto": [
+            "lrwxrwxrwx 1 root root 37 Dec 22 09:31 /etc/systemd/system/default.target -> /lib/systemd/system/multi-user.target"
+          ],
+          "linhas": "$ ls -l /etc/systemd/system/default.target",
+          "respostas": [
+            "multi-user.target",
+            "/lib/systemd/system/multi-user.target"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — um servidor que não precisa de interface gráfica",
+      "consigna": "Servidor Ubuntu 22.04 (`srv01`). Alguém instalou o ambiente gráfico e ele sobe em `graphical.target`. Passe para o modo texto agora e de forma permanente, pratique os modos de manutenção e os desligamentos agendados. Em `~/legado/` estão arquivos do servidor antigo (SysV). Mudanças exigem `sudo`; `reboot`/`poweroff` \"religam\" o shell simulado.",
+      "banner": "Shell simulado — `systemctl` (`get-default set-default isolate rescue emergency default list-units -t target list-dependencies cat is-active status poweroff reboot halt`), `runlevel`, `init`/`telinit N`, `shutdown` (`-h -P -H -r -c -k --show`, `now +M HH:MM`), `wall`, `reboot`, `poweroff`, `halt`, `/etc/acpi`.",
+      "cenario": "Cenário: servidor com GUI desnecessária.",
+      "ambiente": "101.3",
+      "tarefas": [
+        {
+          "enunciado": "Veja o alvo padrão e o runlevel atual.",
+          "resposta": "systemctl get-default  →  runlevel",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "graphical.target"
+            },
+            {
+              "tipo": "saida",
+              "contem": "N 5"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste os targets ativos.",
+          "resposta": "systemctl list-units --type=target",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Multi-User System"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "systemctl\\s+list-units.*(-t\\s*target|--type=target)"
+            }
+          ]
+        },
+        {
+          "enunciado": "No servidor antigo, qual era o runlevel padrão? Procure em `~/legado/inittab`.",
+          "resposta": "grep initdefault ~/legado/inittab",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "id:5:initdefault:"
+            }
+          ]
+        },
+        {
+          "enunciado": "Passe **agora** para o modo multiusuário em texto, sem reiniciar. Confira que o `gdm` parou e veja o `runlevel`.",
+          "resposta": "sudo systemctl isolate multi-user.target  →  systemctl is-active gdm  →  runlevel",
+          "verificacoes": [
+            {
+              "tipo": "alvo",
+              "atual": "multi-user.target"
+            },
+            {
+              "tipo": "saida",
+              "contem": "5 3"
+            }
+          ]
+        },
+        {
+          "enunciado": "Torne o modo texto o **padrão** dos próximos boots.",
+          "resposta": "sudo systemctl set-default multi-user.target",
+          "verificacoes": [
+            {
+              "tipo": "alvo",
+              "default": "multi-user.target"
+            },
+            {
+              "tipo": "link",
+              "caminho": "/etc/systemd/system/default.target",
+              "alvo": "/lib/systemd/system/multi-user.target"
+            }
+          ]
+        },
+        {
+          "enunciado": "Entre no modo monousuário **com o comando do SysV** e depois volte ao alvo padrão com o systemctl.",
+          "resposta": "sudo telinit 1  →  sudo systemctl default",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "going down to rescue mode"
+            },
+            {
+              "tipo": "alvo",
+              "atual": "multi-user.target"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^sudo\\s+(telinit|init)\\s+(1|s|S|single)\\b"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja o que o `acpid` faz quando o botão de energia é pressionado (`/etc/acpi/events/`).",
+          "resposta": "cat /etc/acpi/events/powerbtn  →  cat /etc/acpi/powerbtn.sh",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "event=button/power"
+            },
+            {
+              "tipo": "saida",
+              "contem": "shutdown -h now"
+            }
+          ]
+        },
+        {
+          "enunciado": "Avise a todos os usuários logados: `backup em 5 min` (sem root).",
+          "resposta": "echo 'backup em 5 min' | wall",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Broadcast message from aluno"
+            },
+            {
+              "tipo": "saida",
+              "contem": "backup em 5 min"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agende uma reinicialização para daqui a **15 minutos** com a mensagem `Manutenção do kernel`, confira o agendamento e cancele.",
+          "resposta": "sudo shutdown -r +15 'Manutenção do kernel'  →  shutdown --show  →  sudo shutdown -c",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "going down for reboot"
+            },
+            {
+              "tipo": "saida",
+              "contem": "System shutdown has been cancelled"
+            },
+            {
+              "tipo": "alvo",
+              "agendado": false
+            }
+          ]
+        },
+        {
+          "enunciado": "Agende o **desligamento** para as **23:00** (deixe agendado).",
+          "resposta": "sudo shutdown -h 23:00",
+          "verificacoes": [
+            {
+              "tipo": "alvo",
+              "agendado": true,
+              "desligar": "poweroff"
+            },
+            {
+              "tipo": "saida",
+              "contem": "going down for poweroff"
+            }
+          ]
+        },
+        {
+          "enunciado": "Reinicie agora e confira em que alvo o sistema voltou.",
+          "resposta": "sudo reboot  →  runlevel",
+          "verificacoes": [
+            {
+              "tipo": "alvo",
+              "boots": 2,
+              "ultimo": "reboot",
+              "atual": "multi-user.target"
+            },
+            {
+              "tipo": "saida",
+              "contem": "N 3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "O runlevel 6 reinicia o sistema.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "No SysV, o runlevel padrão fica em `/etc/inittab`.",
+          "resposta": true,
+          "justif": "`id:N:initdefault:`."
+        },
+        {
+          "frase": "`systemctl isolate multi-user.target` muda o alvo padrão do próximo boot.",
+          "resposta": false,
+          "justif": "Muda agora; padrão é `set-default`."
+        },
+        {
+          "frase": "`systemctl set-default` cria um link em `/etc/systemd/system/default.target`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O runlevel 5 corresponde ao `graphical.target`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`shutdown -k now` desliga o sistema imediatamente.",
+          "resposta": false,
+          "justif": "-k só manda o aviso."
+        },
+        {
+          "frase": "`shutdown -c` cancela um desligamento agendado.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`telinit` e `init N` servem para trocar de runlevel.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O comando `runlevel` mostra o runlevel anterior e o atual.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`wall` exige privilégio de root.",
+          "resposta": false,
+          "justif": "Qualquer usuário pode."
+        },
+        {
+          "frase": "O `acpid` trata eventos como o botão de energia.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O `emergency.target` monta todos os sistemas de arquivos do fstab.",
+          "resposta": false,
+          "justif": "Só a raiz, somente leitura; quem monta tudo é o rescue."
+        },
+        {
+          "frase": "Colocar `id:0:initdefault:` no inittab é uma boa forma de desligar servidores à noite.",
+          "resposta": false,
+          "justif": "Desligaria a cada boot."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "associacao",
+      "competencia": "conceito",
+      "titulo": "Runlevel → target",
+      "consigna": "Ligue cada runlevel ao target equivalente.",
+      "rotuloEsquerda": "Runlevel",
+      "rotuloDireita": "Target",
+      "pares": [
+        {
+          "esquerda": "0",
+          "direita": "poweroff.target"
+        },
+        {
+          "esquerda": "1",
+          "direita": "rescue.target"
+        },
+        {
+          "esquerda": "3",
+          "direita": "multi-user.target"
+        },
+        {
+          "esquerda": "5",
+          "direita": "graphical.target"
+        },
+        {
+          "esquerda": "6",
+          "direita": "reboot.target"
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Muda agora ou no próximo boot?",
+      "consigna": "Classifique cada ação pelo momento em que faz efeito.",
+      "baldes": [
+        {
+          "id": "agora",
+          "rotulo": "Muda o estado AGORA"
+        },
+        {
+          "id": "boot",
+          "rotulo": "Só vale no PRÓXIMO BOOT"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "systemctl isolate multi-user.target",
+          "balde": "agora",
+          "explicacao": ""
+        },
+        {
+          "texto": "systemctl set-default multi-user.target",
+          "balde": "boot",
+          "explicacao": ""
+        },
+        {
+          "texto": "telinit 3",
+          "balde": "agora",
+          "explicacao": ""
+        },
+        {
+          "texto": "editar id:3:initdefault: no inittab",
+          "balde": "boot",
+          "explicacao": ""
+        },
+        {
+          "texto": "init 1",
+          "balde": "agora",
+          "explicacao": ""
+        },
+        {
+          "texto": "systemctl rescue",
+          "balde": "agora",
+          "explicacao": ""
+        },
+        {
+          "texto": "ln -sf /lib/systemd/system/multi-user.target /etc/systemd/system/default.target",
+          "balde": "boot",
+          "explicacao": ""
+        },
+        {
+          "texto": "systemd.unit=rescue.target na linha do kernel",
+          "balde": "boot",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: uma reinicialização planejada",
+      "consigna": "Ponha os passos de uma manutenção bem feita na ordem.",
+      "itens": [
+        "Avisar os usuários com antecedência: `wall \"reinício às 22h\"`",
+        "Agendar: `sudo shutdown -r 22:00 \"Manutenção\"`",
+        "Conferir: `shutdown --show`",
+        "5 minutos antes, novos logins são bloqueados automaticamente",
+        "No horário, o systemd ativa o `reboot.target`",
+        "Após o boot, conferir o alvo: `systemctl get-default` / `runlevel`"
+      ],
+      "explicacao": "Aviso → agendamento → conferência → bloqueio → reboot → verificação."
+    },
+    {
+      "id": "s10",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "systemctl ",
+          "respostas": [
+            "get-default"
+          ],
+          "depois": "",
+          "dica": "alvo padrão"
+        },
+        {
+          "antes": "sudo systemctl ",
+          "respostas": [
+            "set-default"
+          ],
+          "depois": " multi-user.target",
+          "dica": "mudar o padrão"
+        },
+        {
+          "antes": "sudo systemctl ",
+          "respostas": [
+            "isolate"
+          ],
+          "depois": " graphical.target",
+          "dica": "mudar agora"
+        },
+        {
+          "antes": "sudo telinit ",
+          "respostas": [
+            "6"
+          ],
+          "depois": "",
+          "dica": "reiniciar (SysV)"
+        },
+        {
+          "antes": "sudo init ",
+          "respostas": [
+            "0"
+          ],
+          "depois": "",
+          "dica": "desligar (SysV)"
+        },
+        {
+          "antes": "id:",
+          "respostas": [
+            "3"
+          ],
+          "depois": ":initdefault:",
+          "dica": "modo texto com rede"
+        },
+        {
+          "antes": "id:5:",
+          "respostas": [
+            "initdefault"
+          ],
+          "depois": ":",
+          "dica": "ação do runlevel padrão"
+        },
+        {
+          "antes": "sudo shutdown ",
+          "respostas": [
+            "-r"
+          ],
+          "depois": " now",
+          "dica": "reiniciar"
+        },
+        {
+          "antes": "sudo shutdown -h ",
+          "respostas": [
+            "+10"
+          ],
+          "depois": " \"Desligando\"",
+          "dica": "daqui a 10 minutos"
+        },
+        {
+          "antes": "sudo shutdown ",
+          "respostas": [
+            "-c"
+          ],
+          "depois": "",
+          "dica": "cancelar"
+        },
+        {
+          "antes": "sudo shutdown ",
+          "respostas": [
+            "-k"
+          ],
+          "depois": " +5 \"aviso\"",
+          "dica": "só avisar"
+        },
+        {
+          "antes": "echo \"reunião\" | ",
+          "respostas": [
+            "wall"
+          ],
+          "depois": "",
+          "dica": "mensagem para todos"
+        },
+        {
+          "antes": "sudo systemctl ",
+          "respostas": [
+            "rescue"
+          ],
+          "depois": "",
+          "dica": "modo de resgate"
+        },
+        {
+          "antes": "/etc/systemd/system/",
+          "respostas": [
+            "default.target"
+          ],
+          "depois": "",
+          "dica": "o link do padrão"
+        },
+        {
+          "antes": "/etc/acpi/",
+          "respostas": [
+            "events"
+          ],
+          "depois": "/powerbtn",
+          "dica": "eventos do acpid"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Mostre o alvo (target) padrão do systemd.",
+          "respostas": [
+            "systemctl get-default"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Torne `multi-user.target` o alvo padrão.",
+          "respostas": [
+            "sudo systemctl set-default multi-user.target",
+            "systemctl set-default multi-user.target",
+            "sudo systemctl set-default multi-user"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mude agora para `graphical.target`, sem reiniciar.",
+          "respostas": [
+            "sudo systemctl isolate graphical.target",
+            "systemctl isolate graphical.target",
+            "sudo systemctl isolate graphical"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre o runlevel anterior e o atual.",
+          "respostas": [
+            "runlevel",
+            "who -r"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mude para o runlevel 3 com o comando do SysV próprio para isso.",
+          "respostas": [
+            "sudo telinit 3",
+            "telinit 3",
+            "sudo init 3",
+            "init 3"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Reinicie o sistema imediatamente com o shutdown.",
+          "respostas": [
+            "sudo shutdown -r now",
+            "shutdown -r now",
+            "sudo shutdown -r 0",
+            "sudo shutdown --reboot now"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Desligue o sistema daqui a 30 minutos.",
+          "respostas": [
+            "sudo shutdown -h +30",
+            "shutdown -h +30",
+            "sudo shutdown -P +30",
+            "sudo shutdown +30",
+            "shutdown +30"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Agende o desligamento para 22:30 com a mensagem \"Troca de nobreak\".",
+          "respostas": [
+            "sudo shutdown -h 22:30 \"Troca de nobreak\"",
+            "sudo shutdown -h 22:30 'Troca de nobreak'",
+            "sudo shutdown -P 22:30 \"Troca de nobreak\"",
+            "sudo shutdown 22:30 \"Troca de nobreak\"",
+            "shutdown -h 22:30 \"Troca de nobreak\""
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Cancele o desligamento agendado.",
+          "respostas": [
+            "sudo shutdown -c",
+            "shutdown -c"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Envie a todos os terminais o aviso de desligamento em 5 minutos, sem desligar de fato.",
+          "respostas": [
+            "sudo shutdown -k +5",
+            "shutdown -k +5",
+            "sudo shutdown -k +5 \"aviso\""
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mande a mensagem \"Sistema em manutenção\" para todos os usuários logados.",
+          "respostas": [
+            "wall \"Sistema em manutenção\"",
+            "wall 'Sistema em manutenção'",
+            "echo \"Sistema em manutenção\" | wall",
+            "wall Sistema em manutenção"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Entre no modo de resgate (rescue) usando o systemctl.",
+          "respostas": [
+            "sudo systemctl rescue",
+            "systemctl rescue",
+            "sudo systemctl isolate rescue.target"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os targets ativos.",
+          "respostas": [
+            "systemctl list-units --type=target",
+            "systemctl list-units -t target",
+            "systemctl -t target",
+            "systemctl --type=target"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 101.3",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual runlevel corresponde ao modo monousuário?",
+          "opcoes": [
+            "0",
+            "1",
+            "3",
+            "6"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que linha do /etc/inittab define o runlevel padrão 3?",
+          "opcoes": [
+            "id:3:initdefault:",
+            "default:3",
+            "runlevel=3",
+            "id:initdefault:3:"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando define o alvo padrão do systemd?",
+          "opcoes": [
+            "systemctl isolate",
+            "systemctl set-default",
+            "systemctl enable default",
+            "systemctl default"
+          ],
+          "resposta": 1,
+          "explicacao": "`systemctl default` VAI para o padrão agora."
+        },
+        {
+          "pergunta": "Qual target equivale ao runlevel 3?",
+          "opcoes": [
+            "graphical.target",
+            "multi-user.target",
+            "rescue.target",
+            "basic.target"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando reinicia o sistema imediatamente?",
+          "opcoes": [
+            "shutdown -h now",
+            "shutdown -r now",
+            "shutdown -k now",
+            "shutdown -c now"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que faz shutdown -k +5?",
+          "opcoes": [
+            "desliga em 5 minutos",
+            "envia o aviso, mas não desliga",
+            "mata os processos em 5 segundos",
+            "reinicia em 5 minutos"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando envia uma mensagem a todos os terminais?",
+          "opcoes": [
+            "write",
+            "wall",
+            "talk",
+            "mesg"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra o runlevel anterior e o atual?",
+          "opcoes": [
+            "runlevel",
+            "init -q",
+            "systemctl get-default",
+            "who -b"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual daemon trata eventos ACPI como o botão de energia?",
+          "opcoes": [
+            "apmd",
+            "acpid",
+            "powerd",
+            "udevd"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando troca o target ativo sem reiniciar?",
+          "opcoes": [
+            "systemctl isolate multi-user.target",
+            "systemctl set-default multi-user.target",
+            "systemctl reload multi-user.target",
+            "systemctl enable multi-user.target"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Sem tempo informado, o que faz shutdown no systemd?",
+          "opcoes": [
+            "desliga imediatamente",
+            "agenda para +1 minuto",
+            "pede confirmação",
+            "mostra erro"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual target monta apenas a raiz, em modo somente leitura?",
+          "opcoes": [
+            "rescue.target",
+            "emergency.target",
+            "basic.target",
+            "sysinit.target"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando do SysV faz o init reler o /etc/inittab?",
+          "opcoes": [
+            "init reload",
+            "telinit q",
+            "kill -HUP 0",
+            "inittab -r"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual opção do shutdown cancela um desligamento agendado?",
+          "opcoes": [
+            "-c",
+            "-k",
+            "-x",
+            "--abort"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Liste os runlevels e os targets equivalentes.",
+        "Diferença entre isolate e set-default (e entre telinit e editar o inittab).",
+        "Como desligar avisando, cancelar e só avisar?",
+        "O que fazem o acpid e o wall?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "0 poweroff, 1 rescue (monousuário), 2-4 multi-user, 5 graphical, 6 reboot; emergency.target é ainda mais mínimo.",
+        "isolate/telinit mudam agora; set-default/inittab (id:N:initdefault:) valem no próximo boot.",
+        "shutdown -h/-r +M|HH:MM|now \"msg\"; shutdown -c cancela; shutdown -k só envia o aviso. wall manda mensagem a todos.",
+        "acpid trata eventos ACPI (botão, tampa) conforme /etc/acpi/events; no systemd o logind também (HandlePowerKey). wall envia mensagem a todos os terminais."
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "runlevels 0–6",
+        "/etc/inittab e initdefault",
+        "ações respawn / wait / ctrlaltdel",
+        "telinit q",
+        "S## e K## em rcN.d",
+        "runlevel (N 5)",
+        "init N / telinit N",
+        "targets ↔ runlevels",
+        "get-default / set-default",
+        "isolate (agora) × set-default (boot)",
+        "default.target é um link",
+        "rescue × emergency",
+        "systemctl rescue / default",
+        "shutdown -h -r -H -P",
+        "shutdown +M / HH:MM / now",
+        "shutdown -c",
+        "shutdown -k",
+        "shutdown sem tempo = +1",
+        "wall",
+        "reboot / poweroff / halt",
+        "acpid e /etc/acpi/events",
+        "logind HandlePowerKey"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,846 @@
+{
+  "id": "103.8",
+  "titulo": "Basic file editing",
+  "peso": 3,
+  "utilitarios": ["vi", "vim", "nano", "/", "?", "h j k l", "i", "o", "a", "c", "d", "p", "y", "dd", "yy", "ZZ", ":w!", ":q!"],
+  "objetivos": [
+    "Navegar em um documento usando o **vi**",
+    "Entender e usar os **modos** do vi",
+    "Inserir, editar, apagar, copiar e encontrar texto no vi",
+    "Conhecer o **Emacs**, o **nano** e o **vim**",
+    "Configurar o editor padrão (`EDITOR`)"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "O vi é modal: três modos, uma tecla para fugir",
+      "consigna": "A prova cobra o vi porque ele existe em **qualquer** Unix, inclusive no sistema de resgate sem interface. Quem não entende os modos não consegue nem sair dele.",
+      "resumo": "Em uma frase: **no modo normal cada tecla é um comando; no modo de inserção as teclas viram texto; no modo de linha de comando (`:`) você grava e sai.** `Esc` sempre volta ao modo normal.",
+      "blocos": [
+        {
+          "subtitulo": "Os três modos",
+          "codigo": [
+            "                 i  a  o  I  A  O  c…",
+            "   ┌──────────┐ ────────────────────→ ┌────────────┐",
+            "   │  NORMAL  │                       │  INSERÇÃO  │  (-- INSERT --)",
+            "   │(comandos)│ ←──────────────────── │  (digitar) │",
+            "   └──────────┘          Esc          └────────────┘",
+            "     │    ↑",
+            "   : │    │ Enter (executa) ou Esc",
+            "     ↓    │",
+            "   ┌──────────────┐",
+            "   │ LINHA DE CMD │   :w  :q  :wq  :q!  :set nu  :%s/a/b/g",
+            "   └──────────────┘   (/ e ? também abrem uma linha: a de busca)"
+          ],
+          "tabela": {
+            "cols": ["Modo", "Como entrar", "Para que serve", "Indicação na tela"],
+            "linhas": [
+              [{ "v": "**normal** (comando)", "cor": "av" }, "é o modo em que o vi **abre**; `Esc` volta a ele", "mover, apagar, copiar, colar", "nada (ou a última mensagem)"],
+              ["**inserção**", "`i` `a` `o` `I` `A` `O` `c…` `s`", "digitar texto", "`-- INSERT --` no rodapé"],
+              ["**linha de comando** (ex)", "`:` no modo normal", "gravar, sair, substituir, configurar", "`:` no rodapé com o cursor"]
+            ]
+          },
+          "aviso": "O vi **abre no modo normal**. Se você começar a digitar uma frase direto, cada letra vira comando — `d`, `y`, `x`… — e o arquivo vira um caos. Pegadinha clássica: *\"em que modo o vi inicia?\"* → **normal (comando)**."
+        },
+        {
+          "subtitulo": "Abrir um arquivo",
+          "codigo": [
+            "$ vi notas.txt",
+            "primeira linha",
+            "segunda linha",
+            "terceira linha",
+            "~",
+            "~",
+            "\"notas.txt\" 3L, 44B                                           1,1           All"
+          ],
+          "nota": "Os `~` marcam linhas **depois do fim do arquivo** (não fazem parte dele). O rodapé mostra nome, linhas (`L`) e bytes (`B`); à direita, a régua `linha,coluna` e a posição. Arquivo inexistente abre vazio com `\"novo.txt\" [New]` — ele só passa a existir quando você grava."
+        },
+        {
+          "subtitulo": "vi, vim, view, nano — e o Emacs",
+          "tabela": {
+            "cols": ["Editor", "O que é"],
+            "linhas": [
+              ["`vi`", "o editor modal clássico do Unix, presente em todo sistema (no Linux geralmente é um link para o **vim**)"],
+              ["`vim`", "*Vi IMproved*: vi + desfazer múltiplo, realce de sintaxe, janelas… `vimtutor` é o tutorial interativo"],
+              ["`view` / `vi -R`", "abre em **somente leitura** (a gravação exige `:w!`)"],
+              ["`nano`", "editor **não modal**: você digita direto, os atalhos ficam na tela (`^X` = Ctrl+X)"],
+              ["`emacs`", "editor não modal com atalhos `Ctrl`/`Alt`; o objetivo pede só que você o **conheça**"]
+            ]
+          },
+          "nota": "O objetivo pede domínio do **vi** e familiaridade com os outros. Questões sobre nano e emacs costumam ser sobre o que eles **são**, não sobre atalhos."
+        },
+        {
+          "subtitulo": "O editor padrão: `EDITOR` e `VISUAL`",
+          "texto": "Comandos que abrem um editor para você (`crontab -e`, `visudo`, `git commit`, `less` com `v`, `fc`) consultam estas variáveis:",
+          "codigo": [
+            "$ export EDITOR=vim      # editor \"de linha\" (o mais consultado)",
+            "$ export VISUAL=vim      # editor de tela cheia (tem precedência quando existe)",
+            "$ crontab -e             # agora abre no vim",
+            "",
+            "# para valer em toda sessão: coloque o export no ~/.bashrc",
+            "",
+            "$ select-editor                              # Debian/Ubuntu: escolhe o editor do usuário",
+            "$ sudo update-alternatives --config editor   # Debian/Ubuntu: o padrão do sistema"
+          ],
+          "aviso": "A resposta esperada para *\"como definir o editor padrão do usuário?\"* é a variável **`EDITOR`** (com `export`, no `~/.bashrc` para ser permanente). `select-editor` e `update-alternatives` são específicos da família Debian."
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Que modo esta tecla abre?",
+      "consigna": "Você está no **modo normal**. Classifique o que acontece ao pressionar cada tecla.",
+      "baldes": [
+        { "id": "ins", "rotulo": "Entra no modo de inserção" },
+        { "id": "cmd", "rotulo": "Abre a linha de comando / busca" },
+        { "id": "nor", "rotulo": "Executa algo e continua no modo normal" }
+      ],
+      "itens": [
+        { "texto": "i", "balde": "ins", "explicacao": "insere antes do cursor" },
+        { "texto": "o", "balde": "ins", "explicacao": "abre uma linha nova abaixo e entra em inserção" },
+        { "texto": "A", "balde": "ins", "explicacao": "insere no fim da linha" },
+        { "texto": "cw", "balde": "ins", "explicacao": "apaga até o fim da palavra e entra em inserção (change)" },
+        { "texto": ":", "balde": "cmd", "explicacao": "linha de comando (ex)" },
+        { "texto": "/", "balde": "cmd", "explicacao": "linha de busca para frente" },
+        { "texto": "?", "balde": "cmd", "explicacao": "linha de busca para trás" },
+        { "texto": "dd", "balde": "nor", "explicacao": "apaga a linha e continua no modo normal" },
+        { "texto": "yy", "balde": "nor", "explicacao": "copia a linha" },
+        { "texto": "p", "balde": "nor", "explicacao": "cola" },
+        { "texto": "x", "balde": "nor", "explicacao": "apaga o caractere sob o cursor" },
+        { "texto": "u", "balde": "nor", "explicacao": "desfaz" }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Navegar: `h j k l`, palavras, linhas e buscas",
+      "consigna": "\"Navegar em um documento usando o vi\" é o primeiro item do objetivo. As teclas de movimento também servem de **alvo** para `d`, `c` e `y` — por isso vale aprendê-las bem.",
+      "blocos": [
+        {
+          "subtitulo": "`h j k l`: as setas do vi",
+          "codigo": [
+            "          k",
+            "          ↑",
+            "     h ←     → l",
+            "          ↓",
+            "          j"
+          ],
+          "tabela": {
+            "cols": ["Tecla", "Movimento", "Mnemônico"],
+            "linhas": [
+              [{ "v": "`h`", "cor": "av" }, "esquerda", "a tecla mais à esquerda das quatro"],
+              [{ "v": "`j`", "cor": "av" }, "**baixo**", "o `j` tem uma \"perna\" que desce"],
+              [{ "v": "`k`", "cor": "av" }, "**cima**", "o `k` tem uma haste que sobe"],
+              [{ "v": "`l`", "cor": "av" }, "direita", "a mais à direita"]
+            ]
+          },
+          "aviso": "A troca `j` × `k` é a pegadinha deste bloco: **`j` desce, `k` sobe**. As setas do teclado também funcionam no vim, mas a prova pergunta pelas letras."
+        },
+        {
+          "subtitulo": "Saltos maiores",
+          "tabela": {
+            "cols": ["Tecla", "Vai para…"],
+            "linhas": [
+              ["`w` / `b` / `e`", "início da próxima palavra / início da palavra anterior / fim da palavra"],
+              ["`0` / `^` / `$`", "coluna 0 / primeiro caractere não branco / **fim da linha**"],
+              [{ "v": "`gg` / `G`", "cor": "av" }, "**primeira** / **última** linha do arquivo"],
+              ["`5G` ou `:5`", "linha 5"],
+              ["`Ctrl+F` / `Ctrl+B`", "uma tela para frente / para trás"]
+            ]
+          },
+          "nota": "Quase todo comando aceita um **número antes**: `3j` desce 3 linhas, `2w` pula 2 palavras, `10G` vai à linha 10. A mesma ideia vale para `3dd`, `5x`, `2yy`."
+        },
+        {
+          "subtitulo": "Buscar: `/`, `?`, `n`, `N`",
+          "codigo": [
+            "/linha        busca \"linha\" PARA FRENTE (Enter confirma)",
+            "?linha        busca \"linha\" PARA TRÁS",
+            "n             repete a busca no MESMO sentido",
+            "N             repete no sentido OPOSTO",
+            "",
+            "search hit BOTTOM, continuing at TOP     ← chegou ao fim e recomeçou do início",
+            "E486: Pattern not found: zzz             ← não existe no arquivo"
+          ],
+          "aviso": "`n` **não** significa \"para frente\": significa \"no mesmo sentido da última busca\". Depois de `?linha`, o `n` procura **para trás**. A busca aceita regex (objetivo 103.7): `/^#` acha linhas de comentário."
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe a tecla ao movimento",
+      "consigna": "Tudo no modo normal.",
+      "rotuloEsquerda": "Tecla",
+      "rotuloDireita": "Movimento",
+      "pares": [
+        { "esquerda": "`j`", "direita": "uma linha para baixo" },
+        { "esquerda": "`k`", "direita": "uma linha para cima" },
+        { "esquerda": "`h`", "direita": "um caractere para a esquerda" },
+        { "esquerda": "`l`", "direita": "um caractere para a direita" },
+        { "esquerda": "`G`", "direita": "última linha do arquivo" },
+        { "esquerda": "`gg`", "direita": "primeira linha do arquivo" },
+        { "esquerda": "`$`", "direita": "fim da linha atual" },
+        { "esquerda": "`w`", "direita": "início da próxima palavra" },
+        { "esquerda": "`N`", "direita": "ocorrência anterior da última busca (sentido oposto)" }
+      ]
+    },
+
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Inserir e alterar: `i a o`, `I A O`, `c`, `r`",
+      "consigna": "Seis teclas entram em inserção, e cada uma põe o cursor num lugar diferente. A prova costuma descrever a posição e pedir a tecla.",
+      "blocos": [
+        {
+          "subtitulo": "Onde o texto entra",
+          "tabela": {
+            "cols": ["Tecla", "Insere…", "Maiúscula faz…"],
+            "linhas": [
+              [{ "v": "`i`", "cor": "av" }, "**antes** do cursor (*insert*)", "`I`: no **início** da linha"],
+              [{ "v": "`a`", "cor": "av" }, "**depois** do cursor (*append*)", "`A`: no **fim** da linha"],
+              [{ "v": "`o`", "cor": "av" }, "numa linha **nova abaixo** (*open*)", "`O`: numa linha nova **acima**"]
+            ]
+          },
+          "codigo": [
+            "linha atual:  alfa beta       (cursor sobre o b de beta)",
+            "",
+            "iX   →  alfa Xbeta",
+            "aX   →  alfa bXeta",
+            "IX   →  Xalfa beta",
+            "AX   →  alfa betaX",
+            "oX   →  alfa beta",
+            "        X               (linha nova abaixo)",
+            "OX   →  X               (linha nova acima)",
+            "        alfa beta"
+          ],
+          "nota": "Em todos os casos, **`Esc`** termina a inserção. No vim, `Ctrl+C` também sai do modo de inserção."
+        },
+        {
+          "subtitulo": "`c` = apagar e já entrar em inserção (*change*)",
+          "tabela": {
+            "cols": ["Comando", "Troca…"],
+            "linhas": [
+              ["`cw`", "do cursor até o fim da **palavra**"],
+              ["`cc`", "a **linha** inteira"],
+              ["`C` (= `c$`)", "do cursor até o fim da linha"],
+              ["`r` + caractere", "**um** caractere, sem entrar em inserção (*replace*)"],
+              ["`s`", "o caractere sob o cursor, e entra em inserção"]
+            ]
+          },
+          "codigo": [
+            "um dois tres      (cursor no d de dois)",
+            "cwDOIS<Esc>   →  um DOIS tres"
+          ],
+          "nota": "`c` é o operador `d` seguido de inserção: `cw` ≈ `dw` + `i`. A pequena diferença: `cw` não apaga o espaço depois da palavra (age como `ce`), enquanto `dw` apaga."
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso — modos e movimentos",
+      "consigna": "Marque V ou F e depois corrija.",
+      "itens": [
+        { "frase": "O vi abre no modo de inserção, pronto para digitar.", "resposta": false, "justif": "Abre no modo **normal** (comando). É preciso `i`, `a`, `o`… para digitar." },
+        { "frase": "A tecla `j` move o cursor para cima.", "resposta": false, "justif": "`j` desce, `k` sobe." },
+        { "frase": "`Esc` volta ao modo normal a partir do modo de inserção.", "resposta": true, "justif": "É a tecla mais importante do vi." },
+        { "frase": "`o` abre uma nova linha abaixo da atual e entra em inserção.", "resposta": true, "justif": "`O` (maiúsculo) abre acima." },
+        { "frase": "`A` insere texto no início da linha.", "resposta": false, "justif": "`A` = *append* no **fim** da linha. O início é `I`." },
+        { "frase": "Depois de `?erro`, a tecla `n` procura a próxima ocorrência para baixo.", "resposta": false, "justif": "`n` repete no **mesmo sentido** da busca: depois de `?`, procura para cima." },
+        { "frase": "`G` leva à última linha e `gg` à primeira.", "resposta": true, "justif": "Com número, `5G` vai à linha 5." },
+        { "frase": "O nano também é um editor modal.", "resposta": false, "justif": "O nano não tem modos: o que você digita vira texto, e os comandos são atalhos com Ctrl/Alt." }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Apagar, copiar, colar e desfazer: `d`, `y`, `p`, `u`",
+      "consigna": "\"Inserir, editar, **apagar, copiar** e encontrar texto\". Três operadores (`d`, `c`, `y`) combinados com os movimentos que você já conhece.",
+      "blocos": [
+        {
+          "subtitulo": "Operador + movimento",
+          "texto": "`d` (*delete*), `y` (*yank* = copiar) e `c` (*change*) esperam um **movimento** que diz até onde agir. Dobrar a letra age na **linha inteira**:",
+          "tabela": {
+            "cols": ["", "`d` apagar", "`y` copiar", "`c` trocar"],
+            "linhas": [
+              ["linha inteira", { "v": "`dd`", "cor": "av" }, { "v": "`yy`", "cor": "av" }, "`cc`"],
+              ["3 linhas", "`3dd`", "`3yy`", "`3cc`"],
+              ["até o fim da palavra", "`dw`", "`yw`", "`cw`"],
+              ["até o fim da linha", "`d$` = `D`", "`y$`", "`c$` = `C`"],
+              ["até o início da linha", "`d0`", "`y0`", "`c0`"],
+              ["até o fim do arquivo", "`dG`", "`yG`", "`cG`"],
+              ["um caractere", "`x`", "`yl`", "`s`"]
+            ]
+          },
+          "nota": "`Y` é o mesmo que `yy`. Repare na assimetria histórica: `D` e `C` agem até o fim da linha, mas `Y` copia a linha inteira."
+        },
+        {
+          "subtitulo": "Apagar é recortar",
+          "texto": "Tudo o que `d` e `x` apagam vai para o **registrador** (a \"área de transferência\" do vi). Por isso `dd` + `p` **move** uma linha:",
+          "codigo": [
+            "a                  ddp                b",
+            "b        ──────────────────→          a",
+            "c                                     c",
+            "",
+            "dd   apaga 'a' (fica no registrador); o cursor vai para 'b'",
+            "p    cola DEPOIS da linha do cursor"
+          ],
+          "tabela": {
+            "cols": ["Tecla", "Cola…"],
+            "linhas": [
+              ["`p`", "**depois**: abaixo da linha atual (se copiou linhas) ou à direita do cursor (se copiou caracteres)"],
+              ["`P`", "**antes**: acima da linha atual, ou à esquerda do cursor"]
+            ]
+          },
+          "nota": "`xp` troca dois caracteres de lugar (`ab` → `ba`): o truque clássico para corrigir letras invertidas."
+        },
+        {
+          "subtitulo": "Mensagens que o vim mostra",
+          "codigo": [
+            "3dd     →  3 fewer lines",
+            "3yy     →  3 lines yanked",
+            "p       →  3 more lines          (colando 3 ou mais linhas)",
+            "u       →  Already at oldest change   (nada mais para desfazer)"
+          ],
+          "nota": "Com 1 ou 2 linhas o vim não mostra nada: o aviso só aparece a partir de 3 (opção `report`)."
+        },
+        {
+          "subtitulo": "Desfazer e refazer",
+          "tabela": {
+            "cols": ["Tecla", "Efeito"],
+            "linhas": [
+              [{ "v": "`u`", "cor": "av" }, "desfaz a última alteração (no vim, pode repetir várias vezes)"],
+              ["`Ctrl+R`", "refaz o que o `u` desfez"],
+              ["`.`", "**repete** a última alteração (ex.: `dd` e depois `.` `.` apaga mais duas linhas)"],
+              ["`:e!`", "descarta **tudo** desde a última gravação e relê o arquivo"]
+            ]
+          },
+          "aviso": "No vi original, `u` só tinha **um** nível: o segundo `u` desfazia o desfazer. O desfazer ilimitado é uma das melhorias do **vim**. (O terminal deste app não implementa o `.`.)"
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja o arquivo",
+      "consigna": "O arquivo começa com as linhas mostradas e o cursor na **linha 1, coluna 1**, no modo normal. Escreva o conteúdo do arquivo **depois** das teclas (uma linha por linha do arquivo).",
+      "itens": [
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`.",
+          "contexto": ["teclas: ddp:wq⏎"],
+          "linhas": 3,
+          "respostas": ["b\na\nc"],
+          "explicacao": "`dd` recorta `a` e o cursor vai para `b`; `p` cola **abaixo** de `b`."
+        },
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`.",
+          "contexto": ["teclas: yyp:wq⏎"],
+          "linhas": 4,
+          "respostas": ["a\na\nb\nc"],
+          "explicacao": "`yy` copia `a`; `p` cola uma cópia abaixo dela."
+        },
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`.",
+          "contexto": ["teclas: Gdd:wq⏎"],
+          "linhas": 2,
+          "respostas": ["a\nb"],
+          "explicacao": "`G` vai à última linha; `dd` a apaga."
+        },
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`.",
+          "contexto": ["teclas: dd:q!⏎"],
+          "linhas": 3,
+          "respostas": ["a\nb\nc"],
+          "explicacao": "`:q!` sai **descartando** a alteração: o arquivo no disco não muda."
+        },
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`, `d`.",
+          "contexto": ["teclas: 2ddp:wq⏎"],
+          "linhas": 4,
+          "respostas": ["c\na\nb\nd"],
+          "explicacao": "`2dd` recorta `a` e `b`, o cursor fica em `c`, e `p` cola as duas abaixo de `c`."
+        },
+        {
+          "enunciado": "Arquivo com a linha `um dois tres`.",
+          "contexto": ["teclas: wcwDOIS⎋:wq⏎"],
+          "linhas": 1,
+          "respostas": ["um DOIS tres"],
+          "explicacao": "`w` vai a `dois`; `cw` apaga a palavra e entra em inserção; `DOIS` é digitado; `Esc` volta ao normal."
+        },
+        {
+          "enunciado": "Arquivo com as linhas `a`, `b`, `c`.",
+          "contexto": ["teclas: ofim⎋ZZ"],
+          "linhas": 4,
+          "respostas": ["a\nfim\nb\nc"],
+          "explicacao": "`o` abre uma linha **abaixo** da atual (a linha 1). `ZZ` grava e sai."
+        },
+        {
+          "enunciado": "Arquivo com a linha `ab`.",
+          "contexto": ["teclas: xp:wq⏎"],
+          "linhas": 1,
+          "respostas": ["ba"],
+          "explicacao": "`x` recorta `a` (o cursor fica em `b`) e `p` cola **depois** do cursor."
+        }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Gravar e sair: `:w`, `:q`, `:wq`, `ZZ`, `:q!`, `:w!`",
+      "consigna": "A parte mais cobrada do objetivo — e a lista oficial cita literalmente `ZZ`, `:w!` e `:q!`. Cada comando tem uma diferença sutil.",
+      "blocos": [
+        {
+          "subtitulo": "A tabela da saída",
+          "tabela": {
+            "cols": ["Comando", "Grava?", "Sai?", "Observação"],
+            "linhas": [
+              ["`:w`", { "v": "sim", "cor": "ok" }, "não", "`\"arq\" 3L, 44B written`"],
+              ["`:w novo.txt`", "grava **em outro** arquivo", "não", "o buffer continua sendo o original"],
+              ["`:q`", "—", { "v": "só se não houver alteração", "cor": "inf" }, "com alteração: `E37`"],
+              [{ "v": "`:q!`", "cor": "av" }, { "v": "não", "cor": "ko" }, { "v": "sim", "cor": "ok" }, "**descarta** as alterações"],
+              ["`:wq`", { "v": "sim (sempre)", "cor": "ok" }, { "v": "sim", "cor": "ok" }, "grava mesmo sem alteração"],
+              [{ "v": "`:x` = `ZZ`", "cor": "av" }, "**só se houver alteração**", { "v": "sim", "cor": "ok" }, "não mexe na data do arquivo à toa"],
+              ["`ZQ`", { "v": "não", "cor": "ko" }, { "v": "sim", "cor": "ok" }, "= `:q!`"],
+              [{ "v": "`:w!`", "cor": "av" }, "sim, **forçando**", "não", "ignora o modo somente leitura"],
+              ["`:e!`", "—", "não", "recarrega o arquivo, descartando as alterações"]
+            ]
+          },
+          "aviso": "`ZZ` é **sem** dois-pontos e com **Z maiúsculo** (Shift+Z duas vezes). `:ZZ` não existe."
+        },
+        {
+          "subtitulo": "As mensagens de erro reais",
+          "codigo": [
+            ":q                       (com alterações não gravadas)",
+            "E37: No write since last change (add ! to override)",
+            "",
+            ":w                       (arquivo aberto com view ou vi -R)",
+            "E45: 'readonly' option is set (add ! to override)",
+            "",
+            ":w!                      (/etc/passwd editado por usuário comum)",
+            "\"/etc/passwd\" E212: Can't open file for writing",
+            "",
+            ":w                       (vi aberto sem nome de arquivo)",
+            "E32: No file name"
+          ],
+          "nota": "O `!` vence as **proteções do vim** (alterações pendentes, opção `readonly`), mas **não** as permissões do sistema: se o usuário não pode gravar no arquivo, nem `:w!` resolve. A solução é `sudo vi /etc/passwd` (ou `sudoedit`)."
+        },
+        {
+          "subtitulo": "Ctrl+C não sai do vim",
+          "codigo": [
+            "<Ctrl+C>  (no modo normal)",
+            "Type  :qa!  and press <Enter> to abandon all changes and exit Vim"
+          ],
+          "nota": "O vim só **sugere** a saída. Quem está preso no vi: `Esc` (uma ou duas vezes) e depois `:q!` + Enter."
+        },
+        {
+          "subtitulo": "Mais comandos de linha que valem a pena",
+          "tabela": {
+            "cols": ["Comando", "Efeito"],
+            "linhas": [
+              ["`:set nu` / `:set nonu`", "mostra / esconde o número das linhas"],
+              ["`:%s/velho/novo/g`", "substitui em **todo** o arquivo (a mesma sintaxe do `sed`)"],
+              ["`:s/velho/novo/`", "substitui só na linha atual (primeira ocorrência)"],
+              ["`:15`", "vai para a linha 15"],
+              ["`:r arquivo`", "insere o conteúdo de outro arquivo abaixo do cursor"],
+              ["`:!comando`", "roda um comando do shell sem sair do vi"]
+            ]
+          },
+          "nota": "`:%s/a/b/g` reporta, por exemplo, `11 substitutions on 4 lines`. Sem o `%` a substituição vale só para a linha do cursor — a mesma armadilha do `g` no `sed`."
+        }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — vi",
+      "consigna": "Escreva exatamente a **sequência de teclas** ou o **comando** pedido (sem Enter nem Esc no fim). Assuma que você está no modo normal.",
+      "itens": [
+        {
+          "tarefa": "Saia do vi **descartando** todas as alterações.",
+          "respostas": [":q!", "ZQ", ":quit!"],
+          "explicacao": "`:q!` (ou `ZQ`). Sem o `!`, o vim recusa com `E37`."
+        },
+        {
+          "tarefa": "Grave e saia usando as **duas teclas** do modo normal, sem dois-pontos.",
+          "respostas": ["ZZ"],
+          "explicacao": "`ZZ` = `:x`: grava só se houve alteração e sai."
+        },
+        {
+          "tarefa": "Grave o arquivo **forçando**, mesmo que ele esteja aberto como somente leitura.",
+          "respostas": [":w!", ":write!"],
+          "explicacao": "O `!` ignora a opção `readonly` — mas não vence a falta de permissão no sistema."
+        },
+        {
+          "tarefa": "Apague a linha atual e as **duas** seguintes (três linhas) com um único comando.",
+          "respostas": ["3dd", "d2j", "2jdk"],
+          "explicacao": "Número antes do comando: `3dd`. O vim responde `3 fewer lines`."
+        },
+        {
+          "tarefa": "Copie a linha atual.",
+          "respostas": ["yy", "Y"],
+          "explicacao": "`yy` (*yank*). `Y` faz o mesmo."
+        },
+        {
+          "tarefa": "Cole o que foi copiado **abaixo** da linha atual.",
+          "respostas": ["p"],
+          "explicacao": "`p` cola depois/abaixo; `P` cola antes/acima."
+        },
+        {
+          "tarefa": "Procure a palavra `erro` **para trás** a partir do cursor.",
+          "respostas": ["?erro"],
+          "explicacao": "`?` busca para trás, `/` para frente. Depois, `n` repete no mesmo sentido."
+        },
+        {
+          "tarefa": "Vá para a **última** linha do arquivo.",
+          "respostas": ["G", ":$"],
+          "explicacao": "`G` sozinho vai para o fim; `gg` para o início."
+        },
+        {
+          "tarefa": "Troque **todas** as ocorrências de `http` por `https` no arquivo inteiro.",
+          "respostas": [":%s/http/https/g", ":1,$s/http/https/g", ":%s|http|https|g"],
+          "explicacao": "`%` = todas as linhas; `g` = todas as ocorrências em cada linha."
+        },
+        {
+          "tarefa": "Abra uma nova linha **acima** da atual para digitar.",
+          "respostas": ["O"],
+          "explicacao": "`O` maiúsculo = acima; `o` minúsculo = abaixo."
+        },
+        {
+          "tarefa": "Mostre os números das linhas.",
+          "respostas": [":set nu", ":set number", ":se nu", ":se number"],
+          "explicacao": "`:set nonu` desliga."
+        }
+      ]
+    },
+
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: trocar `debug=true` por `debug=false`",
+      "consigna": "Você precisa editar `config.ini` no vi. Coloque as ações na ordem.",
+      "itens": [
+        "Abrir o arquivo com `vi config.ini` (o vi abre no modo normal)",
+        "Digitar `/true` e Enter para levar o cursor até a palavra",
+        "Digitar `cw` para apagar a palavra e entrar em inserção",
+        "Digitar `false`",
+        "Pressionar `Esc` para voltar ao modo normal",
+        "Digitar `:wq` e Enter para gravar e sair"
+      ],
+      "explicacao": "O ciclo de toda edição no vi: **posicionar** (normal) → **alterar** (inserção) → **Esc** → **gravar** (linha de comando). `cw` já põe você em inserção, sem precisar de `i`."
+    },
+
+    {
+      "id": "s12",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "nano: o editor sem modos",
+      "consigna": "O objetivo pede que você **conheça** o nano. Ele é o editor padrão em muitas distribuições (Debian, Ubuntu) quando nenhum `EDITOR` está definido.",
+      "blocos": [
+        {
+          "subtitulo": "A tela do nano",
+          "codigo": [
+            "  GNU nano 6.2                     notas.txt                       Modified",
+            "",
+            "primeira linha",
+            "segunda linha",
+            "terceira linha",
+            "",
+            "",
+            "                              [ Read 3 lines ]",
+            "^G Help       ^O Write Out   ^W Where Is    ^K Cut         ^T Execute     ^C Location",
+            "^X Exit       ^R Read File   ^\\ Replace     ^U Paste       ^J Justify     ^/ Go To Line"
+          ],
+          "nota": "`^` = **Ctrl** e `M-` = **Alt**. `Modified` no canto aparece quando há alteração não gravada."
+        },
+        {
+          "subtitulo": "Os atalhos que importam",
+          "tabela": {
+            "cols": ["Atalho", "Ação"],
+            "linhas": [
+              [{ "v": "`Ctrl+O`", "cor": "av" }, "gravar (*Write Out*) — pergunta o nome, Enter confirma: `[ Wrote 3 lines ]`"],
+              [{ "v": "`Ctrl+X`", "cor": "av" }, "sair; com alterações pergunta `Save modified buffer?` (Y / N / ^C)"],
+              ["`Ctrl+K`", "recortar a linha (vários seguidos acumulam)"],
+              ["`Ctrl+U`", "colar o que foi recortado"],
+              ["`Ctrl+W`", "buscar (*Where Is*)"],
+              ["`Ctrl+\\`", "buscar e substituir"],
+              ["`Ctrl+G`", "ajuda"],
+              ["`Alt+U` / `Alt+E`", "desfazer / refazer"]
+            ]
+          },
+          "aviso": "Não confunda: no nano **`Ctrl+O` grava** e **`Ctrl+X` sai**. No vi, a mesma ideia é `:w` e `:q`. Neste app, `Ctrl+W` fecharia a aba do navegador: use o botão `^W` abaixo do terminal."
+        }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "", "respostas": [":q!"], "depois": "   ← sai sem gravar", "dica": "dois-pontos, q e o que força" },
+        { "antes": "", "respostas": ["ZZ"], "depois": "   ← grava (se mudou) e sai, sem dois-pontos", "dica": "duas maiúsculas" },
+        { "antes": "", "respostas": ["dd"], "depois": "   ← apaga a linha atual", "dica": "dobre o operador de apagar" },
+        { "antes": "", "respostas": ["yy", "Y"], "depois": "   ← copia a linha atual", "dica": "yank" },
+        { "antes": "5", "respostas": ["dd"], "depois": "   ← apaga 5 linhas", "dica": "número antes do comando" },
+        { "antes": "", "respostas": ["k"], "depois": "   ← sobe uma linha", "dica": "uma das quatro teclas de movimento" },
+        { "antes": "", "respostas": ["o"], "depois": "   ← abre linha nova abaixo e entra em inserção", "dica": "open" },
+        { "antes": "", "respostas": ["A"], "depois": "   ← insere no fim da linha", "dica": "append, maiúsculo" },
+        { "antes": "", "respostas": ["/"], "depois": "erro   ← busca para frente", "dica": "o caractere da busca" },
+        { "antes": "export ", "respostas": ["EDITOR=vim", "EDITOR=vi", "EDITOR=/usr/bin/vim"], "depois": "   ← define o vim como editor padrão", "dica": "a variável que crontab -e consulta" }
+      ]
+    },
+
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — editar de verdade no vi (e um pouco de nano)",
+      "consigna": "Este terminal tem **vi/vim** e **nano** funcionando em tela cheia: ao abrir um arquivo, o teclado passa a ir para o editor. Os arquivos estão em `~/editor`. As tarefas são conferidas pelo **conteúdo gravado** — use `cat` depois para ver o resultado.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis. O vi abre no modo NORMAL.",
+      "cenario": "Cenário: você está em ~ como o usuário aluno. Comece com `cd editor`. Complete as 8 tarefas abaixo.",
+      "tarefas": [
+        {
+          "enunciado": "No `vi`, apague de `lista.txt` a linha **duplicada** `banana` (a segunda, linha 5) e grave.",
+          "dica": "`vi lista.txt`, `5G` (ou `:5`), `dd`, `:wq`",
+          "resposta": "vi lista.txt  →  5G  dd  :wq",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/editor/lista.txt", "valor": "abacaxi\nbanana\nlaranja\nuva\npera\n" },
+            { "tipo": "comando", "padrao": "^(sudo\\s+)?(vi|vim)\\s+(\\S*/)?lista\\.txt" }
+          ]
+        },
+        {
+          "enunciado": "Em `config.ini`, troque `debug=true` por `debug=false`.",
+          "dica": "`/true` para achar, `cw` para trocar a palavra, `Esc`, `:wq`",
+          "resposta": "vi config.ini  →  /true  cwfalse  Esc  :wq",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/editor/config.ini", "contem": "debug=false\n", "naoContem": "true" },
+            { "tipo": "comando", "padrao": "^(sudo\\s+)?(vi|vim)\\s+(\\S*/)?config\\.ini" }
+          ]
+        },
+        {
+          "enunciado": "Ainda em `config.ini`, acrescente uma **última linha** `timeout=30`.",
+          "dica": "`G` vai à última linha e `o` abre uma nova abaixo",
+          "resposta": "vi config.ini  →  G  otimeout=30  Esc  ZZ",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/editor/config.ini", "contem": "\ntimeout=30\n" }]
+        },
+        {
+          "enunciado": "Em `frases.txt`, **copie** a primeira linha e cole uma cópia no **fim** do arquivo.",
+          "dica": "`yy` na linha 1, `G`, `p`",
+          "resposta": "vi frases.txt  →  yy  G  p  :wq",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/editor/frases.txt", "valor": "o vi tem modos\nesc volta ao modo normal\ndois-pontos abre a linha de comando\no vi tem modos\n" }]
+        },
+        {
+          "enunciado": "Em `poema.txt`, troque **todas** as ocorrências de `sao` por `SAO` com um único comando de linha.",
+          "dica": "`:%s/…/…/g`",
+          "resposta": "vi poema.txt  →  :%s/sao/SAO/g  :wq",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/editor/poema.txt", "valor": "rosas SAO vermelhas\nvioletas SAO azuis\no vim e modal\ne o nano nao\n" }]
+        },
+        {
+          "enunciado": "Abra `rascunho.txt`, apague **todas** as linhas e então **saia sem gravar** — o arquivo tem de continuar intacto.",
+          "dica": "`dG` apaga até o fim; `:q` vai reclamar (`E37`)… force a saída",
+          "resposta": "vi rascunho.txt  →  dG  :q!",
+          "verificacoes": [
+            { "tipo": "editor", "caminho": "/home/aluno/editor/rascunho.txt", "descartou": true },
+            { "tipo": "arquivo", "caminho": "/home/aluno/editor/rascunho.txt", "valor": "nao apague este arquivo\nele precisa continuar igual\n" }
+          ]
+        },
+        {
+          "enunciado": "Abra `leiame.txt` em **somente leitura** (`view` ou `vi -R`), apague a última linha (`LINHA OBSOLETA`) e grave **forçando**.",
+          "dica": "`:w` vai dar `E45`; o `!` resolve",
+          "resposta": "view leiame.txt  →  G  dd  :w!  :q",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/editor/leiame.txt", "valor": "instrucoes do servidor\nreiniciar toda segunda\n" },
+            { "tipo": "comando", "padrao": "^(view|vim?\\s+-R)\\s" }
+          ]
+        },
+        {
+          "enunciado": "Com o **nano**, crie `nota.txt` contendo a linha `lembrar do backup` e saia gravando.",
+          "dica": "digite o texto; `Ctrl+X`, `Y`, Enter (ou `Ctrl+O`, Enter e depois `Ctrl+X`)",
+          "resposta": "nano nota.txt  →  lembrar do backup  ^X  Y  Enter",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/editor/nota.txt", "valor": "lembrar do backup\n" },
+            { "tipo": "editor", "caminho": "/home/aluno/editor/nota.txt", "editor": "nano" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.8",
+      "consigna": "Uma alternativa correta por questão. Mire 80% ou mais.",
+      "questoes": [
+        {
+          "pergunta": "Em que modo o `vi` está logo depois de abrir um arquivo?",
+          "opcoes": ["Inserção", "Normal (comando)", "Linha de comando (ex)", "Visual"],
+          "resposta": 1,
+          "explicacao": "O vi sempre abre no modo normal. Para digitar texto é preciso `i`, `a`, `o` etc."
+        },
+        {
+          "pergunta": "Qual comando sai do vi **sem gravar** as alterações?",
+          "opcoes": ["`:q`", "`:wq`", "`:q!`", "`ZZ`"],
+          "resposta": 2,
+          "explicacao": "`:q!` descarta. `:q` recusa com `E37` se houver alteração; `:wq` e `ZZ` gravam."
+        },
+        {
+          "pergunta": "Qual a diferença entre `:wq` e `ZZ`?",
+          "opcoes": [
+            "Nenhuma: os dois sempre gravam e saem",
+            "`ZZ` grava só se o arquivo foi alterado; `:wq` grava sempre",
+            "`ZZ` sai sem gravar",
+            "`ZZ` só funciona no vim, não no vi"
+          ],
+          "resposta": 1,
+          "explicacao": "`ZZ` equivale a `:x`: só grava se houve alteração. Para a prova, os dois \"gravam e saem\"; a sutileza é essa."
+        },
+        {
+          "pergunta": "No modo normal, qual tecla move o cursor uma linha para **baixo**?",
+          "opcoes": ["`h`", "`j`", "`k`", "`l`"],
+          "resposta": 1,
+          "explicacao": "`h` esquerda, `j` baixo, `k` cima, `l` direita."
+        },
+        {
+          "pergunta": "Qual sequência apaga 3 linhas a partir da linha do cursor?",
+          "opcoes": ["`d3`", "`3dd`", "`:3d`", "`3x`"],
+          "resposta": 1,
+          "explicacao": "Contagem + `dd`. `:3d` apagaria só a linha 3; `3x` apaga três caracteres."
+        },
+        {
+          "pergunta": "Você copiou uma linha com `yy`. Qual tecla a cola **acima** da linha atual?",
+          "opcoes": ["`p`", "`P`", "`u`", "`y`"],
+          "resposta": 1,
+          "explicacao": "`P` = antes/acima; `p` = depois/abaixo."
+        },
+        {
+          "pergunta": "Depois de buscar com `?porta`, o que a tecla `n` faz?",
+          "opcoes": [
+            "Procura `porta` para frente",
+            "Procura `porta` para trás",
+            "Vai para a próxima linha",
+            "Abre uma nova busca"
+          ],
+          "resposta": 1,
+          "explicacao": "`n` repete a busca **no mesmo sentido**: a última foi `?` (para trás). `N` inverteria."
+        },
+        {
+          "pergunta": "Um usuário comum abriu `/etc/hosts` no vi, alterou e digitou `:w!`. O que acontece?",
+          "opcoes": [
+            "O arquivo é gravado, porque `!` força",
+            "Erro `E212: Can't open file for writing`: o `!` não vence permissões do sistema",
+            "O vi grava uma cópia em `/tmp`",
+            "O vi pede a senha do root"
+          ],
+          "resposta": 1,
+          "explicacao": "O `!` só ignora proteções do próprio vim (como `readonly`). Sem permissão no sistema, é preciso `sudo vi` (ou `sudoedit`)."
+        },
+        {
+          "pergunta": "Qual comando do modo normal apaga do cursor até o fim da palavra e já entra em inserção?",
+          "opcoes": ["`dw`", "`cw`", "`yw`", "`rw`"],
+          "resposta": 1,
+          "explicacao": "`c` = change (apaga + insere). `dw` só apaga; `yw` copia; `r` troca um único caractere."
+        },
+        {
+          "pergunta": "Como fazer `crontab -e` e outros programas abrirem o vim por padrão para o seu usuário?",
+          "opcoes": [
+            "`export EDITOR=vim` (no `~/.bashrc` para ser permanente)",
+            "`alias vi=vim`",
+            "`set editor=vim`",
+            "Editar `/etc/vimrc`"
+          ],
+          "resposta": 0,
+          "explicacao": "Os programas consultam `VISUAL`/`EDITOR`. Um alias só muda o que **você** digita no shell."
+        },
+        {
+          "pergunta": "No nano, qual atalho grava o arquivo sem sair?",
+          "opcoes": ["`Ctrl+S`", "`Ctrl+O`", "`Ctrl+X`", "`Ctrl+W`"],
+          "resposta": 1,
+          "explicacao": "`Ctrl+O` = *Write Out*. `Ctrl+X` sai (perguntando se grava). `Ctrl+W` busca. (Versões recentes também aceitam `Ctrl+S`, mas a resposta clássica é `Ctrl+O`.)"
+        }
+      ]
+    },
+
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda de cabeça e só depois abra o gabarito.",
+      "roteiro": [
+        "Quais são os três modos do vi, como se entra em cada um e como se volta ao normal?",
+        "Qual a diferença entre `:q`, `:q!`, `:wq`, `ZZ` e `:w!`?",
+        "Como mover uma linha para baixo de outra usando só `d` e `p`? Por que funciona?",
+        "Qual a diferença entre `i`, `a`, `o` e as versões maiúsculas `I`, `A`, `O`?",
+        "Como definir o editor padrão de um usuário?"
+      ],
+      "minPalavras": 60,
+      "gabarito": [
+        "Normal (o vi abre nele), inserção (`i a o I A O c s`) e linha de comando (`:`, e as buscas `/` `?`). `Esc` volta ao normal.",
+        "`:q` sai se não houver alteração (senão `E37`); `:q!` sai descartando; `:wq` grava sempre e sai; `ZZ` (= `:x`) grava só se mudou e sai; `:w!` grava forçando (vence `readonly`, não permissões).",
+        "`dd` recorta a linha para o registrador e o cursor cai na seguinte; `p` cola **abaixo** da linha do cursor. Apagar no vi é recortar.",
+        "`i` antes do cursor, `a` depois, `o` linha nova abaixo; `I` início da linha, `A` fim da linha, `O` linha nova acima.",
+        "`export EDITOR=vim` (e/ou `VISUAL`) no `~/.bashrc`. No Debian/Ubuntu também `select-editor` ou `update-alternatives --config editor`."
+      ]
+    },
+
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "vi abre no modo normal",
+        "Esc volta ao normal",
+        "h j k l (j desce, k sobe)",
+        "w b e 0 $",
+        "gg G 5G :5",
+        "/ ? n N",
+        "i a o",
+        "I A O",
+        "cw cc C r",
+        "dd 3dd dw D x",
+        "yy Y yw",
+        "p × P",
+        "apagar = recortar (ddp)",
+        "u e Ctrl+R",
+        ":w :q :wq",
+        ":q! e ZQ",
+        "ZZ = :x",
+        ":w! × permissões",
+        "E37 / E45 / E212",
+        "view e vi -R",
+        ":set nu",
+        ":%s/a/b/g",
+        "nano: ^O grava, ^X sai",
+        "nano: ^K ^U ^W",
+        "EDITOR e VISUAL",
+        "emacs e vim: o que são"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1173 @@
+{
+  "id": "102.1",
+  "titulo": "Design hard disk layout",
+  "peso": 2,
+  "utilitarios": [
+    "/ (root)",
+    "/var",
+    "/home",
+    "/boot",
+    "/boot/efi",
+    "swap",
+    "LVM",
+    "mount points"
+  ],
+  "objetivos": [
+    "Alocar sistemas de arquivos e espaço de swap em partições ou discos separados",
+    "Ajustar o projeto ao uso pretendido do sistema",
+    "Garantir que a partição /boot atenda aos requisitos da arquitetura de hardware para o boot",
+    "Conhecer as características básicas do LVM"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Layout de disco: o que separar e por quê",
+      "consigna": "\"Projetar o layout do disco\" é decidir **quais diretórios ganham partição (ou volume) própria** e de que tamanho. Não há resposta única, mas há regras que a prova cobra.",
+      "resumo": "O mínimo é **`/` + swap** (e, em UEFI, a partição EFI em `/boot/efi`). Separa-se um diretório para **isolar crescimento** (`/var`, `/home`, `/tmp`), **facilitar reinstalação** (`/home`), **aplicar opções de montagem** (`noexec`, `nosuid`) ou porque o **boot exige** (`/boot`). `/etc`, `/bin`, `/sbin`, `/lib` e `/dev` têm de ficar na **mesma partição que `/`**.",
+      "blocos": [
+        {
+          "subtitulo": "Ponto de montagem",
+          "texto": "Cada partição ou volume com sistema de arquivos é \"pendurado\" num **diretório** da árvore única — o **ponto de montagem** (*mount point*). O diretório precisa existir antes (`mkdir`) e, se tiver conteúdo, esse conteúdo fica **escondido** (não apagado) enquanto houver algo montado nele. A partição raiz é montada em `/` pelo kernel no boot; as outras, pelo `/etc/fstab`.",
+          "codigo": [
+            "$ lsblk",
+            "NAME   MAJ:MIN RM SIZE RO TYPE MOUNTPOINTS",
+            "sda      8:0    0  40G  0 disk",
+            "├─sda1   8:1    0 512M  0 part /boot/efi",
+            "└─sda2   8:2    0  30G  0 part /",
+            "sdb      8:16   0  20G  0 disk",
+            "├─sdb1   8:17   0   2G  0 part [SWAP]",
+            "└─sdb2   8:18   0  18G  0 part",
+            "  ├─dados-home 253:0 0 12G 0 lvm  /home",
+            "  └─dados-var  253:1 0  6G 0 lvm  /var"
+          ]
+        },
+        {
+          "subtitulo": "Por que separar cada um",
+          "tabela": {
+            "cols": [
+              "Diretório",
+              "Motivo para ter partição própria",
+              "Tamanho típico"
+            ],
+            "linhas": [
+              [
+                "`/`",
+                "obrigatório; contém `/etc /bin /sbin /lib /dev`",
+                "20–50 GiB num desktop/servidor comum"
+              ],
+              [
+                "`/boot`",
+                "o carregador precisa ler o kernel antes de LVM/RAID/criptografia estarem ativos",
+                "~1 GiB (vários kernels + initramfs)"
+              ],
+              [
+                "`/boot/efi`",
+                "**ESP** obrigatória em UEFI: FAT32, lida pelo firmware",
+                "100–550 MiB (comum: 512 MiB)"
+              ],
+              [
+                "swap",
+                "memória virtual; área de hibernação",
+                "ver ficha de swap"
+              ],
+              [
+                "`/home`",
+                "dados dos usuários sobrevivem à reinstalação; cota; um usuário não enche o `/`",
+                "o resto do disco num desktop"
+              ],
+              [
+                "`/var`",
+                "logs, filas, cache e bancos **crescem**: se enchem, não derrubam o `/`",
+                "grande em servidores (web, e-mail, banco)"
+              ],
+              [
+                "`/tmp`",
+                "isolar e montar com `noexec,nosuid`; ou tmpfs na RAM",
+                "1–5 GiB"
+              ],
+              [
+                "`/opt`, `/srv`",
+                "aplicações de terceiros / dados servidos",
+                "conforme o uso"
+              ]
+            ]
+          },
+          "aviso": "**Nunca** em partição separada: `/etc`, `/bin`, `/sbin`, `/lib`, `/dev`. O sistema precisa deles **antes** de montar as outras partições (o `mount` está em `/bin`, o `fstab` está em `/etc`)."
+        },
+        {
+          "subtitulo": "Servidor × desktop",
+          "texto": "Num **desktop**, o layout comum é `/boot/efi` + `/` + swap (ou arquivo de swap) + às vezes `/home`. Num **servidor**, separa-se o que pode encher: `/var` (ou `/var/log`, `/var/lib/mysql`), `/home`, `/tmp`, `/srv` — de preferência em **LVM**, para poder crescer depois sem reparticionar.",
+          "nota": "A prova pergunta o **motivo**: \"por que colocar `/var` em partição separada?\" → para que logs ou filas crescendo não encham o `/` e derrubem o sistema."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "/boot, /boot/efi: BIOS × UEFI, MBR × GPT",
+      "consigna": "A forma de dar boot decide quais partições especiais o disco precisa.",
+      "resumo": "**UEFI** exige a **ESP** (*EFI System Partition*): FAT32 (vfat), tipo `EF00`/\"EFI System\", montada em **`/boot/efi`**, ~100–550 MiB. **BIOS + MBR**: o GRUB vai no MBR e no espaço antes da 1ª partição. **BIOS + GPT**: precisa de uma **BIOS boot partition** (~1 MiB, `EF02`, sem sistema de arquivos). `/boot` separado é necessário quando `/` está em LVM criptografado, RAID ou um fs que o carregador não lê.",
+      "blocos": [
+        {
+          "subtitulo": "As combinações",
+          "tabela": {
+            "cols": [
+              "Firmware",
+              "Tabela",
+              "O que o disco precisa"
+            ],
+            "linhas": [
+              [
+                "BIOS",
+                "MBR (dos)",
+                "GRUB no MBR (446 bytes) + lacuna após o setor 0"
+              ],
+              [
+                "BIOS",
+                "GPT",
+                "partição **BIOS boot** de ~1 MiB (`EF02`) para o GRUB"
+              ],
+              [
+                "UEFI",
+                "GPT",
+                "partição **ESP** FAT32 em `/boot/efi`"
+              ],
+              [
+                "UEFI",
+                "MBR",
+                "possível: ESP com tipo `ef`"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "A ESP de perto",
+          "codigo": [
+            "$ lsblk -f /dev/sda",
+            "NAME   FSTYPE FSVER LABEL UUID                                 FSAVAIL FSUSE% MOUNTPOINTS",
+            "sda",
+            "├─sda1 vfat   FAT32       4A1C-77E2                             505.8M     2% /boot/efi",
+            "└─sda2 ext4   1.0         2d4f…                                  23.5G    16% /",
+            "$ grep efi /etc/fstab",
+            "UUID=4A1C-77E2  /boot/efi  vfat  umask=0077  0  1"
+          ],
+          "aviso": "A ESP é **vfat**, não ext4: o firmware UEFI só lê FAT. Ela fica em `/boot/efi` (dentro de `/boot`), e os arquivos `.efi` do GRUB ficam em `/boot/efi/EFI/ubuntu/`."
+        },
+        {
+          "subtitulo": "Limites do MBR que a prova cobra",
+          "tabela": {
+            "cols": [
+              "",
+              "MBR (dos)",
+              "GPT"
+            ],
+            "linhas": [
+              [
+                "Partições",
+                "4 primárias (ou 3 + 1 estendida com lógicas)",
+                "128 por padrão"
+              ],
+              [
+                "Tamanho máximo do disco",
+                "2 TiB",
+                "8 ZiB"
+              ],
+              [
+                "Cópia de segurança da tabela",
+                "não",
+                "sim (no fim do disco)"
+              ]
+            ]
+          },
+          "nota": "Por isso discos com mais de 2 TiB **exigem GPT**. Detalhes de criar partições estão no objetivo 104.1."
+        },
+        {
+          "subtitulo": "/boot separado e o LVM",
+          "texto": "Se `/` está num **LV** (ou em RAID por software, ou criptografado), o carregador precisa achar o kernel e o initramfs num lugar que ele saiba ler sem ajuda: por isso se cria **`/boot` como partição comum** (ext4) fora do LVM. O initramfs então ativa o LVM e monta o `/`.",
+          "nota": "O GRUB 2 moderno até lê LVM, mas a prática padrão — e a resposta da prova — é **`/boot` fora do LVM**."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "swap: partição ou arquivo, e de que tamanho",
+      "consigna": "A swap é a área em disco para onde o kernel move páginas de memória pouco usadas. Ela também guarda a imagem da memória na **hibernação**.",
+      "resumo": "Pode ser **partição** (tipo `82` / \"Linux swap\") ou **arquivo** (`/swap.img`). Prepara-se com **`mkswap`** e ativa-se com **`swapon`** (permanente: linha `swap` no fstab). Tamanho: a regra antiga era **2× a RAM**; hoje, algo como RAM ≤ 2 GiB → 2× RAM; RAM maior → uns poucos GiB; **para hibernar, no mínimo o tamanho da RAM**.",
+      "blocos": [
+        {
+          "subtitulo": "Ver e ativar",
+          "codigo": [
+            "$ swapon --show",
+            "NAME      TYPE      SIZE USED PRIO",
+            "/swap.img file        2G   0B   -2",
+            "$ sudo mkswap /dev/sdb1",
+            "Setting up swapspace version 1, size = 2 GiB (2147479552 bytes)",
+            "no label, UUID=9de16f2a-79ec-4323-b99b-1d052a78fec6",
+            "$ sudo swapon /dev/sdb1",
+            "$ swapon --show",
+            "NAME      TYPE      SIZE USED PRIO",
+            "/swap.img file        2G   0B   -2",
+            "/dev/sdb1 partition   2G   0B   -3",
+            "$ free -h            # a linha Swap: soma todas"
+          ],
+          "nota": "Linha no `/etc/fstab`: `UUID=9de16f2a-…  none  swap  sw  0  0` — ponto de montagem **`none`** (a swap não é montada num diretório)."
+        },
+        {
+          "subtitulo": "Várias áreas",
+          "texto": "Pode haver várias áreas de swap ao mesmo tempo; a de **maior prioridade** (`PRIO`, `swapon -p`) é usada primeiro, e áreas com a mesma prioridade são usadas em paralelo (como um RAID 0). Por isso é comum espalhar a swap por discos diferentes.",
+          "aviso": "Swap **não** é ext4 nem é montada: `mount /dev/sdb1 /mnt` numa swap dá *wrong fs type*. O teste correto é `swapon --show` ou `cat /proc/swaps`."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "`/etc` pode ficar numa partição separada de `/`.",
+          "resposta": false,
+          "justif": "É lido antes de montar as outras partições (o próprio fstab está lá)."
+        },
+        {
+          "frase": "Colocar `/var` numa partição própria evita que logs enchendo derrubem o sistema.",
+          "resposta": true,
+          "justif": "É o motivo clássico."
+        },
+        {
+          "frase": "Num sistema UEFI, a partição EFI é formatada em ext4 e montada em `/boot`.",
+          "resposta": false,
+          "justif": "FAT32 (vfat), montada em `/boot/efi`."
+        },
+        {
+          "frase": "A partição de swap é montada num diretório como `/swap`.",
+          "resposta": false,
+          "justif": "No fstab o ponto de montagem é `none`; ativa-se com `swapon`."
+        },
+        {
+          "frase": "Para hibernar, a swap precisa ter pelo menos o tamanho da RAM.",
+          "resposta": true,
+          "justif": "A imagem da memória é gravada nela."
+        },
+        {
+          "frase": "Um disco de 4 TiB pode usar tabela MBR aproveitando todo o espaço.",
+          "resposta": false,
+          "justif": "MBR endereça até 2 TiB: GPT."
+        },
+        {
+          "frase": "No LVM, um VG pode juntar vários discos físicos.",
+          "resposta": true,
+          "justif": "Um VG é formado por um ou mais PVs."
+        },
+        {
+          "frase": "Depois de `lvextend -L +5G`, sem mais nada, o `df` já mostra o espaço novo.",
+          "resposta": false,
+          "justif": "O sistema de arquivos não cresceu: falta `resize2fs` (ou usar `lvextend -r`)."
+        },
+        {
+          "frase": "`/home` separado permite reinstalar o sistema sem perder os dados dos usuários.",
+          "resposta": true,
+          "justif": "Basta não formatar essa partição na reinstalação."
+        },
+        {
+          "frase": "É recomendável manter `/boot` fora do LVM.",
+          "resposta": true,
+          "justif": "O carregador lê o kernel antes de o LVM estar ativo."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Pode ter partição própria?",
+      "consigna": "Classifique cada diretório.",
+      "baldes": [
+        {
+          "id": "sim",
+          "rotulo": "Pode (e às vezes deve) ser separado"
+        },
+        {
+          "id": "nao",
+          "rotulo": "Tem de ficar na partição de /"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "/home",
+          "balde": "sim",
+          "explicacao": "dados dos usuários"
+        },
+        {
+          "texto": "/var",
+          "balde": "sim",
+          "explicacao": "cresce"
+        },
+        {
+          "texto": "/tmp",
+          "balde": "sim",
+          "explicacao": "isolar, noexec, ou tmpfs"
+        },
+        {
+          "texto": "/boot",
+          "balde": "sim",
+          "explicacao": "fora do LVM/RAID"
+        },
+        {
+          "texto": "/boot/efi",
+          "balde": "sim",
+          "explicacao": "a ESP é obrigatoriamente separada"
+        },
+        {
+          "texto": "/opt",
+          "balde": "sim",
+          "explicacao": "aplicações de terceiros"
+        },
+        {
+          "texto": "/srv",
+          "balde": "sim",
+          "explicacao": "dados servidos"
+        },
+        {
+          "texto": "/etc",
+          "balde": "nao",
+          "explicacao": "fstab e configuração do boot"
+        },
+        {
+          "texto": "/bin",
+          "balde": "nao",
+          "explicacao": "mount, sh"
+        },
+        {
+          "texto": "/sbin",
+          "balde": "nao",
+          "explicacao": "init, fsck"
+        },
+        {
+          "texto": "/lib",
+          "balde": "nao",
+          "explicacao": "bibliotecas e módulos do kernel"
+        },
+        {
+          "texto": "/dev",
+          "balde": "nao",
+          "explicacao": "dispositivos (devtmpfs, criado pelo kernel)"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Situação → decisão de layout",
+      "consigna": "Ligue cada necessidade à decisão de particionamento que a resolve.",
+      "rotuloEsquerda": "Necessidade",
+      "rotuloDireita": "Decisão",
+      "pares": [
+        {
+          "esquerda": "servidor de e-mail com filas enormes",
+          "direita": "/var separado"
+        },
+        {
+          "esquerda": "reinstalar a distribuição sem perder documentos",
+          "direita": "/home separado"
+        },
+        {
+          "esquerda": "impedir execução de binários em temporários",
+          "direita": "/tmp separado com noexec"
+        },
+        {
+          "esquerda": "máquina com firmware UEFI",
+          "direita": "ESP FAT32 em /boot/efi"
+        },
+        {
+          "esquerda": "/ dentro de um LV criptografado",
+          "direita": "/boot como partição comum"
+        },
+        {
+          "esquerda": "notebook que hiberna, 16 GiB de RAM",
+          "direita": "swap de pelo menos 16 GiB"
+        },
+        {
+          "esquerda": "disco de 6 TiB",
+          "direita": "tabela GPT"
+        },
+        {
+          "esquerda": "aumentar partições depois sem reparticionar",
+          "direita": "usar LVM"
+        },
+        {
+          "esquerda": "BIOS antigo com disco GPT",
+          "direita": "partição BIOS boot de 1 MiB"
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "LVM: PV → VG → LV",
+      "consigna": "O **Logical Volume Manager** põe uma camada entre os discos e os sistemas de arquivos. Em vez de partições fixas, você tem um \"bolo\" de espaço do qual tira volumes — e pode aumentá-los depois, até com discos novos.",
+      "resumo": "**PV** (*physical volume*): partição ou disco inicializado com `pvcreate`. **VG** (*volume group*): junta PVs (`vgcreate`, `vgextend`). **LV** (*logical volume*): o \"partição virtual\" tirada do VG (`lvcreate`), onde vai o sistema de arquivos. A unidade de alocação é o **PE** (*physical extent*, 4 MiB por padrão). Dispositivo: **`/dev/VG/LV`** ou **`/dev/mapper/VG-LV`**.",
+      "blocos": [
+        {
+          "subtitulo": "As camadas",
+          "codigo": [
+            "  /home (ext4)        /var (ext4)          ← sistemas de arquivos",
+            "  ┌──────────┐        ┌──────────┐",
+            "  │ LV home  │        │  LV var  │          ← lvcreate",
+            "  └──────────┴────────┴──────────┘",
+            "  │        VG \"dados\" (28 GiB)     │        ← vgcreate / vgextend",
+            "  ├────────────────────┬───────────┤",
+            "  │   PV /dev/sdb2     │ PV /dev/sdc│      ← pvcreate",
+            "  └────────────────────┴───────────┘"
+          ],
+          "tabela": {
+            "cols": [
+              "Camada",
+              "Criar",
+              "Listar",
+              "Detalhar"
+            ],
+            "linhas": [
+              [
+                "PV",
+                "`pvcreate /dev/sdb2`",
+                "`pvs`",
+                "`pvdisplay`"
+              ],
+              [
+                "VG",
+                "`vgcreate dados /dev/sdb2`",
+                "`vgs`",
+                "`vgdisplay`"
+              ],
+              [
+                "LV",
+                "`lvcreate -L 8G -n home dados`",
+                "`lvs`",
+                "`lvdisplay`"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Criando, na ordem",
+          "codigo": [
+            "$ sudo pvcreate /dev/sdb2",
+            "  Physical volume \"/dev/sdb2\" successfully created.",
+            "$ sudo vgcreate dados /dev/sdb2",
+            "  Volume group \"dados\" successfully created",
+            "$ sudo lvcreate -L 8G -n home dados",
+            "  Logical volume \"home\" created.",
+            "$ sudo lvs",
+            "  LV   VG    Attr       LSize Pool Origin Data%  Meta%  Move Log Cpy%Sync Convert",
+            "  home dados -wi-a----- 8.00g",
+            "$ sudo mkfs.ext4 /dev/dados/home",
+            "$ sudo mount /dev/dados/home /home"
+          ],
+          "nota": "`-L` = tamanho (`8G`, `500M`); `-l` = número de extents ou porcentagem (`-l 100%FREE` = todo o espaço livre do VG); `-n` = nome. O `<` em `<18.00g` significa \"um pouco menos que\": o PV perde espaço para metadados."
+        },
+        {
+          "subtitulo": "Crescer: a pegadinha do sistema de arquivos",
+          "codigo": [
+            "$ sudo vgextend dados /dev/sdc                 # disco novo no VG",
+            "  Physical volume \"/dev/sdc\" successfully created.",
+            "  Volume group \"dados\" successfully extended",
+            "$ sudo lvextend -L +4G /dev/dados/home",
+            "  Size of logical volume dados/home changed from 8.00 GiB (2048 extents) to 12.00 GiB (3072 extents).",
+            "  Logical volume dados/home successfully resized.",
+            "$ df -h /home",
+            "Filesystem              Size  Used Avail Use% Mounted on",
+            "/dev/mapper/dados-home  7.8G   28K  7.4G   1% /home        ← ainda 8G!",
+            "$ sudo resize2fs /dev/dados/home",
+            "The filesystem on /dev/mapper/dados-home is now 3145728 (4k) blocks long.",
+            "$ df -h /home",
+            "/dev/mapper/dados-home   12G   28K   12G   1% /home"
+          ],
+          "aviso": "Aumentar o LV **não** aumenta o sistema de arquivos. Ou rode `resize2fs` (ext) / `xfs_growfs` (XFS) depois, ou use **`lvextend -r`** (`--resizefs`), que faz os dois. ext4 e XFS crescem **montados**; **XFS não encolhe**."
+        },
+        {
+          "subtitulo": "Vantagens e cuidados",
+          "texto": "Vantagens: redimensionar volumes sem reparticionar; juntar vários discos num só volume; **snapshots** (cópia instantânea para backup); mover dados entre discos com o sistema no ar (`pvmove`). Cuidados: um VG espalhado por vários discos sem RAID perde dados se **qualquer** disco falhar; `/boot` fica fora; a partição do PV deve ter tipo **Linux LVM** (`8e` no MBR, `8E00` no gdisk) — não é obrigatório, mas é a convenção.",
+          "nota": "No `mount` e no `df` o LV aparece sempre como **`/dev/mapper/dados-home`**, mesmo se você montou por `/dev/dados/home` (os dois são links para `/dev/dm-0`)."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: do disco vazio ao /var montado em LVM",
+      "consigna": "Ponha os passos na ordem em que precisam ser executados.",
+      "itens": [
+        "Criar a partição tipo Linux LVM (fdisk/gdisk)",
+        "`pvcreate /dev/sdb2`",
+        "`vgcreate dados /dev/sdb2`",
+        "`lvcreate -L 10G -n var dados`",
+        "`mkfs.ext4 /dev/dados/var`",
+        "Copiar o conteúdo atual de /var para o volume novo (montado temporariamente)",
+        "Adicionar `/dev/mapper/dados-var /var ext4 defaults 0 2` ao /etc/fstab",
+        "`mount /var` (ou reiniciar)"
+      ],
+      "explicacao": "Disco → PV → VG → LV → sistema de arquivos → dados → fstab → montagem. Migrar `/var` sem copiar antes deixaria o sistema com um /var vazio."
+    },
+    {
+      "id": "s9",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base na saída mostrada.",
+      "itens": [
+        {
+          "enunciado": "Em que diretório está montada a partição EFI? (só o caminho)",
+          "contexto": [
+            "NAME   SIZE TYPE MOUNTPOINTS",
+            "sda     40G disk",
+            "├─sda1 512M part /boot/efi",
+            "├─sda2   1G part /boot",
+            "└─sda3  38G part /"
+          ],
+          "linhas": "$ lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS",
+          "respostas": [
+            "/boot/efi"
+          ],
+          "explicacao": "512 MiB, a ESP."
+        },
+        {
+          "enunciado": "Quantos PVs formam o VG `dados`? (número)",
+          "contexto": [
+            "  VG    #PV #LV #SN Attr   VSize   VFree",
+            "  dados   2   2   0 wz--n- <27.99g <9.99g"
+          ],
+          "linhas": "$ sudo vgs",
+          "respostas": [
+            "2"
+          ],
+          "explicacao": "Coluna `#PV`."
+        },
+        {
+          "enunciado": "Qual o caminho em /dev/mapper do LV `home` do VG `dados`?",
+          "contexto": [
+            "  LV   VG    Attr       LSize",
+            "  home dados -wi-a----- 12.00g"
+          ],
+          "linhas": "$ sudo lvs",
+          "respostas": [
+            "/dev/mapper/dados-home"
+          ],
+          "explicacao": "VG-LV."
+        },
+        {
+          "enunciado": "Depois de `lvextend -L +4G /dev/dados/home` (era 8G), sem mais nada, qual tamanho o `df -h` mostra? (ex.: 12G)",
+          "contexto": [
+            "O ext4 foi criado com o LV de 8 GiB."
+          ],
+          "linhas": "$ df -h /home",
+          "respostas": [
+            "7.8G",
+            "8G",
+            "7,8G"
+          ],
+          "explicacao": "O sistema de arquivos não cresceu: falta resize2fs."
+        },
+        {
+          "enunciado": "Qual o ponto de montagem (2º campo) de uma swap no fstab?",
+          "contexto": [
+            "UUID=9de16f2a-79ec-4323-b99b-1d052a78fec6  ???  swap  sw  0  0"
+          ],
+          "linhas": "$ grep swap /etc/fstab",
+          "respostas": [
+            "none"
+          ],
+          "explicacao": "A swap não é montada num diretório."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "pvcreate"
+          ],
+          "depois": " /dev/sdb2",
+          "dica": "inicializa o volume físico"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "vgcreate"
+          ],
+          "depois": " dados /dev/sdb2",
+          "dica": "cria o grupo"
+        },
+        {
+          "antes": "sudo lvcreate ",
+          "respostas": [
+            "-L"
+          ],
+          "depois": " 8G -n home dados",
+          "dica": "tamanho"
+        },
+        {
+          "antes": "sudo lvcreate -L 8G ",
+          "respostas": [
+            "-n"
+          ],
+          "depois": " home dados",
+          "dica": "nome do LV"
+        },
+        {
+          "antes": "sudo lvcreate -l ",
+          "respostas": [
+            "100%FREE"
+          ],
+          "depois": " -n var dados",
+          "dica": "todo o espaço livre"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "vgextend"
+          ],
+          "depois": " dados /dev/sdc",
+          "dica": "disco novo no VG"
+        },
+        {
+          "antes": "sudo lvextend ",
+          "respostas": [
+            "-r",
+            "--resizefs"
+          ],
+          "depois": " -L +5G /dev/dados/home",
+          "dica": "crescer o fs junto"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "resize2fs"
+          ],
+          "depois": " /dev/dados/home",
+          "dica": "crescer o ext4 depois do lvextend"
+        },
+        {
+          "antes": "sudo mkfs.ext4 /dev/",
+          "respostas": [
+            "dados/home",
+            "mapper/dados-home"
+          ],
+          "depois": "",
+          "dica": "o LV home do VG dados"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "mkswap"
+          ],
+          "depois": " /dev/sdb1",
+          "dica": "prepara a área de swap"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "swapon"
+          ],
+          "depois": " /dev/sdb1",
+          "dica": "ativa a swap"
+        },
+        {
+          "antes": "UUID=4A1C-77E2  /boot/efi  ",
+          "respostas": [
+            "vfat"
+          ],
+          "depois": "  umask=0077  0  1",
+          "dica": "tipo do fs da ESP"
+        },
+        {
+          "antes": "UUID=9de1…  ",
+          "respostas": [
+            "none"
+          ],
+          "depois": "  swap  sw  0  0",
+          "dica": "ponto de montagem da swap"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo, como na prova (pode usar `sudo` ou não).",
+      "itens": [
+        {
+          "tarefa": "Inicialize `/dev/sdb2` como volume físico do LVM.",
+          "respostas": [
+            "pvcreate /dev/sdb2",
+            "sudo pvcreate /dev/sdb2"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Crie o VG `sistema` com `/dev/sdb2` e `/dev/sdc1`.",
+          "respostas": [
+            "vgcreate sistema /dev/sdb2 /dev/sdc1",
+            "sudo vgcreate sistema /dev/sdb2 /dev/sdc1"
+          ],
+          "explicacao": "Nome do VG primeiro, depois os PVs."
+        },
+        {
+          "tarefa": "Crie no VG `sistema` um LV de 20 GiB chamado `var`.",
+          "respostas": [
+            "lvcreate -L 20G -n var sistema",
+            "sudo lvcreate -L 20G -n var sistema",
+            "lvcreate -n var -L 20G sistema",
+            "sudo lvcreate -n var -L 20G sistema",
+            "lvcreate --size 20G --name var sistema"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Crie no VG `sistema` o LV `home` com todo o espaço livre restante.",
+          "respostas": [
+            "lvcreate -l 100%FREE -n home sistema",
+            "sudo lvcreate -l 100%FREE -n home sistema",
+            "lvcreate -n home -l 100%FREE sistema",
+            "sudo lvcreate -n home -l 100%FREE sistema"
+          ],
+          "explicacao": "`-l` (minúsculo) com porcentagem."
+        },
+        {
+          "tarefa": "Acrescente o disco `/dev/sdd` ao VG `sistema`.",
+          "respostas": [
+            "vgextend sistema /dev/sdd",
+            "sudo vgextend sistema /dev/sdd"
+          ],
+          "explicacao": "O vgextend inicializa o PV se preciso."
+        },
+        {
+          "tarefa": "Aumente `/dev/sistema/var` em 10 GiB **e** o sistema de arquivos junto, num só comando.",
+          "respostas": [
+            "lvextend -r -L +10G /dev/sistema/var",
+            "sudo lvextend -r -L +10G /dev/sistema/var",
+            "lvextend -L +10G -r /dev/sistema/var",
+            "sudo lvextend -L +10G -r /dev/sistema/var",
+            "lvextend --resizefs -L +10G /dev/sistema/var",
+            "lvextend -rL +10G /dev/sistema/var"
+          ],
+          "explicacao": "Sem `-r`, falta o resize2fs."
+        },
+        {
+          "tarefa": "O LV `/dev/sistema/home` (ext4) já cresceu; aumente o sistema de arquivos até ocupar tudo.",
+          "respostas": [
+            "resize2fs /dev/sistema/home",
+            "sudo resize2fs /dev/sistema/home",
+            "resize2fs /dev/mapper/sistema-home",
+            "sudo resize2fs /dev/mapper/sistema-home"
+          ],
+          "explicacao": "Sem tamanho = ocupar o dispositivo inteiro."
+        },
+        {
+          "tarefa": "Liste resumidamente os volumes lógicos.",
+          "respostas": [
+            "lvs",
+            "sudo lvs"
+          ],
+          "explicacao": "`lvdisplay` dá os detalhes."
+        },
+        {
+          "tarefa": "Mostre o espaço livre de cada VG (lista resumida).",
+          "respostas": [
+            "vgs",
+            "sudo vgs"
+          ],
+          "explicacao": "Coluna VFree."
+        },
+        {
+          "tarefa": "Prepare `/dev/sdb1` como área de swap.",
+          "respostas": [
+            "mkswap /dev/sdb1",
+            "sudo mkswap /dev/sdb1"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Ative a swap em `/dev/sdb1`.",
+          "respostas": [
+            "swapon /dev/sdb1",
+            "sudo swapon /dev/sdb1"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as áreas de swap ativas.",
+          "respostas": [
+            "swapon --show",
+            "swapon -s",
+            "cat /proc/swaps",
+            "swapon"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — montando o layout de um servidor",
+      "consigna": "O disco do sistema (`sda`) já tem a ESP e o `/`. Você ganhou dois discos: **`sdb`** (20 GiB, GPT, com `sdb1` de 2 GiB tipo swap e `sdb2` de 18 GiB tipo Linux LVM) e **`sdc`** (10 GiB, vazio). Monte swap + LVM para `/home` e cresça-o depois. Os comandos exigem `sudo`.",
+      "banner": "Shell simulado — `lsblk`, `mkswap`, `swapon`, `pvcreate`, `vgcreate`, `vgextend`, `lvcreate` (`-L -l -n`), `lvextend` (`-r`), `resize2fs`, `pvs vgs lvs` e `*display`, `mkfs.ext4`, `mount`, `df`, `/etc/fstab`.",
+      "cenario": "Cenário: preparar o servidor para separar /home em LVM.",
+      "ambiente": "102.1",
+      "tarefas": [
+        {
+          "enunciado": "Veja os discos e identifique onde está a partição EFI.",
+          "resposta": "lsblk -f",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^lsblk"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/boot/efi"
+            }
+          ]
+        },
+        {
+          "enunciado": "Prepare e ative `sdb1` como swap. Confira com `swapon --show`.",
+          "resposta": "sudo mkswap /dev/sdb1  →  sudo swapon /dev/sdb1  →  swapon --show",
+          "verificacoes": [
+            {
+              "tipo": "swapativo",
+              "dev": "/dev/sdb1"
+            },
+            {
+              "tipo": "saida",
+              "contem": "partition"
+            }
+          ]
+        },
+        {
+          "enunciado": "Inicialize `sdb2` como PV do LVM.",
+          "resposta": "sudo pvcreate /dev/sdb2",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "pv": "/dev/sdb2"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie o VG `dados` com esse PV.",
+          "resposta": "sudo vgcreate dados /dev/sdb2",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "vg": "dados"
+            },
+            {
+              "tipo": "lvm",
+              "pv": "/dev/sdb2",
+              "vg": "dados"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie o LV `home` de **8 GiB** no VG `dados` e confira com `lvs`.",
+          "resposta": "sudo lvcreate -L 8G -n home dados  →  sudo lvs",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "vg": "dados",
+              "lv": "home",
+              "minGiB": 8,
+              "maxGiB": 8
+            },
+            {
+              "tipo": "saida",
+              "contem": "home dados"
+            }
+          ]
+        },
+        {
+          "enunciado": "Formate o LV com ext4, crie `/mnt/home` e monte-o lá.",
+          "resposta": "sudo mkfs.ext4 /dev/dados/home  →  sudo mkdir /mnt/home  →  sudo mount /dev/dados/home /mnt/home",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "vg": "dados",
+              "lv": "home",
+              "fstipo": "ext4"
+            },
+            {
+              "tipo": "montado",
+              "dev": "/dev/mapper/dados-home",
+              "dir": "/mnt/home"
+            }
+          ]
+        },
+        {
+          "enunciado": "Torne a montagem permanente: acrescente ao `/etc/fstab` a linha do LV em `/mnt/home` (ext4, `defaults`, dump 0, pass 2).",
+          "dica": "`echo '…' | sudo tee -a /etc/fstab`",
+          "resposta": "echo '/dev/mapper/dados-home /mnt/home ext4 defaults 0 2' | sudo tee -a /etc/fstab",
+          "verificacoes": [
+            {
+              "tipo": "fstab",
+              "dir": "/mnt/home",
+              "dev": "/dev/mapper/dados-home",
+              "fstipo": "ext4",
+              "pass": 2
+            }
+          ]
+        },
+        {
+          "enunciado": "O `/home` vai precisar de mais espaço: acrescente o disco `sdc` ao VG `dados`.",
+          "resposta": "sudo vgextend dados /dev/sdc  →  sudo vgs",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "vg": "dados",
+              "npv": 2
+            }
+          ]
+        },
+        {
+          "enunciado": "Aumente o LV `home` em **6 GiB** e faça o **sistema de arquivos** crescer junto. Confira com `df -h /mnt/home`.",
+          "dica": "`lvextend -r`, ou `lvextend` + `resize2fs`",
+          "resposta": "sudo lvextend -r -L +6G /dev/dados/home  →  df -h /mnt/home",
+          "verificacoes": [
+            {
+              "tipo": "lvm",
+              "vg": "dados",
+              "lv": "home",
+              "minGiB": 14,
+              "maxGiB": 14,
+              "fsCheio": true
+            },
+            {
+              "tipo": "saida",
+              "contem": "14G"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 102.1",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Quais são as partições mínimas para instalar Linux num sistema BIOS?",
+          "opcoes": [
+            "/ e /boot",
+            "/ e swap",
+            "/ apenas",
+            "/, /home e swap"
+          ],
+          "resposta": 1,
+          "explicacao": "swap pode até ser arquivo, mas a resposta clássica é / + swap."
+        },
+        {
+          "pergunta": "Qual diretório NÃO pode ficar numa partição separada de /?",
+          "opcoes": [
+            "/home",
+            "/var",
+            "/etc",
+            "/opt"
+          ],
+          "resposta": 2,
+          "explicacao": "Também /bin, /sbin, /lib, /dev."
+        },
+        {
+          "pergunta": "Por que se coloca /var numa partição separada em servidores?",
+          "opcoes": [
+            "para acelerar o boot",
+            "para que logs e filas crescendo não encham /",
+            "porque o FHS exige",
+            "para poder montá-lo somente leitura"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em que diretório é montada a partição de sistema EFI?",
+          "opcoes": [
+            "/efi/boot",
+            "/boot",
+            "/boot/efi",
+            "/mnt/efi"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual sistema de arquivos a ESP usa?",
+          "opcoes": [
+            "ext4",
+            "vfat (FAT32)",
+            "xfs",
+            "swap"
+          ],
+          "resposta": 1,
+          "explicacao": "O firmware UEFI lê FAT."
+        },
+        {
+          "pergunta": "Por que /boot costuma ficar fora do LVM?",
+          "opcoes": [
+            "o LVM não suporta ext4",
+            "o carregador precisa ler o kernel antes de o LVM estar ativo",
+            "/boot é muito pequeno",
+            "o FHS proíbe"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual é a ordem correta para criar um volume LVM?",
+          "opcoes": [
+            "lvcreate, vgcreate, pvcreate",
+            "pvcreate, vgcreate, lvcreate",
+            "vgcreate, pvcreate, lvcreate",
+            "pvcreate, lvcreate, vgcreate"
+          ],
+          "resposta": 1,
+          "explicacao": "PV → VG → LV."
+        },
+        {
+          "pergunta": "Qual comando adiciona um PV a um VG existente?",
+          "opcoes": [
+            "vgadd",
+            "pvextend",
+            "vgextend",
+            "lvextend"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Após `lvextend -L +10G /dev/vg0/dados`, o df não mostra o espaço novo. O que falta?",
+          "opcoes": [
+            "reiniciar",
+            "resize2fs /dev/vg0/dados",
+            "vgextend",
+            "mkfs.ext4"
+          ],
+          "resposta": 1,
+          "explicacao": "Ou ter usado `lvextend -r`."
+        },
+        {
+          "pergunta": "Qual é o tamanho padrão de um physical extent?",
+          "opcoes": [
+            "512 bytes",
+            "1 MiB",
+            "4 MiB",
+            "64 MiB"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual caminho também identifica o LV `home` do VG `dados`?",
+          "opcoes": [
+            "/dev/lvm/dados/home",
+            "/dev/mapper/dados-home",
+            "/dev/dados-home",
+            "/dev/vg/home"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual é a recomendação de tamanho de swap para um sistema que vai hibernar?",
+          "opcoes": [
+            "metade da RAM",
+            "pelo menos o tamanho da RAM",
+            "512 MiB fixos",
+            "não precisa de swap"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual tabela de partições é necessária para usar inteiro um disco de 3 TiB?",
+          "opcoes": [
+            "MBR",
+            "GPT",
+            "qualquer uma",
+            "nenhuma: use LVM"
+          ],
+          "resposta": 1,
+          "explicacao": "MBR vai até 2 TiB."
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Proponha um layout para um servidor web e justifique cada partição.",
+        "Qual a diferença entre /boot e /boot/efi?",
+        "Explique PV, VG, LV e PE.",
+        "Por que o df não mostra o espaço novo depois do lvextend?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "ESP em /boot/efi (UEFI), /boot de 1 GiB fora do LVM, / de ~30 GiB, swap, e em LVM: /var (logs, cache) e /srv (o site) grandes, /home pequeno, /tmp com noexec. Separar o que cresce protege o /; LVM permite crescer depois.",
+        "/boot guarda kernel, initramfs e configuração do GRUB (ext4, comum). /boot/efi é a ESP, FAT32, lida pelo firmware UEFI, com os executáveis .efi.",
+        "PV: disco/partição preparado para o LVM. VG: conjunto de PVs, o \"bolo\" de espaço. LV: volume tirado do VG, onde vai o fs. PE: a unidade de alocação (4 MiB).",
+        "O lvextend aumenta só o dispositivo; o sistema de arquivos dentro continua do tamanho antigo até resize2fs/xfs_growfs — ou use lvextend -r."
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "/ + swap mínimo",
+        "o que não pode ser separado",
+        "por que separar /var",
+        "por que separar /home",
+        "/tmp noexec",
+        "ponto de montagem esconde conteúdo",
+        "/boot fora do LVM",
+        "ESP: vfat em /boot/efi",
+        "BIOS boot partition",
+        "MBR: 4 primárias, 2 TiB",
+        "swap: tamanho e hibernação",
+        "swap no fstab: none",
+        "mkswap / swapon",
+        "PV VG LV PE",
+        "pvcreate vgcreate lvcreate",
+        "-L × -l 100%FREE",
+        "vgextend",
+        "lvextend -r",
+        "resize2fs",
+        "/dev/mapper/VG-LV",
+        "pvs vgs lvs"
+      ]
+    }
+  ]
+}

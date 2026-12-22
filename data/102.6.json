@@ -1,0 +1,1058 @@
+{
+  "id": "102.6",
+  "titulo": "Linux as a virtualization guest",
+  "peso": 1,
+  "utilitarios": [
+    "UUID",
+    "machine-id",
+    "SSH host keys",
+    "cloud-init",
+    "D-Bus machine id",
+    "guest drivers"
+  ],
+  "objetivos": [
+    "Entender o conceito geral de máquinas virtuais e contêineres",
+    "Entender elementos comuns de VMs em nuvens IaaS: instâncias, armazenamento em bloco e rede",
+    "Entender propriedades únicas de um Linux que precisam mudar ao clonar ou usar como modelo",
+    "Entender como imagens de sistema são usadas para implantar VMs, instâncias de nuvem e contêineres",
+    "Entender extensões do Linux que o integram com um produto de virtualização",
+    "Conhecer o cloud-init"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Virtualização, contêineres e nuvem",
+      "consigna": "O objetivo 102.6 trata do Linux rodando **dentro** de uma máquina virtual (convidado, *guest*): o que muda, o que precisa ser único em cada cópia e como a nuvem configura uma instância no primeiro boot.",
+      "resumo": "**Hipervisor** = software que roda VMs. **Tipo 1** (bare metal): roda direto no hardware — KVM, Xen, VMware ESXi, Hyper-V. **Tipo 2** (hospedado): roda sobre um SO — VirtualBox, VMware Workstation. **Virtualização completa** (convidado não sabe que é VM, CPU com Intel VT-x / AMD-V) × **paravirtualização** (convidado sabe e usa drivers especiais, ex.: **virtio**). **Contêiner** (LXC, Docker, Podman) **compartilha o kernel do hospedeiro**: não é VM. IaaS = a nuvem entrega a VM; PaaS = a plataforma; SaaS = o aplicativo.",
+      "blocos": [
+        {
+          "subtitulo": "VM × contêiner",
+          "tabela": {
+            "cols": [
+              "",
+              "Máquina virtual",
+              "Contêiner"
+            ],
+            "linhas": [
+              [
+                "Kernel",
+                "**próprio** (qualquer SO)",
+                "**o do hospedeiro** (só Linux sobre Linux)"
+              ],
+              [
+                "Isolamento",
+                "hardware virtual completo",
+                "namespaces + cgroups"
+              ],
+              [
+                "Boot",
+                "BIOS/UEFI, bootloader, init",
+                "inicia um processo"
+              ],
+              [
+                "Peso",
+                "GB, segundos/minutos",
+                "MB, milissegundos"
+              ],
+              [
+                "Exemplos",
+                "KVM/QEMU, Xen, VirtualBox, VMware, Hyper-V",
+                "LXC, Docker, Podman, systemd-nspawn"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Descobrindo onde estou",
+          "codigo": [
+            "$ systemd-detect-virt",
+            "kvm",
+            "$ systemd-detect-virt -c          # só contêiner",
+            "none",
+            "$ hostnamectl | grep -i virt",
+            "  Virtualization: kvm",
+            "$ grep -cE 'vmx|svm' /proc/cpuinfo   # no HOSPEDEIRO: CPU com Intel VT-x (vmx) / AMD-V (svm)",
+            "8"
+          ],
+          "nota": "Saídas possíveis: `none` (máquina física), `kvm`, `qemu`, `vmware`, `oracle` (VirtualBox), `microsoft` (Hyper-V), `xen`, `amazon`, `wsl`; contêineres: `docker`, `lxc`, `podman`, `systemd-nspawn`. A flag de CPU `vmx`/`svm` em `/proc/cpuinfo` indica suporte a virtualização por hardware, necessário para o KVM."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Clonar VMs: o que precisa ser único",
+      "consigna": "Criar VMs copiando um **modelo** (template, imagem \"golden\") é rápido, mas copia também tudo que deveria identificar **uma** máquina. Depois de clonar, é preciso regenerar esses identificadores.",
+      "resumo": "Únicos por máquina: **machine-id** (`/etc/machine-id`, 32 hex; o **D-Bus machine id** em `/var/lib/dbus/machine-id` é o mesmo, geralmente um link), **chaves de host SSH** (`/etc/ssh/ssh_host_*_key`), **hostname**, **endereço MAC** e IP, o **UUID** do hardware virtual (SMBIOS, definido pelo hipervisor). Regenerar: apagar/esvaziar `/etc/machine-id` + `systemd-machine-id-setup` (ou reboot); `rm /etc/ssh/ssh_host_*` + `ssh-keygen -A`; `hostnamectl set-hostname`.",
+      "blocos": [
+        {
+          "subtitulo": "O machine-id",
+          "codigo": [
+            "$ cat /etc/machine-id",
+            "4c3b2a1908f7e6d5c4b3a29180f7e6d5",
+            "$ ls -l /var/lib/dbus/machine-id",
+            "lrwxrwxrwx 1 root root 15 Nov 12 09:07 /var/lib/dbus/machine-id -> /etc/machine-id",
+            "$ sudo rm /etc/machine-id                # ou: sudo truncate -s 0 /etc/machine-id",
+            "$ sudo systemd-machine-id-setup",
+            "Initializing machine ID from random generator.",
+            "$ cat /etc/machine-id",
+            "fa15edc225eba1136669d39f61732f39"
+          ],
+          "aviso": "Duas VMs com o mesmo machine-id confundem o **journald** (os diretórios de log em `/var/log/journal/` usam o ID), o **DHCP** (o DUID do systemd-networkd é derivado dele → mesmo IP para as duas), o D-Bus e ferramentas de inventário. No modelo, a boa prática é deixar `/etc/machine-id` **vazio** (não apagado): o systemd gera um novo no primeiro boot. O D-Bus antigo usava `dbus-uuidgen --ensure` para criar o seu."
+        },
+        {
+          "subtitulo": "Chaves de host SSH",
+          "codigo": [
+            "$ ls /etc/ssh/ssh_host_*",
+            "/etc/ssh/ssh_host_ecdsa_key      /etc/ssh/ssh_host_ed25519_key      /etc/ssh/ssh_host_rsa_key",
+            "/etc/ssh/ssh_host_ecdsa_key.pub  /etc/ssh/ssh_host_ed25519_key.pub  /etc/ssh/ssh_host_rsa_key.pub",
+            "$ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+            "256 SHA256:38X2LHDxR0P7jLm4lf8Ev6+H/29ihFJwsMvR98csc6Y root@ubuntu-modelo (ED25519)",
+            "$ sudo rm /etc/ssh/ssh_host_*",
+            "$ sudo ssh-keygen -A                    # gera as que faltam, nos caminhos padrão",
+            "ssh-keygen: generating new host keys: RSA ECDSA ED25519",
+            "$ sudo systemctl restart ssh"
+          ],
+          "nota": "Clones com a mesma chave de host permitem que quem tem a chave privada de um se passe pelos outros (ataque man-in-the-middle sem aviso). No Debian/Ubuntu também funciona `dpkg-reconfigure openssh-server`. `ssh-keygen -A` não sobrescreve chaves existentes: apague antes."
+        },
+        {
+          "subtitulo": "UUID do hardware",
+          "codigo": [
+            "$ sudo dmidecode -s system-uuid",
+            "BB1499D3-4052-4AC5-9239-E1DF70BE4426",
+            "$ cat /sys/class/dmi/id/product_uuid",
+            "cat: /sys/class/dmi/id/product_uuid: Permission denied     # só root",
+            "$ uuidgen                               # gera um UUID novo qualquer (128 bits)",
+            "3e9a1c52-7f0d-4b8e-a6d1-2c5f9e0b7a43"
+          ],
+          "nota": "Esse UUID vem do **hipervisor** (SMBIOS), não de um arquivo do convidado: troca-se na configuração da VM, e as ferramentas de clonagem (virt-clone, VirtualBox \"gerar novos MACs\") já fazem isso. Não confunda com o UUID de **sistema de arquivos** (`blkid`), que é copiado no clone de disco."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Drivers do convidado e cloud-init",
+      "consigna": "Um convidado roda melhor quando sabe que é VM: usa **drivers paravirtualizados** e \"ferramentas de convidado\". Na nuvem, quem personaliza cada instância no primeiro boot é o **cloud-init**.",
+      "resumo": "**Guest drivers/additions**: KVM/QEMU → **virtio** (`virtio_net`, `virtio_blk`, `virtio_balloon`…, no kernel) + `qemu-guest-agent`; VirtualBox → **Guest Additions** (`vboxguest`, `vboxsf`); VMware → **open-vm-tools** (`vmw_*`); Hyper-V → `hv_*`. Dão rede/disco rápidos, pastas compartilhadas, ajuste de tela, sincronia de relógio, balão de memória, desligamento limpo. **cloud-init**: lê *user-data*/*meta-data* da fonte de dados (EC2, Azure, OpenStack, NoCloud…) e configura hostname, usuários, chaves SSH, pacotes, comandos.",
+      "blocos": [
+        {
+          "subtitulo": "Drivers virtio",
+          "codigo": [
+            "$ lsmod | grep virtio",
+            "virtio_net               61440  0",
+            "virtio_blk               24576  2",
+            "virtio_balloon           24576  0",
+            "...",
+            "$ lspci -k | grep -A2 Ethernet",
+            "01:00.0 Ethernet controller: Red Hat, Inc. Virtio 1.0 network device (rev 01)",
+            "\tSubsystem: Red Hat, Inc. Device 1100",
+            "\tKernel driver in use: virtio-pci",
+            "$ ls /dev/vd*                         # discos virtio aparecem como vda, vdb",
+            "/dev/vda  /dev/vda1  /dev/vda2"
+          ],
+          "tabela": {
+            "cols": [
+              "Hipervisor",
+              "Drivers / ferramentas do convidado"
+            ],
+            "linhas": [
+              [
+                "KVM / QEMU",
+                "`virtio_*` (no kernel), `qemu-guest-agent`, `spice-vdagent`"
+              ],
+              [
+                "VirtualBox",
+                "Guest Additions (`vboxguest`, `vboxsf`, `vboxvideo`)"
+              ],
+              [
+                "VMware",
+                "`open-vm-tools` (`vmw_balloon`, `vmxnet3`, `vmw_pvscsi`)"
+              ],
+              [
+                "Hyper-V",
+                "`hv_vmbus`, `hv_netvsc`, `hv_storvsc` (no kernel)"
+              ],
+              [
+                "Xen",
+                "`xen-netfront`, `xen-blkfront`"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "cloud-init",
+          "codigo": [
+            "#cloud-config                          # user-data entregue pela nuvem",
+            "hostname: web02",
+            "users:",
+            "  - name: aluno",
+            "    ssh_authorized_keys:",
+            "      - ssh-ed25519 AAAAC3Nza... aluno@notebook",
+            "    sudo: ALL=(ALL) NOPASSWD:ALL",
+            "packages: [nginx]",
+            "runcmd:",
+            "  - systemctl enable --now nginx",
+            "",
+            "$ cloud-init status --long",
+            "status: done",
+            "extended_status: done",
+            "detail:",
+            "DataSourceNoCloud [seed=/dev/sr0][dsmode=net]",
+            "errors: []",
+            "$ cloud-init query instance-id",
+            "ubuntu-modelo",
+            "$ sudo cloud-init clean --logs --machine-id    # prepara a imagem para virar modelo"
+          ],
+          "nota": "Configuração em `/etc/cloud/cloud.cfg` (+ `cloud.cfg.d/`); estado em `/var/lib/cloud/`; log em `/var/log/cloud-init.log`. O cloud-init roda **uma vez por instância** (identificada pelo *instance-id*); `cloud-init clean` apaga esse estado para que ele rode de novo no próximo boot — o passo final antes de transformar uma VM em modelo. A primeira linha `#cloud-config` é obrigatória no YAML."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Em que tipo de ambiente o sistema roda? (a palavra)",
+          "contexto": [
+            "oracle"
+          ],
+          "linhas": "$ systemd-detect-virt",
+          "respostas": [
+            "oracle",
+            "VirtualBox",
+            "virtualbox"
+          ],
+          "explicacao": "`oracle` = VirtualBox."
+        },
+        {
+          "enunciado": "E aqui?",
+          "contexto": [
+            "docker"
+          ],
+          "linhas": "$ systemd-detect-virt",
+          "respostas": [
+            "docker",
+            "contêiner",
+            "conteiner",
+            "container"
+          ],
+          "explicacao": "Contêiner: mesmo kernel do hospedeiro."
+        },
+        {
+          "enunciado": "Para onde aponta o D-Bus machine id?",
+          "contexto": [
+            "lrwxrwxrwx 1 root root 15 Nov 12 09:07 /var/lib/dbus/machine-id -> /etc/machine-id"
+          ],
+          "linhas": "$ ls -l /var/lib/dbus/machine-id",
+          "respostas": [
+            "/etc/machine-id"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que comando gerou as chaves?",
+          "contexto": [
+            "ssh-keygen: generating new host keys: RSA ECDSA ED25519"
+          ],
+          "linhas": "$ sudo ???",
+          "respostas": [
+            "ssh-keygen -A"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que driver de rede o convidado usa?",
+          "contexto": [
+            "01:00.0 Ethernet controller: Red Hat, Inc. Virtio 1.0 network device (rev 01)",
+            "\tKernel driver in use: virtio-pci"
+          ],
+          "linhas": "$ lspci -k | grep -A2 Ethernet",
+          "respostas": [
+            "virtio",
+            "virtio-pci",
+            "virtio_net"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Qual o estado do cloud-init?",
+          "contexto": [
+            "status: done"
+          ],
+          "linhas": "$ cloud-init status",
+          "respostas": [
+            "done"
+          ],
+          "explicacao": "Já rodou nesta instância."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — consertar um clone",
+      "consigna": "Você acabou de criar a VM **web02** clonando o modelo `ubuntu-modelo` (Ubuntu 22.04 sobre KVM). Em `~/modelo.txt` estão o machine-id e a impressão digital SSH do modelo. Torne esta VM única. Mudanças exigem `sudo`.",
+      "banner": "Shell simulado — `systemd-detect-virt`, `hostnamectl`, `hostname`, `systemd-machine-id-setup`, `dbus-uuidgen`, `uuidgen`, `dmidecode`, `ssh-keygen` (`-A`, `-l -f`), `cloud-init` (`status query clean`), `lsmod`, `lspci -k`, `modinfo`, `truncate`.",
+      "cenario": "Cenário: VM recém-clonada.",
+      "ambiente": "102.6",
+      "tarefas": [
+        {
+          "enunciado": "Confirme que o sistema é uma VM e qual o hipervisor.",
+          "resposta": "systemd-detect-virt",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "kvm"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(systemd-detect-virt|hostnamectl)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja os drivers virtio carregados.",
+          "resposta": "lsmod | grep virtio",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "virtio_net"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(lsmod|lspci)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Compare o machine-id desta VM com o anotado em `~/modelo.txt`.",
+          "resposta": "cat /etc/machine-id  →  cat ~/modelo.txt",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "4c3b2a1908f7e6d5c4b3a29180f7e6d5"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "(cat|more|less)\\s+\\S*machine-id|hostnamectl"
+            }
+          ]
+        },
+        {
+          "enunciado": "Regenere o machine-id: esvazie (ou apague) `/etc/machine-id` e crie um novo com o systemd.",
+          "resposta": "sudo truncate -s 0 /etc/machine-id  →  sudo systemd-machine-id-setup",
+          "verificacoes": [
+            {
+              "tipo": "vmid",
+              "alvo": "machine-id"
+            },
+            {
+              "tipo": "saida",
+              "contem": "Initializing machine ID"
+            }
+          ]
+        },
+        {
+          "enunciado": "Confira que o **D-Bus machine id** acompanhou a mudança.",
+          "resposta": "cat /var/lib/dbus/machine-id",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "/var/lib/dbus/machine-id|dbus-uuidgen\\s+--get"
+            },
+            {
+              "tipo": "link",
+              "caminho": "/var/lib/dbus/machine-id",
+              "alvo": "/etc/machine-id"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja a impressão digital da chave ED25519 de host. É igual à do modelo?",
+          "resposta": "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "root@ubuntu-modelo (ED25519)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Apague as chaves de host e gere novas.",
+          "resposta": "sudo rm /etc/ssh/ssh_host_*  →  sudo ssh-keygen -A",
+          "verificacoes": [
+            {
+              "tipo": "vmid",
+              "alvo": "chaves"
+            },
+            {
+              "tipo": "saida",
+              "contem": "generating new host keys"
+            }
+          ]
+        },
+        {
+          "enunciado": "Mude o nome da máquina para `web02` de forma permanente.",
+          "resposta": "sudo hostnamectl set-hostname web02  →  hostname",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/hostname",
+              "contem": "web02"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja o estado do cloud-init e limpe o estado dele (e os logs) para que rode de novo no próximo boot.",
+          "resposta": "cloud-init status  →  sudo cloud-init clean --logs",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "status: done"
+            },
+            {
+              "tipo": "semarquivo",
+              "caminho": "/var/lib/cloud/instances/ubuntu-modelo/user-data.txt"
+            },
+            {
+              "tipo": "semarquivo",
+              "caminho": "/var/log/cloud-init.log"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "Contêineres usam o kernel do sistema hospedeiro.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O KVM é um hipervisor do tipo 2.",
+          "resposta": false,
+          "justif": "Tipo 1: é parte do kernel Linux."
+        },
+        {
+          "frase": "O VirtualBox é um hipervisor hospedado (tipo 2).",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Ao clonar uma VM, o `/etc/machine-id` é regenerado automaticamente pelo hipervisor.",
+          "resposta": false,
+          "justif": "É um arquivo do disco: vai copiado."
+        },
+        {
+          "frase": "O D-Bus machine id costuma ser o mesmo valor de `/etc/machine-id`.",
+          "resposta": true,
+          "justif": "Geralmente um link."
+        },
+        {
+          "frase": "`ssh-keygen -A` gera as chaves de host que estiverem faltando.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Paravirtualização exige que o convidado use drivers que sabem que estão em uma VM.",
+          "resposta": true,
+          "justif": "virtio."
+        },
+        {
+          "frase": "O cloud-init roda a cada boot e reaplica todo o user-data.",
+          "resposta": false,
+          "justif": "Uma vez por instância (instance-id); `clean` força de novo."
+        },
+        {
+          "frase": "A flag `vmx` em /proc/cpuinfo indica suporte Intel VT-x.",
+          "resposta": true,
+          "justif": "AMD: `svm`."
+        },
+        {
+          "frase": "O UUID do SMBIOS de uma VM é definido pelo hipervisor.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Num modelo de VM, deixar `/etc/machine-id` vazio faz o systemd gerar um novo no primeiro boot.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Os Guest Additions são as ferramentas de convidado do VMware.",
+          "resposta": false,
+          "justif": "VirtualBox; VMware: open-vm-tools."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "associacao",
+      "competencia": "conceito",
+      "titulo": "Item → para que serve",
+      "consigna": "Ligue cada item à sua função.",
+      "rotuloEsquerda": "Item",
+      "rotuloDireita": "Função",
+      "pares": [
+        {
+          "esquerda": "/etc/machine-id",
+          "direita": "identificador único da instalação (systemd)"
+        },
+        {
+          "esquerda": "/var/lib/dbus/machine-id",
+          "direita": "identificador da máquina para o D-Bus"
+        },
+        {
+          "esquerda": "/etc/ssh/ssh_host_*_key",
+          "direita": "identidade do servidor SSH"
+        },
+        {
+          "esquerda": "dmidecode -s system-uuid",
+          "direita": "UUID do hardware (virtual), vindo do SMBIOS"
+        },
+        {
+          "esquerda": "cloud-init",
+          "direita": "configura a instância no primeiro boot"
+        },
+        {
+          "esquerda": "user-data",
+          "direita": "instruções do usuário para o cloud-init"
+        },
+        {
+          "esquerda": "virtio",
+          "direita": "drivers paravirtualizados do KVM"
+        },
+        {
+          "esquerda": "Guest Additions",
+          "direita": "ferramentas de convidado do VirtualBox"
+        },
+        {
+          "esquerda": "open-vm-tools",
+          "direita": "ferramentas de convidado do VMware"
+        },
+        {
+          "esquerda": "systemd-detect-virt",
+          "direita": "informa se roda em VM ou contêiner"
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "VM ou contêiner?",
+      "consigna": "Classifique cada tecnologia.",
+      "baldes": [
+        {
+          "id": "vm",
+          "rotulo": "Máquina virtual / hipervisor"
+        },
+        {
+          "id": "ct",
+          "rotulo": "Contêiner"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "KVM",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "Xen",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "VirtualBox",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "VMware ESXi",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "Hyper-V",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "QEMU",
+          "balde": "vm",
+          "explicacao": ""
+        },
+        {
+          "texto": "Docker",
+          "balde": "ct",
+          "explicacao": ""
+        },
+        {
+          "texto": "LXC",
+          "balde": "ct",
+          "explicacao": ""
+        },
+        {
+          "texto": "Podman",
+          "balde": "ct",
+          "explicacao": ""
+        },
+        {
+          "texto": "systemd-nspawn",
+          "balde": "ct",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: preparar uma VM para virar modelo",
+      "consigna": "Você vai transformar uma VM configurada em template para clonagem. Ponha os passos na ordem.",
+      "itens": [
+        "Atualizar os pacotes e instalar os drivers/ferramentas de convidado",
+        "Apagar as chaves de host SSH (`rm /etc/ssh/ssh_host_*`)",
+        "Esvaziar o machine-id (`truncate -s 0 /etc/machine-id`)",
+        "Limpar o estado do cloud-init (`cloud-init clean --logs`)",
+        "Desligar a VM e convertê-la em modelo no hipervisor",
+        "No clone: gerar UUID/MAC novos no hipervisor e dar boot (machine-id, chaves e hostname são recriados)"
+      ],
+      "explicacao": "Software → identidades apagadas → estado do cloud-init → desligar → clonar."
+    },
+    {
+      "id": "s10",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "cat /etc/",
+          "respostas": [
+            "machine-id"
+          ],
+          "depois": "",
+          "dica": "ID único do systemd"
+        },
+        {
+          "antes": "ls -l /var/lib/",
+          "respostas": [
+            "dbus"
+          ],
+          "depois": "/machine-id",
+          "dica": "o do D-Bus"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "systemd-machine-id-setup"
+          ],
+          "depois": "",
+          "dica": "gera o machine-id"
+        },
+        {
+          "antes": "sudo truncate -s ",
+          "respostas": [
+            "0"
+          ],
+          "depois": " /etc/machine-id",
+          "dica": "esvaziar"
+        },
+        {
+          "antes": "sudo rm /etc/ssh/",
+          "respostas": [
+            "ssh_host_*"
+          ],
+          "depois": "",
+          "dica": "chaves de host"
+        },
+        {
+          "antes": "sudo ssh-keygen ",
+          "respostas": [
+            "-A"
+          ],
+          "depois": "",
+          "dica": "gerar as que faltam"
+        },
+        {
+          "antes": "ssh-keygen ",
+          "respostas": [
+            "-lf",
+            "-l -f"
+          ],
+          "depois": " /etc/ssh/ssh_host_ed25519_key.pub",
+          "dica": "impressão digital"
+        },
+        {
+          "antes": "sudo dmidecode -s ",
+          "respostas": [
+            "system-uuid"
+          ],
+          "depois": "",
+          "dica": "UUID do hardware"
+        },
+        {
+          "antes": "",
+          "respostas": [
+            "systemd-detect-virt"
+          ],
+          "depois": "",
+          "dica": "estou numa VM?"
+        },
+        {
+          "antes": "cloud-init ",
+          "respostas": [
+            "status"
+          ],
+          "depois": " --long",
+          "dica": "já rodou?"
+        },
+        {
+          "antes": "sudo cloud-init ",
+          "respostas": [
+            "clean"
+          ],
+          "depois": " --logs",
+          "dica": "rodar de novo no próximo boot"
+        },
+        {
+          "antes": "sudo hostnamectl ",
+          "respostas": [
+            "set-hostname"
+          ],
+          "depois": " web02",
+          "dica": "nome permanente"
+        },
+        {
+          "antes": "lsmod | grep ",
+          "respostas": [
+            "virtio"
+          ],
+          "depois": "",
+          "dica": "drivers do KVM"
+        },
+        {
+          "antes": "grep -E 'vmx|",
+          "respostas": [
+            "svm"
+          ],
+          "depois": "' /proc/cpuinfo",
+          "dica": "a flag da AMD"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Descubra se o sistema roda em VM ou contêiner, e qual.",
+          "respostas": [
+            "systemd-detect-virt"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre o machine-id da instalação.",
+          "respostas": [
+            "cat /etc/machine-id",
+            "hostnamectl"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Gere um novo machine-id depois de esvaziar o arquivo.",
+          "respostas": [
+            "sudo systemd-machine-id-setup",
+            "systemd-machine-id-setup"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Crie o D-Bus machine id caso ele não exista (ferramenta do D-Bus).",
+          "respostas": [
+            "sudo dbus-uuidgen --ensure",
+            "dbus-uuidgen --ensure"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Gere todas as chaves de host SSH que estiverem faltando.",
+          "respostas": [
+            "sudo ssh-keygen -A",
+            "ssh-keygen -A"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre a impressão digital de `/etc/ssh/ssh_host_rsa_key.pub`.",
+          "respostas": [
+            "ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub",
+            "ssh-keygen -l -f /etc/ssh/ssh_host_rsa_key.pub"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre o UUID do sistema (hardware) com o dmidecode.",
+          "respostas": [
+            "sudo dmidecode -s system-uuid",
+            "dmidecode -s system-uuid"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Gere um UUID aleatório.",
+          "respostas": [
+            "uuidgen",
+            "uuidgen -r"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mude o hostname permanentemente para `db01`.",
+          "respostas": [
+            "sudo hostnamectl set-hostname db01",
+            "hostnamectl set-hostname db01"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Veja o estado detalhado do cloud-init.",
+          "respostas": [
+            "cloud-init status --long",
+            "cloud-init status -l"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Apague o estado e os logs do cloud-init.",
+          "respostas": [
+            "sudo cloud-init clean --logs",
+            "cloud-init clean --logs",
+            "sudo cloud-init clean -l"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os dispositivos PCI com o driver do kernel em uso.",
+          "respostas": [
+            "lspci -k",
+            "lspci -nnk",
+            "lspci -vk"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 102.6",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual arquivo contém o identificador único da instalação usado pelo systemd?",
+          "opcoes": [
+            "/etc/hostid",
+            "/etc/machine-id",
+            "/var/lib/systemd/id",
+            "/etc/uuid"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual a diferença essencial entre um contêiner e uma máquina virtual?",
+          "opcoes": [
+            "o contêiner tem kernel próprio",
+            "o contêiner compartilha o kernel do hospedeiro",
+            "a VM não pode rodar Linux",
+            "não há diferença"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Depois de clonar uma VM, quais chaves devem ser regeneradas para evitar ataques man-in-the-middle?",
+          "opcoes": [
+            "chaves GPG do APT",
+            "chaves de host SSH",
+            "chaves do usuário em ~/.ssh",
+            "chaves do GRUB"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando gera as chaves de host SSH ausentes?",
+          "opcoes": [
+            "ssh-keygen -A",
+            "sshd -K",
+            "ssh-keygen -R",
+            "ssh-add -A"
+          ],
+          "resposta": 0,
+          "explicacao": "-R remove um host do known_hosts."
+        },
+        {
+          "pergunta": "Qual ferramenta configura instâncias de nuvem no primeiro boot a partir de user-data?",
+          "opcoes": [
+            "kickstart",
+            "cloud-init",
+            "anaconda",
+            "virt-install"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que tipo de hipervisor roda diretamente sobre o hardware?",
+          "opcoes": [
+            "tipo 1",
+            "tipo 2",
+            "hospedado",
+            "contêiner"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Como se chamam os drivers paravirtualizados usados com KVM?",
+          "opcoes": [
+            "vmxnet",
+            "virtio",
+            "Guest Additions",
+            "hv_vmbus"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual flag em /proc/cpuinfo indica suporte à virtualização em CPUs AMD?",
+          "opcoes": [
+            "vmx",
+            "svm",
+            "amdv",
+            "hvm"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Onde fica normalmente o D-Bus machine id?",
+          "opcoes": [
+            "/etc/dbus/id",
+            "/var/lib/dbus/machine-id",
+            "/run/dbus/uuid",
+            "/usr/share/dbus/machine-id"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "O que faz `cloud-init clean`?",
+          "opcoes": [
+            "remove o pacote cloud-init",
+            "apaga o estado para o cloud-init rodar novamente no próximo boot",
+            "limpa o cache do apt",
+            "apaga o user-data da nuvem"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra o UUID do hardware virtual?",
+          "opcoes": [
+            "blkid",
+            "dmidecode -s system-uuid",
+            "uuidgen",
+            "cat /etc/machine-id"
+          ],
+          "resposta": 1,
+          "explicacao": "blkid mostra UUIDs de sistemas de arquivos; uuidgen gera um novo."
+        },
+        {
+          "pergunta": "Qual destes é um hipervisor do tipo 2?",
+          "opcoes": [
+            "KVM",
+            "Xen",
+            "VirtualBox",
+            "ESXi"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Diferença entre VM e contêiner, e entre hipervisor tipo 1 e tipo 2.",
+        "O que precisa ser único em cada clone, e como regenerar.",
+        "O que são drivers de convidado e para que servem.",
+        "O que é o cloud-init e quando ele roda."
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "VM tem kernel e hardware virtual próprios; contêiner compartilha o kernel do hospedeiro. Tipo 1 roda no hardware (KVM, Xen, ESXi, Hyper-V); tipo 2 sobre um SO (VirtualBox, VMware Workstation).",
+        "machine-id (e o D-Bus machine id): esvaziar e systemd-machine-id-setup; chaves de host SSH: rm + ssh-keygen -A; hostname: hostnamectl set-hostname; MAC e UUID SMBIOS: no hipervisor.",
+        "Drivers paravirtualizados e ferramentas (virtio, Guest Additions, open-vm-tools): rede e disco rápidos, relógio, pastas compartilhadas, balão de memória, desligamento limpo.",
+        "Ferramenta que lê user-data/meta-data da nuvem e configura hostname, usuários, chaves, pacotes e comandos; roda uma vez por instância, e cloud-init clean faz rodar de novo."
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "VM × contêiner",
+        "hipervisor tipo 1 × tipo 2",
+        "virtualização completa × paravirtualização",
+        "vmx / svm",
+        "systemd-detect-virt",
+        "/etc/machine-id",
+        "D-Bus machine id (/var/lib/dbus)",
+        "systemd-machine-id-setup",
+        "machine-id vazio no modelo",
+        "chaves de host SSH",
+        "ssh-keygen -A",
+        "UUID do SMBIOS (dmidecode)",
+        "UUID de FS × UUID de hardware",
+        "MAC no clone",
+        "virtio",
+        "Guest Additions / open-vm-tools / hv_*",
+        "cloud-init",
+        "user-data #cloud-config",
+        "cloud-init clean",
+        "IaaS / PaaS / SaaS"
+      ]
+    }
+  ]
+}

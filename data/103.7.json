@@ -1,0 +1,880 @@
+{
+  "id": "103.7",
+  "titulo": "Search text files using regular expressions",
+  "peso": 3,
+  "utilitarios": ["grep", "egrep", "fgrep", "sed", "regex(7)"],
+  "objetivos": [
+    "Criar expressões regulares simples com vários elementos de notação",
+    "Entender a diferença entre expressões regulares **básicas** (BRE) e **estendidas** (ERE)",
+    "Entender os conceitos de caracteres especiais, classes de caracteres, quantificadores e âncoras",
+    "Usar ferramentas de expressão regular para buscar no sistema de arquivos ou no conteúdo de arquivos",
+    "Usar expressões regulares para apagar, alterar e substituir texto"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Os metacaracteres básicos — e por que `*` não é o `*` do shell",
+      "consigna": "Uma regex descreve um **padrão de texto**. O `grep` imprime as linhas que contêm um trecho casando com ela. Todo o objetivo começa por seis símbolos.",
+      "resumo": "Em uma frase: **`.` é um caractere qualquer, `*` é \"zero ou mais do anterior\", `^` e `$` prendem no início e no fim da linha, `[...]` é um entre vários.** Isso vale em BRE e em ERE.",
+      "blocos": [
+        {
+          "subtitulo": "Os seis que você usa todo dia",
+          "tabela": {
+            "cols": ["Símbolo", "Significado", "Exemplo", "Casa com"],
+            "linhas": [
+              ["`.`", "**um** caractere qualquer", "`c.sa`", "casa, cosa, c-sa"],
+              ["`*`", "**zero ou mais** do item anterior", "`ab*c`", "ac, abc, abbbc"],
+              ["`^`", "início da linha", "`^#`", "linhas que começam com `#`"],
+              ["`$`", "fim da linha", "`403$`", "linhas que terminam em 403"],
+              ["`[abc]`", "**um** caractere da lista", "`[cC]asa`", "casa, Casa"],
+              ["`[^abc]`", "um caractere **fora** da lista", "`[^0-9]`", "qualquer coisa que não seja dígito"]
+            ]
+          },
+          "nota": "`.*` juntos é a combinação mais comum: \"qualquer coisa, inclusive nada\". `^$` é a linha **vazia**.",
+          "notaLabel": "Combinações"
+        },
+        {
+          "subtitulo": "A pegadinha do `*`: regex não é glob",
+          "texto": "No shell, `*` (glob, objetivo 103.3) é \"qualquer sequência\". Na regex, `*` **sozinho não significa nada**: ele repete o que vem **antes**.",
+          "tabela": {
+            "cols": ["Onde", "`a*`", "\"qualquer coisa\""],
+            "linhas": [
+              ["glob (shell: `ls a*`)", "nomes que **começam** com a", "`*`"],
+              ["regex (`grep 'a*'`)", "**zero ou mais** letras a — casa com **todas** as linhas", { "v": "`.*`", "cor": "av" }]
+            ]
+          },
+          "codigo": [
+            "$ grep '3*2' precos.txt     # \"zero ou mais 3, seguidos de 2\"",
+            "item2 custa 1550",
+            "total: 3*2 = 6",
+            "versao 2.0",
+            "$ grep -F '3*2' precos.txt  # -F: string fixa, o * é só um asterisco",
+            "total: 3*2 = 6"
+          ],
+          "aviso": "`grep 'a*' arq` imprime o arquivo inteiro: toda linha tem \"zero letras a\" em algum lugar. A prova usa isso para ver se você confunde regex com glob."
+        },
+        {
+          "subtitulo": "Aspas simples, sempre",
+          "texto": "A regex passa pelo shell **antes** de chegar ao `grep`. Sem aspas, `*`, `?`, `[ ]` e `$` podem ser expandidos pelo bash:",
+          "codigo": [
+            "$ grep fo* arquivo      # o SHELL expande fo* para os arquivos foo, fotos… antes!",
+            "$ grep 'fo*' arquivo    # o grep recebe fo* intacto",
+            "$ grep \"$HOME\" arq      # aspas duplas: $HOME é expandido pelo shell (às vezes é o que se quer)"
+          ],
+          "nota": "Regra de prova: regex **entre aspas simples**, a não ser que você queira de propósito uma variável do shell dentro dela."
+        },
+        {
+          "subtitulo": "O ponto casa com o ponto (e com tudo mais)",
+          "codigo": [
+            "$ cat precos.txt",
+            "item1 custa 1.50",
+            "item2 custa 1550",
+            "total: 3*2 = 6",
+            "versao 2.0",
+            "",
+            "$ grep -c '1.50' precos.txt   # o . casa com '.' e também com '5'",
+            "2",
+            "$ grep -c '1\\.50' precos.txt  # \\. = ponto literal",
+            "1"
+          ],
+          "aviso": "Para buscar um IP como `10.0.0.9`, `grep '10.0.0.9'` também casaria `10a0b0c9`. Correto: `grep '10\\.0\\.0\\.9'` ou, mais simples, `grep -F '10.0.0.9'`."
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Casa ou não casa?",
+      "consigna": "Regex: **`^c.sa$`** (BRE). Classifique cada linha. Lembre: `.` é exatamente um caractere, e `^`/`$` prendem a linha inteira.",
+      "baldes": [
+        { "id": "sim", "rotulo": "Casa" },
+        { "id": "nao", "rotulo": "Não casa" }
+      ],
+      "itens": [
+        { "texto": "casa", "balde": "sim", "explicacao": "c, um caractere (a), sa" },
+        { "texto": "cosa", "balde": "sim", "explicacao": "o `.` aceita qualquer caractere" },
+        { "texto": "c.sa", "balde": "sim", "explicacao": "o ponto literal também é \"um caractere qualquer\"" },
+        { "texto": "casas", "balde": "nao", "explicacao": "o `$` exige que a linha termine logo após \"sa\"" },
+        { "texto": "csa", "balde": "nao", "explicacao": "o `.` exige exatamente **um** caractere, não zero" },
+        { "texto": "caasa", "balde": "nao", "explicacao": "dois caracteres entre c e sa" },
+        { "texto": "Casa", "balde": "nao", "explicacao": "regex diferencia maiúsculas (sem `-i`)" },
+        { "texto": "minha casa", "balde": "nao", "explicacao": "o `^` exige que a linha comece com c" }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "BRE × ERE: a diferença que o objetivo nomeia",
+      "consigna": "É o item mais cobrado do 103.7. A mesma regex pode funcionar com `grep -E` e não funcionar com `grep` — sem dar erro nenhum.",
+      "resumo": "**BRE** (básica) é o padrão do `grep` e do `sed`. **ERE** (estendida) é o `grep -E`, o `egrep` e o `sed -E`. Na BRE, `? + | ( ) { }` são caracteres **comuns** e viram especiais com `\\`; na ERE é o contrário.",
+      "blocos": [
+        {
+          "subtitulo": "A tabela que resolve metade das questões",
+          "tabela": {
+            "cols": ["Significado", "BRE (`grep`, `sed`)", "ERE (`grep -E`, `egrep`, `sed -E`)"],
+            "linhas": [
+              ["um ou mais", { "v": "`\\+`", "cor": "av" }, "`+`"],
+              ["zero ou um", { "v": "`\\?`", "cor": "av" }, "`?`"],
+              ["alternativa (ou)", { "v": "`\\|`", "cor": "av" }, "`|`"],
+              ["agrupamento", { "v": "`\\( \\)`", "cor": "av" }, "`( )`"],
+              ["repetição {n,m}", { "v": "`\\{n,m\\}`", "cor": "av" }, "`{n,m}`"],
+              ["zero ou mais", "`*`", "`*`"],
+              ["qualquer caractere, âncoras, colchetes", "`.` `^` `$` `[ ]`", "`.` `^` `$` `[ ]`"],
+              ["retrovisor", "`\\1` … `\\9`", "`\\1` (extensão GNU)"]
+            ]
+          },
+          "nota": "`\\+`, `\\?` e `\\|` na BRE são **extensões do GNU** — funcionam no Linux, mas não estão no POSIX. A prova aceita; o que ela cobra é que, sem barra, eles são **literais** na BRE."
+        },
+        {
+          "subtitulo": "O erro silencioso",
+          "codigo": [
+            "$ grep 'GET|POST' acesso.log         # BRE: procura o texto literal \"GET|POST\"",
+            "$ echo $?",
+            "1                                    # nada encontrado, e nenhum erro",
+            "",
+            "$ grep -E 'GET|POST' acesso.log | wc -l",
+            "6",
+            "$ grep 'GET\\|POST' acesso.log | wc -l     # BRE com a barra: também funciona",
+            "6",
+            "",
+            "$ grep -E '[0-9]{4}' precos.txt",
+            "item2 custa 1550",
+            "$ grep '[0-9]{4}' precos.txt          # BRE: procura \"um dígito seguido de {4}\"",
+            "$ grep '[0-9]\\{4\\}' precos.txt",
+            "item2 custa 1550"
+          ],
+          "aviso": "A questão típica mostra `grep 'a|b' arquivo` e pergunta por que não encontra nada. Resposta: o `|` é literal na BRE — use `grep -E 'a|b'`, `egrep 'a|b'` ou `grep 'a\\|b'`."
+        },
+        {
+          "subtitulo": "Os três nomes do `grep`",
+          "tabela": {
+            "cols": ["Comando", "Equivale a", "Tipo de padrão"],
+            "linhas": [
+              ["`grep`", "`grep -G`", "**BRE** (o padrão)"],
+              ["`egrep`", "`grep -E`", "**ERE**"],
+              ["`fgrep`", "`grep -F`", "**string fixa**: nenhum metacaractere, nem `.` nem `*`"]
+            ]
+          },
+          "texto2": "`fgrep`/`-F` é o mais rápido e o mais seguro para procurar textos com pontos, asteriscos ou colchetes — IPs, versões, expressões matemáticas.",
+          "nota": "`egrep` e `fgrep` são **obsoletos**: no Ubuntu 22.04 (grep 3.7) são scripts que chamam `grep -E`/`grep -F`; a partir do grep 3.8 eles imprimem `egrep: warning: egrep is obsolescent`. Continuam na lista oficial da prova — saiba as equivalências.",
+          "notaLabel": "Status atual"
+        },
+        {
+          "subtitulo": "Na ERE, o contrário: escapar para ter o literal",
+          "codigo": [
+            "$ grep -E '\\(11\\)' contatos.txt       # parênteses LITERAIS na ERE",
+            "Ana Souza;ana.souza@exemplo.com;(11) 98765-4321",
+            "caio Reis;caio.reis@empresa.com.br;(11) 98765-1234",
+            "$ grep '(11)' contatos.txt             # na BRE o ( já é literal: mesmo resultado"
+          ],
+          "nota": "Em resumo: na BRE você escapa para ganhar o **poder**; na ERE você escapa para ganhar o **literal**."
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Traduza BRE ↔ ERE",
+      "consigna": "Cada BRE à esquerda tem uma ERE equivalente à direita.",
+      "rotuloEsquerda": "BRE (`grep`)",
+      "rotuloDireita": "ERE (`grep -E`)",
+      "pares": [
+        { "esquerda": "`ab\\+c`", "direita": "`ab+c`" },
+        { "esquerda": "`colou\\?r`", "direita": "`colou?r`" },
+        { "esquerda": "`gato\\|cão`", "direita": "`gato|cão`" },
+        { "esquerda": "`\\(ab\\)*`", "direita": "`(ab)*`" },
+        { "esquerda": "`[0-9]\\{3\\}`", "direita": "`[0-9]{3}`" },
+        { "esquerda": "`(11)`", "direita": "`\\(11\\)`" },
+        { "esquerda": "`a+b`", "direita": "`a\\+b`" },
+        { "esquerda": "`^#.*$`", "direita": "`^#.*$`" }
+      ]
+    },
+
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Classes, âncoras de palavra, quantificadores e retrovisores",
+      "consigna": "Os \"vários elementos de notação\" do objetivo oficial. A página `man 7 regex` é a referência — e ela está na lista de utilitários.",
+      "blocos": [
+        {
+          "subtitulo": "Intervalos e classes POSIX",
+          "tabela": {
+            "cols": ["Classe", "Equivale a", "Classe", "Equivale a"],
+            "linhas": [
+              ["`[[:digit:]]`", "`[0-9]`", "`[[:space:]]`", "espaço, tab, quebras"],
+              ["`[[:alpha:]]`", "`[A-Za-z]`", "`[[:blank:]]`", "só espaço e tab"],
+              ["`[[:alnum:]]`", "`[A-Za-z0-9]`", "`[[:punct:]]`", "pontuação"],
+              ["`[[:upper:]]`", "`[A-Z]`", "`[[:xdigit:]]`", "`[0-9A-Fa-f]`"],
+              ["`[[:lower:]]`", "`[a-z]`", "`[[:print:]]`", "imprimíveis"]
+            ]
+          },
+          "codigo": [
+            "$ grep '[:digit:]' precos.txt       # ERRADO: faltou o colchete de fora",
+            "grep: character class syntax is [[:space:]], not [:digit:]",
+            "$ grep -c '[[:digit:]]' precos.txt   # a classe vai DENTRO de uma lista [ ]",
+            "4"
+          ],
+          "aviso": "Os colchetes duplos não são opcionais: `[:digit:]` é o **nome** da classe, e ele só vale **dentro** de uma lista `[ ]`. Por isso `[[:digit:][:upper:]]` é válido (dígito **ou** maiúscula)."
+        },
+        {
+          "subtitulo": "Dentro de `[ ]` as regras mudam",
+          "tabela": {
+            "cols": ["Escrito", "Significado"],
+            "linhas": [
+              ["`[^0-9]`", "`^` **no início** da lista = negação"],
+              ["`[0-9^]`", "`^` em outra posição = o caractere `^`"],
+              ["`[a-z-]` ou `[-a-z]`", "`-` no início ou no fim = hífen literal"],
+              ["`[]abc]`", "`]` logo após `[` = colchete literal"],
+              ["`[.*]`", "dentro da lista, `.` e `*` são **literais**"]
+            ]
+          },
+          "nota": "O `^` tem dois papéis: **fora** dos colchetes é âncora de início de linha; **no início de** `[ ]` é negação. Questão clássica: `^[^#]` = linha que começa com algo que **não** é `#`."
+        },
+        {
+          "subtitulo": "Quantificadores",
+          "tabela": {
+            "cols": ["ERE", "BRE", "Quantidade"],
+            "linhas": [
+              ["`*`", "`*`", "0 ou mais"],
+              ["`+`", "`\\+`", "1 ou mais"],
+              ["`?`", "`\\?`", "0 ou 1"],
+              ["`{3}`", "`\\{3\\}`", "exatamente 3"],
+              ["`{2,}`", "`\\{2,\\}`", "2 ou mais"],
+              ["`{2,4}`", "`\\{2,4\\}`", "de 2 a 4"]
+            ]
+          },
+          "codigo": [
+            "$ grep '^.\\{4\\}$' palavras.txt     # linhas com exatamente 4 caracteres",
+            "casa",
+            "osso",
+            "abba"
+          ],
+          "nota": "Sem as âncoras, `.\\{4\\}` casaria qualquer linha com **pelo menos** 4 caracteres — porque basta existir um trecho de 4. Âncoras transformam \"contém\" em \"é\"."
+        },
+        {
+          "subtitulo": "Limites de palavra: `\\<`, `\\>`, `\\b` e `-w`",
+          "codigo": [
+            "$ cat palavras.txt",
+            "casa", "casaco", "acasalar", "arara", "osso", "banana", "lol", "abba",
+            "",
+            "$ grep casa palavras.txt       # contém \"casa\" em qualquer lugar",
+            "casa", "casaco", "acasalar",
+            "$ grep '\\<casa' palavras.txt   # palavra que COMEÇA com casa",
+            "casa", "casaco",
+            "$ grep -w casa palavras.txt    # a palavra inteira (= '\\<casa\\>' ou '\\bcasa\\b')",
+            "casa"
+          ],
+          "nota": "\"Palavra\" para o grep = letras, dígitos e `_`. `-x` é o primo maior: a **linha** inteira tem de casar (= `^…$`)."
+        },
+        {
+          "subtitulo": "Retrovisores: `\\1` repete o que o grupo capturou",
+          "texto": "Um grupo `\\( \\)` (BRE) ou `( )` (ERE) **guarda** o trecho casado; `\\1` exige que o mesmo trecho apareça de novo.",
+          "codigo": [
+            "$ grep '\\(.\\)\\1' palavras.txt        # uma letra seguida DELA MESMA",
+            "osso",
+            "abba",
+            "$ grep -E '^(.)(.)\\2\\1$' palavras.txt  # palíndromos de 4 letras",
+            "osso",
+            "abba"
+          ],
+          "nota": "Retrovisor é a diferença entre `..` (dois caracteres quaisquer) e `\\(.\\)\\1` (dois caracteres **iguais**). No `sed`, os mesmos `\\1` aparecem na **substituição** — próxima ficha."
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso — notação",
+      "consigna": "Marque V ou F e depois corrija.",
+      "itens": [
+        { "frase": "Em BRE, `grep 'a|b'` encontra linhas com a ou com b.", "resposta": false, "justif": "Na BRE o `|` é literal. Precisa de `grep -E 'a|b'` ou `grep 'a\\|b'`." },
+        { "frase": "`egrep` equivale a `grep -E`, e `fgrep` a `grep -F`.", "resposta": true, "justif": "E os dois são considerados obsoletos nas versões novas do grep." },
+        { "frase": "Em regex, `a*` significa \"palavras que começam com a\".", "resposta": false, "justif": "Isso é glob. Em regex, `a*` é \"zero ou mais letras a\" — casa com qualquer linha." },
+        { "frase": "`grep -F '1.5'` encontra a linha `1550`.", "resposta": false, "justif": "Com `-F` o ponto é literal: só casa `1.5` de verdade." },
+        { "frase": "`[^0-9]` casa um caractere que não é dígito.", "resposta": true, "justif": "`^` no início da lista nega a lista." },
+        { "frase": "`grep '[:digit:]' arq` procura dígitos.", "resposta": false, "justif": "Falta o colchete de fora; o GNU grep recusa com `character class syntax is [[:space:]], not [:digit:]`." },
+        { "frase": "Em ERE, `\\(` representa um parêntese literal.", "resposta": true, "justif": "Na ERE o `(` agrupa; escapado vira literal. Na BRE é o contrário." },
+        { "frase": "`grep -w casa` casa com a linha `casaco`.", "resposta": false, "justif": "`-w` exige a palavra inteira: o `c` depois de `casa` é caractere de palavra." },
+        { "frase": "O `sed` usa BRE por padrão e ERE com `-E` (ou `-r`).", "resposta": true, "justif": "Mesma lógica do `grep`." }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "As opções do `grep` que a prova cobra",
+      "consigna": "O objetivo pede buscar \"no sistema de arquivos ou no conteúdo de arquivos\". Isso é o `grep` com as opções certas.",
+      "blocos": [
+        {
+          "subtitulo": "Tabela de referência",
+          "tabela": {
+            "cols": ["Opção", "O que faz"],
+            "linhas": [
+              [{ "v": "`-i`", "cor": "av" }, "ignora maiúsculas/minúsculas"],
+              [{ "v": "`-v`", "cor": "av" }, "**inverte**: mostra as linhas que **não** casam"],
+              [{ "v": "`-c`", "cor": "av" }, "**conta** as linhas que casam (não as ocorrências)"],
+              ["`-n`", "prefixa o número da linha"],
+              [{ "v": "`-l`", "cor": "av" }, "lista só o **nome** dos arquivos que têm casamento"],
+              ["`-L`", "lista os arquivos que **não** têm"],
+              ["`-o`", "imprime só o **trecho** casado, um por linha"],
+              ["`-w` / `-x`", "palavra inteira / linha inteira"],
+              [{ "v": "`-r` / `-R`", "cor": "av" }, "**recursivo** em diretórios (`-R` segue links simbólicos)"],
+              ["`-h` / `-H`", "omite / força o nome do arquivo no início"],
+              ["`-q`", "silencioso: só o código de saída importa (para `if`)"],
+              ["`-s`", "suprime mensagens de erro de arquivo"],
+              ["`-e PAD`", "um padrão (repetível: `-e a -e b`)"],
+              ["`-f ARQ`", "lê os padrões de um arquivo, um por linha"],
+              ["`-A n` / `-B n` / `-C n`", "n linhas de contexto **depois** / **antes** / dos dois lados"],
+              ["`-E` / `-F` / `-G`", "ERE / string fixa / BRE"]
+            ]
+          },
+          "aviso": "`-c` conta **linhas**, não ocorrências: uma linha com três \"erro\" conta 1. Para contar ocorrências: `grep -o erro arq | wc -l`."
+        },
+        {
+          "subtitulo": "Saída real das combinações",
+          "codigo": [
+            "$ grep -n porta app.conf",
+            "2:porta=8080",
+            "4:# porta=9090",
+            "",
+            "$ grep -c porta app.conf precos.txt     # vários arquivos: nome:contagem",
+            "app.conf:2",
+            "precos.txt:0",
+            "",
+            "$ grep -rl porta .                     # recursivo, só os nomes",
+            "app.conf",
+            "conf.d/web.conf",
+            "",
+            "$ grep -r porta conf.d                 # recursivo: nome:linha",
+            "conf.d/web.conf:porta=80",
+            "",
+            "$ grep -A1 -n POST acesso.log         # : na linha que casou, - no contexto",
+            "3:192.168.0.10 - - [16/Dec/2026:10:02:01] \"POST /login HTTP/1.1\" 302",
+            "4-172.16.5.20 - - [16/Dec/2026:10:03:44] \"GET /imagens/logo.png HTTP/1.1\" 404"
+          ],
+          "nota": "Com **mais de um arquivo** (ou `-r`), o grep prefixa cada linha com o nome do arquivo automaticamente. `-h` tira o prefixo."
+        },
+        {
+          "subtitulo": "Diretório sem `-r` e o código de saída",
+          "codigo": [
+            "$ grep porta app.conf conf.d",
+            "app.conf:porta=8080",
+            "app.conf:# porta=9090",
+            "grep: conf.d: Is a directory",
+            "",
+            "$ grep -q osso palavras.txt && echo achou",
+            "achou"
+          ],
+          "tabela": {
+            "cols": ["`$?`", "Significado"],
+            "linhas": [
+              [{ "v": "**0**", "cor": "ok" }, "pelo menos uma linha selecionada"],
+              [{ "v": "**1**", "cor": "inf" }, "nenhuma linha selecionada (não é erro!)"],
+              [{ "v": "**2**", "cor": "ko" }, "erro: arquivo inexistente, regex inválida, diretório sem `-r`…"]
+            ]
+          },
+          "nota": "O status 1 permite usar `grep -q` em scripts: `if grep -q '^aluno:' /etc/passwd; then …`."
+        },
+        {
+          "subtitulo": "Tirar comentários e linhas vazias de um arquivo de configuração",
+          "texto": "O uso mais prático de todos — e uma questão frequente:",
+          "codigo": [
+            "$ grep -v '^#' app.conf               # ainda sobram a linha vazia e o comentário indentado",
+            "porta=8080",
+            "",
+            "host=0.0.0.0",
+            "  # comentario indentado",
+            "log=/var/log/app.log",
+            "debug=false",
+            "",
+            "$ grep -Ev '^[[:space:]]*(#|$)' app.conf",
+            "porta=8080",
+            "host=0.0.0.0",
+            "log=/var/log/app.log",
+            "debug=false"
+          ],
+          "nota": "Leia a regex: início de linha, espaços opcionais, e então **`#`** ou **fim de linha**. O `-v` inverte. Alternativa sem ERE: `grep -v -e '^[[:space:]]*#' -e '^$' app.conf`."
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — `grep`",
+      "consigna": "Formato *fill-in-the-blank*, igual ao da prova: você escreve o comando exato. Erro de digitação conta como erro.",
+      "itens": [
+        {
+          "tarefa": "Mostre as linhas de `/etc/passwd` que **começam** com `root`.",
+          "respostas": ["grep '^root' /etc/passwd", "grep ^root /etc/passwd", "grep \"^root\" /etc/passwd", "grep -E '^root' /etc/passwd"],
+          "explicacao": "`^` ancora no início da linha. Sem ele, `aluno:...:/root:...` também poderia casar."
+        },
+        {
+          "tarefa": "Conte quantas linhas de `/var/log/syslog` contêm `erro`, sem diferenciar maiúsculas de minúsculas.",
+          "respostas": ["grep -ic erro /var/log/syslog", "grep -ci erro /var/log/syslog", "grep -i -c erro /var/log/syslog", "grep -c -i erro /var/log/syslog", "grep -ic 'erro' /var/log/syslog", "grep -ci 'erro' /var/log/syslog"],
+          "explicacao": "`-c` conta linhas, `-i` ignora a caixa. Opções curtas podem ser juntadas."
+        },
+        {
+          "tarefa": "Mostre as linhas de `app.conf` que **não** começam com `#`.",
+          "respostas": ["grep -v '^#' app.conf", "grep -v ^# app.conf", "grep -v \"^#\" app.conf", "grep '^[^#]' app.conf"],
+          "explicacao": "`-v '^#'` inverte o casamento. `'^[^#]'` também funciona, mas descarta também as linhas **vazias** (elas não têm primeiro caractere)."
+        },
+        {
+          "tarefa": "Liste **só os nomes** dos arquivos, em `/etc` e subdiretórios, que contêm `PermitRootLogin`.",
+          "respostas": ["grep -rl PermitRootLogin /etc", "grep -lr PermitRootLogin /etc", "grep -r -l PermitRootLogin /etc", "grep -l -r PermitRootLogin /etc", "grep -Rl PermitRootLogin /etc", "grep -lR PermitRootLogin /etc", "grep -rl 'PermitRootLogin' /etc", "grep -rl PermitRootLogin /etc/"],
+          "explicacao": "`-r` desce nos diretórios e `-l` imprime só o nome de cada arquivo com casamento."
+        },
+        {
+          "tarefa": "Mostre as linhas de `acesso.log` que contêm `GET` **ou** `POST`, usando **ERE**.",
+          "respostas": ["grep -E 'GET|POST' acesso.log", "egrep 'GET|POST' acesso.log", "grep -E \"GET|POST\" acesso.log", "grep -E 'POST|GET' acesso.log", "egrep 'POST|GET' acesso.log"],
+          "explicacao": "Na ERE o `|` é alternativa. Em BRE seria `grep 'GET\\|POST'`."
+        },
+        {
+          "tarefa": "Procure em `acesso.log` o IP `10.0.0.9` **literalmente**, sem que os pontos sejam metacaracteres, usando a opção própria para isso.",
+          "respostas": ["grep -F 10.0.0.9 acesso.log", "grep -F '10.0.0.9' acesso.log", "fgrep 10.0.0.9 acesso.log", "fgrep '10.0.0.9' acesso.log", "grep -F \"10.0.0.9\" acesso.log"],
+          "explicacao": "`-F` (ou `fgrep`) trata o padrão como texto fixo. A alternativa com regex seria `grep '10\\.0\\.0\\.9'`."
+        },
+        {
+          "tarefa": "Mostre a palavra `casa` **inteira** em `palavras.txt` (sem casar `casaco`), usando uma opção do `grep`.",
+          "respostas": ["grep -w casa palavras.txt", "grep -w 'casa' palavras.txt", "grep --word-regexp casa palavras.txt"],
+          "explicacao": "`-w` exige limites de palavra dos dois lados. Equivale a `grep '\\<casa\\>'`."
+        },
+        {
+          "tarefa": "Mostre as linhas de `acesso.log` que contêm `404`, com **2 linhas de contexto antes e depois**.",
+          "respostas": ["grep -C 2 404 acesso.log", "grep -C2 404 acesso.log", "grep -2 404 acesso.log", "grep -A 2 -B 2 404 acesso.log", "grep -B 2 -A 2 404 acesso.log", "grep -A2 -B2 404 acesso.log", "grep -B2 -A2 404 acesso.log", "grep --context=2 404 acesso.log"],
+          "explicacao": "`-C n` = contexto dos dois lados; `-A` = *after*, `-B` = *before*."
+        }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Use os arquivos mostrados. Escreva exatamente o que o comando imprime; se não imprimir nada, deixe em branco.",
+      "itens": [
+        {
+          "enunciado": "`palavras.txt` contém, uma por linha: casa, casaco, acasalar, arara, osso, banana, lol, abba.",
+          "contexto": ["$ grep -c casa palavras.txt"],
+          "linhas": 1,
+          "respostas": ["3"],
+          "explicacao": "`casa` aparece dentro de casa, casaco e acasalar. `-c` imprime só a contagem."
+        },
+        {
+          "enunciado": "Mesmo arquivo. Atenção ao tipo de regex.",
+          "contexto": ["$ grep 'osso|lol' palavras.txt"],
+          "linhas": 1,
+          "respostas": [""],
+          "explicacao": "Em BRE o `|` é literal: o grep procura o texto `osso|lol`, que não existe. Nada é impresso (status 1)."
+        },
+        {
+          "enunciado": "Mesmo arquivo.",
+          "contexto": ["$ egrep 'osso|lol' palavras.txt"],
+          "linhas": 2,
+          "respostas": ["osso\nlol"],
+          "explicacao": "`egrep` = ERE, onde `|` é alternativa."
+        },
+        {
+          "enunciado": "Mesmo arquivo. Letras repetidas.",
+          "contexto": ["$ grep '\\(.\\)\\1' palavras.txt"],
+          "linhas": 2,
+          "respostas": ["osso\nabba"],
+          "explicacao": "`\\(.\\)\\1` = um caractere seguido dele mesmo: o `ss` de osso e o `bb` de abba. Em banana nenhuma letra se repete **em sequência**."
+        },
+        {
+          "enunciado": "`precos.txt` contém: `item1 custa 1.50`, `item2 custa 1550`, `total: 3*2 = 6`, `versao 2.0`.",
+          "contexto": ["$ grep -c '1.50' precos.txt"],
+          "linhas": 1,
+          "respostas": ["2"],
+          "explicacao": "O `.` casa com qualquer caractere, inclusive o `5` de `1550`."
+        },
+        {
+          "enunciado": "Mesmo arquivo.",
+          "contexto": ["$ grep '[:digit:]' precos.txt"],
+          "linhas": 1,
+          "respostas": ["grep: character class syntax is [[:space:]], not [:digit:]"],
+          "explicacao": "A classe precisa estar dentro de uma lista: `[[:digit:]]`. O GNU grep recusa a forma errada com status 2."
+        },
+        {
+          "enunciado": "`app.conf` tem as linhas `porta=8080` (2) e `# porta=9090` (4).",
+          "contexto": ["$ grep -n porta app.conf"],
+          "linhas": 2,
+          "respostas": ["2:porta=8080\n4:# porta=9090"],
+          "explicacao": "`-n` prefixa o número da linha e dois-pontos. O comentário também contém `porta`."
+        }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna — notação",
+      "consigna": "Digite apenas o que falta em cada linha.",
+      "itens": [
+        { "antes": "grep '", "respostas": ["^$"], "depois": "' arq", "dica": "linhas vazias" },
+        { "antes": "grep '", "respostas": ["[[:digit:]]", "[0-9]"], "depois": "' arq", "dica": "linhas com algum dígito (use a classe POSIX ou o intervalo)" },
+        { "antes": "grep -E 'colou", "respostas": ["?"], "depois": "r' arq", "dica": "color ou colour (ERE)" },
+        { "antes": "grep 'colou", "respostas": ["\\?"], "depois": "r' arq", "dica": "color ou colour (BRE, GNU)" },
+        { "antes": "grep '[0-9]", "respostas": ["\\{3\\}"], "depois": "' arq", "dica": "exatamente três dígitos seguidos (BRE)" },
+        { "antes": "grep -E '[0-9]", "respostas": ["{3}"], "depois": "' arq", "dica": "exatamente três dígitos seguidos (ERE)" },
+        { "antes": "grep '", "respostas": ["\\<"], "depois": "casa' arq", "dica": "palavras que começam com casa" },
+        { "antes": "grep ", "respostas": ["-F", "--fixed-strings"], "depois": " '3*2' arq", "dica": "o asterisco é literal" },
+        { "antes": "grep -E '^(.)(.)", "respostas": ["\\2\\1"], "depois": "$' arq", "dica": "palíndromo de 4 letras" },
+        { "antes": "grep ", "respostas": ["-v"], "depois": " '^#' arq", "dica": "linhas que NÃO começam com #" }
+      ]
+    },
+
+    {
+      "id": "s11",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`sed` com regex: apagar, alterar e substituir",
+      "consigna": "O último item do objetivo é \"usar regex para apagar, alterar e substituir texto\". O `sed` já apareceu no 103.2; aqui o foco é a regex dentro dele.",
+      "blocos": [
+        {
+          "subtitulo": "O comando `s`",
+          "codigo": [
+            "sed 's/REGEX/SUBSTITUTO/FLAGS' arquivo",
+            "",
+            "$ sed 's/[aeiou]/*/g' palavras.txt | head -2     # g: TODAS as ocorrências da linha",
+            "c*s*",
+            "c*s*c*",
+            "$ sed 's/a/A/2' palavras.txt | head -3          # 2: só a SEGUNDA ocorrência",
+            "casA",
+            "casAco",
+            "acAsalar"
+          ],
+          "tabela": {
+            "cols": ["Flag", "Efeito"],
+            "linhas": [
+              ["(nenhuma)", "só a **primeira** ocorrência de cada linha"],
+              [{ "v": "`g`", "cor": "av" }, "todas as ocorrências da linha"],
+              ["`N` (número)", "só a N-ésima ocorrência"],
+              ["`i` / `I`", "ignora maiúsculas/minúsculas"],
+              ["`p`", "imprime a linha se houve substituição (usado com `-n`)"]
+            ]
+          },
+          "aviso": "Sem `g`, o `sed` troca só a **primeira** ocorrência **de cada linha** — não só a primeira do arquivo. Esse detalhe cai."
+        },
+        {
+          "subtitulo": "`&` e os retrovisores na substituição",
+          "codigo": [
+            "$ echo 'porta=8080' | sed 's/[0-9]\\+/[&]/'            # & = o trecho casado inteiro",
+            "porta=[8080]",
+            "",
+            "$ echo 'Souza, Ana' | sed 's/\\(.*\\), \\(.*\\)/\\2 \\1/'    # BRE: grupos com \\( \\)",
+            "Ana Souza",
+            "$ echo 'Souza, Ana' | sed -E 's/(.*), (.*)/\\2 \\1/'      # ERE: mais legível",
+            "Ana Souza"
+          ],
+          "nota": "Para um `&` literal no substituto, escape: `\\&`. Se a regex contém `/` (caminhos), troque o delimitador: `sed 's|/usr/local|/opt|g'` — qualquer caractere logo após o `s` vira delimitador."
+        },
+        {
+          "subtitulo": "Na prática, com o arquivo do lab",
+          "codigo": [
+            "$ sed -E 's/\\(([0-9]{2})\\) /\\1 /' contatos.txt",
+            "Ana Souza;ana.souza@exemplo.com;11 98765-4321",
+            "Beto Lima;beto@exemplo;21 3456-7890",
+            "caio Reis;caio.reis@empresa.com.br;11 98765-1234",
+            "Dani Melo;dani@exemplo.com;31 99999-0000",
+            "EDU COSTA;edu.costa@@exemplo.com;41 1234-5678"
+          ],
+          "nota": "Leia em ERE: `\\(` parêntese literal, `([0-9]{2})` grupo 1 com dois dígitos, `\\)` parêntese literal, espaço. Substitui tudo pelo grupo 1 e um espaço. Na BRE a mesma coisa seria `s/(\\([0-9]\\{2\\}\\)) /\\1 /`."
+        },
+        {
+          "subtitulo": "Apagar e selecionar linhas por regex",
+          "codigo": [
+            "$ sed '/^#/d' app.conf               # apaga linhas que começam com #",
+            "$ sed '/^$/d;/^#/d' app.conf          # apaga vazias e comentários",
+            "$ sed -n '/porta/p' app.conf          # imprime SÓ as linhas com porta (= grep porta)",
+            "$ sed '/porta/!d' app.conf            # ! nega: apaga as que NÃO têm porta",
+            "$ sed -i.bak 's/8080/9000/' app.conf  # altera o arquivo, guardando app.conf.bak"
+          ],
+          "tabela": {
+            "cols": ["Quero…", "`grep`", "`sed`"],
+            "linhas": [
+              ["linhas que casam", "`grep RE`", "`sed -n '/RE/p'`"],
+              ["linhas que **não** casam", "`grep -v RE`", "`sed '/RE/d'`"],
+              ["alterar o texto", "—", "`sed 's/RE/novo/'`"],
+              ["alterar o próprio arquivo", "—", "`sed -i …`"]
+            ]
+          },
+          "aviso": "`sed -n '/RE/p'` sem o `-n` imprime as linhas que casam **duas vezes** (uma pelo `p`, outra pela impressão automática). E `sed -i` sem sufixo não deixa backup."
+        }
+      ]
+    },
+
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — `sed`",
+      "consigna": "Escreva o comando exato. Prefira aspas simples em volta do script do `sed`.",
+      "itens": [
+        {
+          "tarefa": "Troque **todas** as ocorrências de `http` por `https` em `links.txt`, mostrando o resultado na tela.",
+          "respostas": ["sed 's/http/https/g' links.txt", "sed -e 's/http/https/g' links.txt", "sed \"s/http/https/g\" links.txt", "sed 's|http|https|g' links.txt"],
+          "explicacao": "Sem o `g` só a primeira ocorrência de cada linha seria trocada."
+        },
+        {
+          "tarefa": "Apague de `app.conf` as linhas que começam com `#`, mostrando o resultado na tela.",
+          "respostas": ["sed '/^#/d' app.conf", "sed -e '/^#/d' app.conf", "sed \"/^#/d\" app.conf"],
+          "explicacao": "Endereço `/^#/` + comando `d`."
+        },
+        {
+          "tarefa": "Apague as linhas **vazias** de `notas.txt` **alterando o próprio arquivo**.",
+          "respostas": ["sed -i '/^$/d' notas.txt", "sed -i -e '/^$/d' notas.txt", "sed -i \"/^$/d\" notas.txt", "sed --in-place '/^$/d' notas.txt"],
+          "explicacao": "`^$` = linha vazia; `-i` grava no arquivo."
+        },
+        {
+          "tarefa": "Imprima **somente** as linhas de `acesso.log` que contêm `POST`, usando `sed`.",
+          "respostas": ["sed -n '/POST/p' acesso.log", "sed -n -e '/POST/p' acesso.log", "sed -n \"/POST/p\" acesso.log", "sed '/POST/!d' acesso.log"],
+          "explicacao": "`-n` desliga a impressão automática e `p` imprime só as linhas do endereço. `'/POST/!d'` chega ao mesmo resultado."
+        },
+        {
+          "tarefa": "Em `nomes.txt` cada linha é `Sobrenome, Nome`. Inverta para `Nome Sobrenome` usando **ERE**.",
+          "respostas": ["sed -E 's/(.*), (.*)/\\2 \\1/' nomes.txt", "sed -r 's/(.*), (.*)/\\2 \\1/' nomes.txt", "sed -E 's/([^,]*), (.*)/\\2 \\1/' nomes.txt", "sed -r 's/([^,]*), (.*)/\\2 \\1/' nomes.txt"],
+          "explicacao": "`-E` (ou `-r`) ativa a ERE: grupos com `( )` sem barras. `\\2 \\1` troca a ordem."
+        },
+        {
+          "tarefa": "Substitua `/usr/local` por `/opt` em todas as ocorrências de `caminhos.txt`, usando `|` como delimitador.",
+          "respostas": ["sed 's|/usr/local|/opt|g' caminhos.txt", "sed -e 's|/usr/local|/opt|g' caminhos.txt", "sed \"s|/usr/local|/opt|g\" caminhos.txt"],
+          "explicacao": "Trocar o delimitador evita escapar cada barra: `s/\\/usr\\/local/\\/opt/g`."
+        }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: limpar um arquivo de configuração com segurança",
+      "consigna": "Você quer remover de `app.conf` os comentários e as linhas vazias, alterando o arquivo. Coloque os passos na ordem mais segura.",
+      "itens": [
+        "Ver o arquivo com `cat -A app.conf` para enxergar espaços e linhas vazias",
+        "Testar a regex com `grep -Ev '^[[:space:]]*(#|$)' app.conf`, sem alterar nada",
+        "Rodar o `sed` equivalente **sem** `-i` e conferir a saída na tela",
+        "Aplicar com `sed -i.bak -E '/^[[:space:]]*(#|$)/d' app.conf`",
+        "Comparar com o original: `diff app.conf.bak app.conf`"
+      ],
+      "explicacao": "Teste a regex primeiro (o `grep` é inofensivo), depois o `sed` sem `-i`, e só então altere o arquivo — com sufixo de backup. `-i` sem backup não tem volta."
+    },
+
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — buscar e transformar com regex",
+      "consigna": "Os arquivos estão em `~/regex`: `acesso.log`, `contatos.txt`, `app.conf`, `precos.txt`, `palavras.txt` e o diretório `conf.d/`. Use `cat` para olhá-los antes. Use ↑ e ↓ para o histórico.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis.",
+      "cenario": "Cenário: você está em ~ como o usuário aluno. Complete as 8 tarefas abaixo.",
+      "tarefas": [
+        {
+          "enunciado": "Entre no diretório `regex`.",
+          "dica": "`cd`",
+          "resposta": "cd regex",
+          "verificacoes": [{ "tipo": "cwd", "valor": "/home/aluno/regex" }]
+        },
+        {
+          "enunciado": "Salve em `erros4xx.txt` as linhas de `acesso.log` cujo **código de status** (o número no fim da linha) começa com 4.",
+          "dica": "ancore no fim da linha: espaço, um 4, dois dígitos, `$`",
+          "resposta": "grep ' 4[0-9][0-9]$' acesso.log > erros4xx.txt",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/erros4xx.txt", "linhas": 3, "contem": "logo.png", "naoContem": "\" 200" }]
+        },
+        {
+          "enunciado": "Salve em `ativo.conf` o `app.conf` **sem comentários** (inclusive o indentado) e **sem linhas vazias**.",
+          "dica": "`grep -Ev` com início de linha, espaços opcionais e então `#` ou fim de linha",
+          "resposta": "grep -Ev '^[[:space:]]*(#|$)' app.conf > ativo.conf",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/ativo.conf", "linhas": 4, "naoContem": "#", "contem": "porta=8080" }]
+        },
+        {
+          "enunciado": "Salve em `exato.txt` as linhas de `precos.txt` que contêm **literalmente** `1.50` (o ponto não pode ser curinga).",
+          "dica": "a opção de string fixa, ou escape o ponto",
+          "resposta": "grep -F '1.50' precos.txt > exato.txt",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/exato.txt", "valor": "item1 custa 1.50\n" }]
+        },
+        {
+          "enunciado": "Salve em `duplas.txt` as palavras de `palavras.txt` que têm uma **letra repetida em sequência** (como o `ss` de osso).",
+          "dica": "grupo com um caractere qualquer e retrovisor `\\1`",
+          "resposta": "grep '\\(.\\)\\1' palavras.txt > duplas.txt",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/duplas.txt", "valor": "osso\nabba\n" }]
+        },
+        {
+          "enunciado": "Extraia de `contatos.txt` **só os e-mails válidos** (algo@dominio com pelo menos um ponto, sem `@@`), um por linha, para `emails.txt`.",
+          "dica": "`grep -oE` com `[[:alnum:].]+@[[:alnum:]]+(\\.[[:alnum:]]+)+`",
+          "resposta": "grep -oE '[[:alnum:].]+@[[:alnum:]]+(\\.[[:alnum:]]+)+' contatos.txt > emails.txt",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/emails.txt", "valor": "ana.souza@exemplo.com\ncaio.reis@empresa.com.br\ndani@exemplo.com\n" }]
+        },
+        {
+          "enunciado": "Liste **só os nomes** dos arquivos, a partir do diretório atual e em todos os subdiretórios, que contêm `porta`.",
+          "dica": "recursivo + só nomes",
+          "resposta": "grep -rl porta .",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^(grep|egrep|fgrep)\\b(?=.*\\s-\\w*[rR])(?=.*\\s-\\w*l)" },
+            { "tipo": "saida", "contem": "conf.d/web.conf" }
+          ]
+        },
+        {
+          "enunciado": "Gere `contatos2.txt` a partir de `contatos.txt` trocando `(11) ` por `11 ` — isto é, tirando os parênteses do DDD — em **todas** as linhas.",
+          "dica": "`sed -E` com parênteses literais escapados e um grupo para os dois dígitos",
+          "resposta": "sed -E 's/\\(([0-9]{2})\\) /\\1 /' contatos.txt > contatos2.txt",
+          "verificacoes": [{ "tipo": "arquivo", "caminho": "/home/aluno/regex/contatos2.txt", "linhas": 5, "naoContem": "(", "contem": ";11 98765-4321" }]
+        }
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.7",
+      "consigna": "Uma alternativa correta por questão. Mire 80% ou mais.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando mostra as linhas que contêm `erro` **ou** `falha`?",
+          "opcoes": ["`grep 'erro|falha' log`", "`grep -E 'erro|falha' log`", "`grep -F 'erro|falha' log`", "`grep -v 'erro|falha' log`"],
+          "resposta": 1,
+          "explicacao": "Alternativa com `|` exige ERE (`-E`/`egrep`) ou `\\|` na BRE. Com `-F`, `|` é literal."
+        },
+        {
+          "pergunta": "Qual é o equivalente moderno de `fgrep`?",
+          "opcoes": ["`grep -E`", "`grep -G`", "`grep -F`", "`grep -P`"],
+          "resposta": 2,
+          "explicacao": "`fgrep` = `grep -F` (string fixa). `egrep` = `grep -E`."
+        },
+        {
+          "pergunta": "O que a regex `^$` seleciona?",
+          "opcoes": ["Linhas que começam com `$`", "Linhas vazias", "Todas as linhas", "Linhas que terminam com `^`"],
+          "resposta": 1,
+          "explicacao": "Início de linha imediatamente seguido pelo fim: nada entre os dois."
+        },
+        {
+          "pergunta": "Qual regex BRE casa \"três dígitos seguidos\"?",
+          "opcoes": ["`[0-9]{3}`", "`[0-9]\\{3\\}`", "`[0-9]*3`", "`[[0-9]]{3}`"],
+          "resposta": 1,
+          "explicacao": "Na BRE as chaves de repetição precisam de barra. `[0-9]{3}` funciona só com `-E`."
+        },
+        {
+          "pergunta": "Qual comando conta as linhas de `app.log` que **não** contêm `DEBUG`?",
+          "opcoes": ["`grep -c DEBUG app.log`", "`grep -vc DEBUG app.log`", "`grep -l DEBUG app.log`", "`grep -n -v DEBUG app.log`"],
+          "resposta": 1,
+          "explicacao": "`-v` inverte e `-c` conta."
+        },
+        {
+          "pergunta": "Em `[^a-z]`, o que significa o `^`?",
+          "opcoes": ["Início da linha", "Negação da lista", "O caractere `^` literal", "Repetição"],
+          "resposta": 1,
+          "explicacao": "No início de uma lista entre colchetes, `^` nega. Fora dos colchetes, é âncora de início de linha."
+        },
+        {
+          "pergunta": "Qual regex casa com `color` e `colour`, mas **não** com `colouur`?",
+          "opcoes": ["`grep 'colou*r'`", "`grep -E 'colou?r'`", "`grep -E 'colou+r'`", "`grep 'colo.r'`"],
+          "resposta": 1,
+          "explicacao": "`?` = zero ou um. `u*` aceitaria `uu`; `u+` recusaria `color`; `colo.r` recusaria `color` (exige um caractere entre o e r)."
+        },
+        {
+          "pergunta": "`sed 's/a/b/' arq` faz o quê?",
+          "opcoes": [
+            "Troca todas as letras a por b no arquivo inteiro",
+            "Troca a primeira letra a de **cada linha** por b, mostrando na tela",
+            "Troca só a primeira letra a do arquivo",
+            "Troca a por b e grava no arquivo"
+          ],
+          "resposta": 1,
+          "explicacao": "Sem `g`, uma substituição **por linha**. Sem `-i`, o resultado vai para a saída padrão e o arquivo fica intacto."
+        },
+        {
+          "pergunta": "Qual comando lista, recursivamente, só os nomes dos arquivos em `/etc` que contêm `nameserver`?",
+          "opcoes": ["`grep -c nameserver /etc`", "`grep -rl nameserver /etc`", "`grep -rn nameserver /etc`", "`find /etc -name nameserver`"],
+          "resposta": 1,
+          "explicacao": "`-r` recursivo, `-l` só nomes. `find -name` procura pelo **nome** do arquivo, não pelo conteúdo."
+        },
+        {
+          "pergunta": "Qual página de manual descreve a sintaxe das expressões regulares POSIX (BRE e ERE)?",
+          "opcoes": ["`man 1 regex`", "`man 5 regex`", "`man 7 regex`", "`man 8 regex`"],
+          "resposta": 2,
+          "explicacao": "Seção 7: convenções e diversos. `regex(7)` está na lista oficial de utilitários do objetivo."
+        }
+      ]
+    },
+
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda de cabeça e só depois abra o gabarito.",
+      "roteiro": [
+        "Por que `grep 'a|b'` não encontra nada e quais são as três formas de consertar?",
+        "Qual a diferença entre `*` no glob do shell e `*` numa regex? Como se escreve \"qualquer coisa\" em regex?",
+        "Quando usar `grep -F`? Dê um exemplo em que `grep` sem `-F` dá resultado errado.",
+        "Escreva o comando que remove comentários (inclusive indentados) e linhas vazias de um `.conf`.",
+        "O que fazem `&` e `\\1` na parte de substituição do `sed`?"
+      ],
+      "minPalavras": 60,
+      "gabarito": [
+        "Na BRE, `|` é literal. Consertos: `grep -E 'a|b'`, `egrep 'a|b'`, ou `grep 'a\\|b'` (GNU). Também `grep -e a -e b`.",
+        "No glob `*` é \"qualquer sequência\"; na regex é \"zero ou mais do item anterior\". \"Qualquer coisa\" em regex é `.*`.",
+        "Quando o texto procurado tem metacaracteres (`.`, `*`, `[`): `grep '1.50'` casa também `1550`; `grep -F '1.50'` não.",
+        "`grep -Ev '^[[:space:]]*(#|$)' arq.conf` (ou `sed -E '/^[[:space:]]*(#|$)/d'`).",
+        "`&` insere o trecho casado inteiro; `\\1`…`\\9` inserem o que cada grupo `\\( \\)` (BRE) ou `( )` (ERE) capturou."
+      ]
+    },
+
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        ". * ^ $ [ ] [^ ]",
+        "* da regex × * do glob",
+        ".* = qualquer coisa",
+        "^$ = linha vazia",
+        "aspas simples na regex",
+        "BRE × ERE",
+        "\\+ \\? \\| \\( \\) \\{ \\} na BRE",
+        "grep -E = egrep",
+        "grep -F = fgrep",
+        "ponto literal: \\. ou -F",
+        "[[:digit:]] com colchete duplo",
+        "^ dentro e fora de [ ]",
+        "{n,m}",
+        "\\< \\> e -w",
+        "-x linha inteira",
+        "retrovisor \\1",
+        "grep -i -v -c -n",
+        "-c conta linhas, não ocorrências",
+        "grep -l / -L",
+        "grep -r / -R",
+        "grep -o",
+        "-A / -B / -C",
+        "códigos de saída 0, 1, 2",
+        "sed s///g e flag numérica",
+        "& na substituição",
+        "sed -E / -r",
+        "sed -n '/RE/p'",
+        "sed '/RE/d' e !",
+        "sed -i.bak",
+        "delimitador s|…|…|",
+        "man 7 regex"
+      ]
+    }
+  ]
+}

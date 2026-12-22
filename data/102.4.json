@@ -1,0 +1,1534 @@
+{
+  "id": "102.4",
+  "titulo": "Use Debian package management",
+  "peso": 3,
+  "utilitarios": [
+    "apt-get",
+    "apt-cache",
+    "apt",
+    "dpkg",
+    "dpkg-reconfigure",
+    "/etc/apt/sources.list"
+  ],
+  "objetivos": [
+    "Instalar, atualizar e desinstalar pacotes binários Debian",
+    "Encontrar pacotes que contenham arquivos ou bibliotecas específicos, instalados ou não",
+    "Obter informações de pacotes: versão, conteúdo, dependências, integridade e estado de instalação",
+    "Conhecer o apt"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Pacotes .deb, dpkg e apt",
+      "consigna": "No Debian e no Ubuntu, software é distribuído em pacotes **`.deb`**. Há duas camadas de ferramentas: o **dpkg**, que instala um arquivo `.deb` que você já tem, e o **APT** (`apt`, `apt-get`, `apt-cache`), que baixa dos repositórios e resolve dependências.",
+      "resumo": "**dpkg** = baixo nível: trabalha com **arquivos `.deb`** e com o banco local (`/var/lib/dpkg/`); **não baixa nada e não resolve dependências**. **APT** = alto nível: lê os repositórios de **`/etc/apt/sources.list`**, baixa para `/var/cache/apt/archives/`, calcula dependências e chama o dpkg. Nome de arquivo: `nome_versão-revisão_arquitetura.deb`.",
+      "blocos": [
+        {
+          "subtitulo": "Anatomia do nome",
+          "codigo": [
+            "nginx-core_1.18.0-6ubuntu14.4_amd64.deb",
+            "└──┬─────┘ └──┬──┘ └────┬───┘ └─┬─┘",
+            "  pacote   versão   revisão  arquitetura (amd64, arm64, all)",
+            "",
+            "git 1:2.34.1-1ubuntu1.11     ← \"1:\" é a época (epoch), para corrigir ordem de versões"
+          ]
+        },
+        {
+          "subtitulo": "Onde as coisas ficam",
+          "tabela": {
+            "cols": [
+              "Caminho",
+              "Conteúdo"
+            ],
+            "linhas": [
+              [
+                "`/etc/apt/sources.list`, `/etc/apt/sources.list.d/*.list`",
+                "repositórios"
+              ],
+              [
+                "`/var/lib/apt/lists/`",
+                "índices baixados pelo `apt update`"
+              ],
+              [
+                "`/var/cache/apt/archives/`",
+                "`.deb` baixados (o `apt-get clean` esvazia)"
+              ],
+              [
+                "`/var/lib/dpkg/status`",
+                "banco do dpkg: o que está instalado"
+              ],
+              [
+                "`/var/lib/dpkg/info/`",
+                "listas de arquivos e scripts de cada pacote"
+              ],
+              [
+                "`/var/log/apt/history.log`, `/var/log/dpkg.log`",
+                "histórico"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Quem faz o quê",
+          "tabela": {
+            "cols": [
+              "Tarefa",
+              "dpkg",
+              "APT"
+            ],
+            "linhas": [
+              [
+                "Instalar um `.deb` baixado",
+                "`dpkg -i arq.deb`",
+                "`apt install ./arq.deb`"
+              ],
+              [
+                "Instalar do repositório",
+                "—",
+                "`apt install nome`"
+              ],
+              [
+                "Resolver dependências",
+                "**não** (só reclama)",
+                "sim"
+              ],
+              [
+                "Remover",
+                "`dpkg -r` / `-P`",
+                "`apt remove` / `purge`"
+              ],
+              [
+                "Listar instalados",
+                "`dpkg -l`",
+                "`apt list --installed`"
+              ],
+              [
+                "De que pacote é este arquivo?",
+                "`dpkg -S`",
+                "—"
+              ],
+              [
+                "Procurar no repositório",
+                "—",
+                "`apt search`, `apt-cache search`"
+              ]
+            ]
+          },
+          "nota": "O `apt` é a interface amigável (barra de progresso, cores) e junta `apt-get` e `apt-cache`. O `apt-get`/`apt-cache` têm saída estável, preferidos em scripts. A prova cobra os três."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "dpkg: instalar, remover e consultar",
+      "consigna": "O dpkg é o \"dono\" do banco de pacotes. Instalação/remoção exigem root; consultas, não.",
+      "resumo": "`-i` instala um `.deb` · `-r` remove (mantém configuração) · `-P` purga (apaga a configuração também) · `-l` lista · `-L` arquivos de um pacote instalado · `-S` de que pacote é um arquivo · `-s` status/detalhes · `-c` conteúdo de um `.deb` · `-I` informações de um `.deb` · `--configure -a` configura o que ficou pendente.",
+      "blocos": [
+        {
+          "subtitulo": "dpkg -l e as duas letras",
+          "codigo": [
+            "$ dpkg -l nano nginx-common htop",
+            "Desired=Unknown/Install/Remove/Purge/Hold",
+            "| Status=Not/Inst/Conf-files/Unpacked/halF-conf/Half-inst/trig-aWait/Trig-pend",
+            "|/ Err?=(none)/Reinst-required (Status,Err: uppercase=bad)",
+            "||/ Name           Version            Architecture Description",
+            "+++-==============-==================-============-=========================================",
+            "ii  nano           6.2-1              amd64        small, friendly text editor inspired by Pico",
+            "rc  nginx-common   1.18.0-6ubuntu14.4 all          small, powerful, scalable web/proxy server - common files",
+            "un  htop           <none>             <none>       (no description available)"
+          ],
+          "tabela": {
+            "cols": [
+              "Código",
+              "Significado"
+            ],
+            "linhas": [
+              [
+                "`ii`",
+                "desejado: instalar · estado: instalado (tudo certo)"
+              ],
+              [
+                "`rc`",
+                "removido, mas os **arquivos de configuração** ficaram"
+              ],
+              [
+                "`iU`",
+                "desempacotado, **não configurado** (dependência faltando)"
+              ],
+              [
+                "`un`",
+                "desconhecido / não instalado"
+              ],
+              [
+                "`hi`",
+                "instalado e em **hold** (não será atualizado)"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Consultas",
+          "codigo": [
+            "$ dpkg -L nano | head -4          # arquivos instalados pelo pacote",
+            "/.",
+            "/bin",
+            "/bin/nano",
+            "/etc",
+            "$ dpkg -S /usr/bin/less           # dono do arquivo",
+            "less: /usr/bin/less",
+            "$ dpkg -S nanorc                  # também aceita trecho do caminho",
+            "nano: /etc/nanorc",
+            "nano: /usr/share/man/man5/nanorc.5.gz",
+            "$ dpkg -s nano | head -3",
+            "Package: nano",
+            "Status: install ok installed",
+            "Priority: important",
+            "$ dpkg -L htop",
+            "dpkg-query: package 'htop' is not installed",
+            "Use dpkg --contents (= dpkg-deb --contents) to list archive files contents."
+          ],
+          "nota": "`-L`, `-S` e `-s` olham o que **está instalado**. Para um **arquivo `.deb`** use `-c` (conteúdo) e `-I` (informações). As consultas são do `dpkg-query`, que o `dpkg` chama."
+        },
+        {
+          "subtitulo": "O dpkg não resolve dependências",
+          "codigo": [
+            "$ sudo dpkg -i ferramenta_1.4.2-1_amd64.deb",
+            "Selecting previously unselected package ferramenta.",
+            "(Reading database ... 74261 files and directories currently installed.)",
+            "Preparing to unpack ferramenta_1.4.2-1_amd64.deb ...",
+            "Unpacking ferramenta (1.4.2-1) ...",
+            "dpkg: dependency problems prevent configuration of ferramenta:",
+            " ferramenta depends on jq; however:",
+            "  Package jq is not installed.",
+            "",
+            "dpkg: error processing package ferramenta (--install):",
+            " dependency problems - leaving unconfigured",
+            "Errors were encountered while processing:",
+            " ferramenta",
+            "$ sudo apt --fix-broken install      # ou: apt-get -f install",
+            "Correcting dependencies... Done",
+            "The following additional packages will be installed:",
+            "  jq libjq1 libonig5",
+            "...",
+            "Setting up ferramenta (1.4.2-1) ..."
+          ],
+          "aviso": "O pacote fica **desempacotado mas não configurado** (`iU`) e o APT passa a recusar outras instalações até você rodar `apt --fix-broken install` (`apt-get -f install`). Melhor ainda: instale o `.deb` com **`sudo apt install ./arquivo.deb`** (com `./`!), que já resolve as dependências."
+        },
+        {
+          "subtitulo": "remover × purgar",
+          "codigo": [
+            "$ sudo dpkg -r ferramenta       # programa sai, /etc/ferramenta.conf fica → rc",
+            "$ sudo dpkg -P ferramenta       # sai tudo, inclusive a configuração",
+            "$ sudo dpkg -r nginx-common",
+            "dpkg: dependency problems prevent removal of nginx-common:",
+            " nginx-core depends on nginx-common."
+          ],
+          "nota": "Os **conffiles** (configuração em `/etc` declarada pelo pacote) só saem no **purge**. Por isso reinstalar um pacote removido \"lembra\" sua configuração antiga."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída do dpkg",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "Em que estado está o nginx-common? (as duas letras)",
+          "contexto": [
+            "rc  nginx-common   1.18.0-6ubuntu14.4 all   small, powerful, scalable web/proxy server"
+          ],
+          "linhas": "$ dpkg -l nginx-common",
+          "respostas": [
+            "rc"
+          ],
+          "explicacao": "Removido, configuração ficou."
+        },
+        {
+          "enunciado": "Que comando apagaria também a configuração restante? (dpkg)",
+          "contexto": [
+            "nginx-common está em rc."
+          ],
+          "linhas": "$ ???",
+          "respostas": [
+            "sudo dpkg -P nginx-common",
+            "dpkg -P nginx-common",
+            "sudo dpkg --purge nginx-common",
+            "dpkg --purge nginx-common"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "A que pacote pertence o arquivo? (só o nome)",
+          "contexto": [
+            "less: /usr/bin/less"
+          ],
+          "linhas": "$ dpkg -S /usr/bin/less",
+          "respostas": [
+            "less"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Qual dependência impediu a configuração?",
+          "contexto": [
+            "dpkg: dependency problems prevent configuration of ferramenta:",
+            " ferramenta depends on jq; however:",
+            "  Package jq is not installed."
+          ],
+          "linhas": "$ sudo dpkg -i ferramenta_1.4.2-1_amd64.deb",
+          "respostas": [
+            "jq"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que mensagem dá `dpkg -L` para um pacote não instalado? (1ª linha)",
+          "contexto": [
+            "htop não está instalado."
+          ],
+          "linhas": "$ dpkg -L htop",
+          "respostas": [
+            "dpkg-query: package 'htop' is not installed"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — dpkg e um .deb com dependência faltando",
+      "consigna": "Ubuntu 22.04. Você baixou `~/downloads/ferramenta_1.4.2-1_amd64.deb`, um pacote interno. Investigue o sistema com o dpkg e instale-o. Mudanças exigem `sudo`.",
+      "banner": "Shell simulado — `dpkg` (`-l -L -S -s -c -I -i -r -P --configure`), `dpkg-query`, `apt`/`apt-get` (`--fix-broken`/`-f`, `install ./arq.deb`).",
+      "cenario": "Cenário: um .deb que não veio do repositório.",
+      "ambiente": "102.4",
+      "tarefas": [
+        {
+          "enunciado": "Confira com o dpkg que o `nano` está instalado (veja as letras `ii`).",
+          "resposta": "dpkg -l nano",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "ii  nano"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^dpkg(-query)?\\s+(-l|--list)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste os arquivos que o pacote `nano` instalou.",
+          "resposta": "dpkg -L nano",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/etc/nanorc"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^dpkg(-query)?\\s+(-L|--listfiles)\\s+nano"
+            }
+          ]
+        },
+        {
+          "enunciado": "Descubra a que pacote pertence `/usr/bin/less`.",
+          "resposta": "dpkg -S /usr/bin/less",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "less: /usr/bin/less"
+            }
+          ]
+        },
+        {
+          "enunciado": "Antes de instalar, veja as **informações** (cabeçalho) do arquivo `.deb` em `~/downloads`.",
+          "resposta": "dpkg -I ~/downloads/ferramenta_1.4.2-1_amd64.deb",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Depends: jq"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^dpkg(-deb)?\\s+(-I|--info)\\s"
+            }
+          ]
+        },
+        {
+          "enunciado": "Instale o `.deb` com o **dpkg** e leia o erro. Confira o estado com `dpkg -l ferramenta`.",
+          "resposta": "sudo dpkg -i ~/downloads/ferramenta_1.4.2-1_amd64.deb  →  dpkg -l ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "ferramenta",
+              "estado": "iU"
+            },
+            {
+              "tipo": "saida",
+              "contem": "iU  ferramenta"
+            }
+          ]
+        },
+        {
+          "enunciado": "Deixe o APT corrigir: instale a dependência que falta e termine a configuração.",
+          "resposta": "sudo apt --fix-broken install",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "ferramenta",
+              "estado": "ii"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "jq",
+              "estado": "ii"
+            }
+          ]
+        },
+        {
+          "enunciado": "Execute `ferramenta`.",
+          "resposta": "ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "3 relatórios processados"
+            }
+          ]
+        },
+        {
+          "enunciado": "Remova a `ferramenta` com o dpkg **mantendo** a configuração e veja o estado.",
+          "resposta": "sudo dpkg -r ferramenta  →  dpkg -l ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "ferramenta",
+              "estado": "rc"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/ferramenta.conf"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora apague também a configuração.",
+          "resposta": "sudo dpkg -P ferramenta",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "ferramenta",
+              "estado": "ausente"
+            },
+            {
+              "tipo": "semarquivo",
+              "caminho": "/etc/ferramenta.conf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "apt-get e apt: update, install, upgrade, remove",
+      "consigna": "O APT trabalha com **índices** dos repositórios. Primeiro atualiza-se o índice, depois instala-se ou atualiza-se.",
+      "resumo": "**`update`** baixa os índices (não instala nada) · **`upgrade`** atualiza o que está instalado **sem instalar nem remover** pacotes · **`full-upgrade`** (`apt-get dist-upgrade`) pode instalar/remover para completar a atualização · `install` / `remove` / `purge` / `autoremove` · `-y` responde sim · `-s` simula · `--no-install-recommends` · `apt-get download` baixa o `.deb` · `apt-get clean` esvazia o cache.",
+      "blocos": [
+        {
+          "subtitulo": "update × upgrade",
+          "codigo": [
+            "$ sudo apt update",
+            "Hit:1 http://archive.ubuntu.com/ubuntu jammy InRelease",
+            "Hit:2 http://archive.ubuntu.com/ubuntu jammy-updates InRelease",
+            "Hit:3 http://security.ubuntu.com/ubuntu jammy-security InRelease",
+            "Reading package lists... Done",
+            "Building dependency tree... Done",
+            "Reading state information... Done",
+            "5 packages can be upgraded. Run 'apt list --upgradable' to see them.",
+            "$ sudo apt upgrade",
+            "Calculating upgrade... Done",
+            "The following packages have been kept back:",
+            "  linux-generic linux-image-generic",
+            "The following packages will be upgraded:",
+            "  libssl3 openssl tzdata",
+            "3 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+          ],
+          "aviso": "\"kept back\": a versão nova do meta-pacote do kernel **exige um pacote novo** (`linux-image-5.15.0-119-generic`), e o `upgrade` não instala pacotes novos. Quem resolve é o **`full-upgrade`** / **`dist-upgrade`**. E `update` sozinho **não atualiza nada** — pegadinha clássica."
+        },
+        {
+          "subtitulo": "install, com dependências",
+          "codigo": [
+            "$ sudo apt install htop",
+            "Reading package lists... Done",
+            "Building dependency tree... Done",
+            "Reading state information... Done",
+            "The following additional packages will be installed:",
+            "  libnl-3-200 libnl-genl-3-200",
+            "Suggested packages:",
+            "  lm-sensors lsof strace",
+            "The following NEW packages will be installed:",
+            "  htop libnl-3-200 libnl-genl-3-200",
+            "0 upgraded, 3 newly installed, 0 to remove and 5 not upgraded.",
+            "Need to get 199 kB of archives.",
+            "After this operation, 647 kB of additional disk space will be used.",
+            "Do you want to continue? [Y/n]"
+          ],
+          "nota": "**Depends** são instaladas sempre; **Recommends** também, por padrão (`--no-install-recommends` evita); **Suggests**, nunca — só são listadas. As dependências entram marcadas como \"automáticas\"."
+        },
+        {
+          "subtitulo": "remove, purge, autoremove",
+          "codigo": [
+            "$ sudo apt remove htop",
+            "The following packages were automatically installed and are no longer required:",
+            "  libnl-3-200 libnl-genl-3-200",
+            "Use 'sudo apt autoremove' to remove them.",
+            "The following packages will be REMOVED:",
+            "  htop",
+            "$ sudo apt autoremove                 # leva as dependências órfãs",
+            "$ sudo apt purge nginx-common         # remove + apaga a configuração (\"*\" na lista)"
+          ],
+          "nota": "`apt remove` = `dpkg -r`; `apt purge` (ou `remove --purge`) = `dpkg -P`. O `autoremove` também apaga **kernels antigos** depois de um `full-upgrade`."
+        },
+        {
+          "subtitulo": "apt × apt-get × apt-cache",
+          "tabela": {
+            "cols": [
+              "apt",
+              "equivalente clássico"
+            ],
+            "linhas": [
+              [
+                "`apt install / remove / purge / update / upgrade / autoremove`",
+                "`apt-get` com o mesmo nome"
+              ],
+              [
+                "`apt full-upgrade`",
+                "`apt-get dist-upgrade`"
+              ],
+              [
+                "`apt search`",
+                "`apt-cache search`"
+              ],
+              [
+                "`apt show`",
+                "`apt-cache show`"
+              ],
+              [
+                "`apt list --installed`",
+                "`dpkg -l`"
+              ],
+              [
+                "`apt list --upgradable`",
+                "`apt-get -s upgrade`"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ apt-get download figlet          # só baixa o .deb para o diretório atual",
+            "Get:1 http://archive.ubuntu.com/ubuntu jammy/universe amd64 figlet amd64 2.2.5-3 [133 kB]",
+            "$ sudo apt-get install -d nginx    # baixa para /var/cache/apt/archives sem instalar",
+            "$ sudo apt-get clean               # esvazia /var/cache/apt/archives"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "sources.list e apt-cache",
+      "consigna": "De onde vêm os pacotes: as linhas de `/etc/apt/sources.list` e dos arquivos `.list` em `/etc/apt/sources.list.d/`.",
+      "resumo": "Formato: **`deb URI suíte componentes…`** (`deb-src` para código-fonte). Suítes do Ubuntu 22.04: `jammy`, `jammy-updates`, `jammy-security`, `jammy-backports`. Componentes: **main** (livre, suportado), **restricted** (drivers proprietários suportados), **universe** (livre, comunidade), **multiverse** (não livre). Debian: `main contrib non-free non-free-firmware`. Mudou o arquivo → **`apt update`**.",
+      "blocos": [
+        {
+          "subtitulo": "Uma linha",
+          "codigo": [
+            "deb http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe",
+            "└┬┘ └──────────────┬──────────────┘ └────┬─────┘ └─────────┬──────────────┘",
+            "tipo             URI                   suíte          componentes",
+            "",
+            "# Debian 12:",
+            "deb http://deb.debian.org/debian bookworm main contrib non-free non-free-firmware",
+            "deb http://security.debian.org/debian-security bookworm-security main"
+          ]
+        },
+        {
+          "subtitulo": "O pacote \"não existe\"",
+          "codigo": [
+            "$ sl",
+            "Command 'sl' not found, but can be installed with:",
+            "sudo apt install sl",
+            "$ sudo apt install sl",
+            "E: Unable to locate package sl",
+            "$ sudo sed -i 's/main restricted$/main restricted universe/' /etc/apt/sources.list",
+            "$ sudo apt update",
+            "Get:1 http://archive.ubuntu.com/ubuntu jammy InRelease [248 kB]",
+            "Get:2 http://archive.ubuntu.com/ubuntu jammy/universe amd64 Packages [14,102 kB]",
+            "...",
+            "$ sudo apt install sl          # agora sim"
+          ],
+          "aviso": "*Unable to locate package* tem três causas típicas: nome errado, **componente** desabilitado (o `sl` está em universe) ou índice velho (**faltou `apt update`**)."
+        },
+        {
+          "subtitulo": "apt-cache: consultar o repositório",
+          "codigo": [
+            "$ apt-cache search \"json processor\"",
+            "jq - lightweight and flexible command-line JSON processor",
+            "$ apt-cache depends htop",
+            "htop",
+            "  Depends: libc6",
+            "  Depends: libncursesw6",
+            "  Depends: libnl-3-200",
+            "  Depends: libnl-genl-3-200",
+            "  Depends: libtinfo6",
+            "  Suggests: lm-sensors",
+            "  ...",
+            "$ apt-cache rdepends libnl-3-200    # quem depende dele",
+            "libnl-3-200",
+            "Reverse Depends:",
+            "  htop",
+            "  libnl-genl-3-200",
+            "$ apt-cache policy openssl",
+            "openssl:",
+            "  Installed: 3.0.2-0ubuntu1.15",
+            "  Candidate: 3.0.2-0ubuntu1.18",
+            "  Version table:",
+            "     3.0.2-0ubuntu1.18 500",
+            "        500 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages",
+            " *** 3.0.2-0ubuntu1.15 500",
+            "        500 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages",
+            "        100 /var/lib/dpkg/status"
+          ],
+          "tabela": {
+            "cols": [
+              "Comando",
+              "Mostra"
+            ],
+            "linhas": [
+              [
+                "`apt-cache search TERMO`",
+                "pacotes cujo nome/descrição contém o termo"
+              ],
+              [
+                "`apt-cache show PKG`",
+                "os campos do pacote (versão, Depends, descrição)"
+              ],
+              [
+                "`apt-cache depends PKG`",
+                "dependências"
+              ],
+              [
+                "`apt-cache rdepends PKG`",
+                "dependências reversas"
+              ],
+              [
+                "`apt-cache policy PKG`",
+                "versão instalada, candidata e de que repositório"
+              ],
+              [
+                "`apt-cache pkgnames`",
+                "todos os nomes conhecidos"
+              ]
+            ]
+          },
+          "nota": "O `apt-cache` não precisa de root: só lê os índices locais."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "`apt-get update` atualiza os pacotes instalados.",
+          "resposta": false,
+          "justif": "Só baixa os índices. Atualizar é `upgrade`."
+        },
+        {
+          "frase": "`dpkg -i` baixa e instala as dependências que faltam.",
+          "resposta": false,
+          "justif": "O dpkg não baixa nem resolve dependências."
+        },
+        {
+          "frase": "`apt-get dist-upgrade` pode instalar pacotes novos e remover outros para concluir a atualização.",
+          "resposta": true,
+          "justif": "O `upgrade` não."
+        },
+        {
+          "frase": "`dpkg -r` apaga também os arquivos de configuração.",
+          "resposta": false,
+          "justif": "Isso é `-P` (purge)."
+        },
+        {
+          "frase": "`dpkg -S /bin/ls` mostra a que pacote pertence o arquivo.",
+          "resposta": true,
+          "justif": "coreutils."
+        },
+        {
+          "frase": "`dpkg -L` lista o conteúdo de um arquivo `.deb` ainda não instalado.",
+          "resposta": false,
+          "justif": "Para o arquivo: `dpkg -c`."
+        },
+        {
+          "frase": "Os repositórios ficam em `/etc/apt/sources.list` e em `/etc/apt/sources.list.d/`.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "O componente universe do Ubuntu contém software livre mantido pela comunidade.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`apt-cache search` exige root.",
+          "resposta": false,
+          "justif": "Só lê índices locais."
+        },
+        {
+          "frase": "`dpkg-reconfigure tzdata` refaz as perguntas de configuração do fuso horário.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Por padrão, o APT instala os pacotes Recommends.",
+          "resposta": true,
+          "justif": "`--no-install-recommends` evita."
+        },
+        {
+          "frase": "`apt install ./pacote.deb` resolve as dependências do arquivo local.",
+          "resposta": true,
+          "justif": "Com `./`; sem ele, o apt procura no repositório."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Pergunta → comando",
+      "consigna": "Ligue cada pergunta ao comando que a responde.",
+      "rotuloEsquerda": "Pergunta",
+      "rotuloDireita": "Comando",
+      "pares": [
+        {
+          "esquerda": "que arquivos o pacote instalou?",
+          "direita": "dpkg -L"
+        },
+        {
+          "esquerda": "de que pacote veio este arquivo?",
+          "direita": "dpkg -S"
+        },
+        {
+          "esquerda": "o que tem dentro deste .deb?",
+          "direita": "dpkg -c"
+        },
+        {
+          "esquerda": "quais as informações deste .deb?",
+          "direita": "dpkg -I"
+        },
+        {
+          "esquerda": "está instalado? em que estado?",
+          "direita": "dpkg -l"
+        },
+        {
+          "esquerda": "que pacote faz X?",
+          "direita": "apt-cache search"
+        },
+        {
+          "esquerda": "de quem este pacote depende?",
+          "direita": "apt-cache depends"
+        },
+        {
+          "esquerda": "quem depende deste pacote?",
+          "direita": "apt-cache rdepends"
+        },
+        {
+          "esquerda": "que versão será instalada e de onde?",
+          "direita": "apt-cache policy"
+        },
+        {
+          "esquerda": "o que pode ser atualizado?",
+          "direita": "apt list --upgradable"
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Exige root ou não?",
+      "consigna": "Classifique cada comando.",
+      "baldes": [
+        {
+          "id": "root",
+          "rotulo": "Exige root (sudo)"
+        },
+        {
+          "id": "livre",
+          "rotulo": "Usuário comum pode"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "apt update",
+          "balde": "root",
+          "explicacao": "grava em /var/lib/apt/lists"
+        },
+        {
+          "texto": "apt install htop",
+          "balde": "root",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg -i arq.deb",
+          "balde": "root",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg -P pkg",
+          "balde": "root",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg-reconfigure tzdata",
+          "balde": "root",
+          "explicacao": ""
+        },
+        {
+          "texto": "apt-get clean",
+          "balde": "root",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg -l",
+          "balde": "livre",
+          "explicacao": ""
+        },
+        {
+          "texto": "dpkg -S /bin/ls",
+          "balde": "livre",
+          "explicacao": ""
+        },
+        {
+          "texto": "apt-cache search jq",
+          "balde": "livre",
+          "explicacao": ""
+        },
+        {
+          "texto": "apt show nginx",
+          "balde": "livre",
+          "explicacao": ""
+        },
+        {
+          "texto": "apt-get download figlet",
+          "balde": "livre",
+          "explicacao": "baixa para o diretório atual"
+        },
+        {
+          "texto": "dpkg -c arq.deb",
+          "balde": "livre",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: instalar um programa do universe",
+      "consigna": "`apt install sl` diz *Unable to locate package*. Ponha a solução na ordem.",
+      "itens": [
+        "Conferir em `/etc/apt/sources.list` quais componentes estão habilitados",
+        "Acrescentar `universe` às linhas `deb` (como root)",
+        "Rodar `sudo apt update`",
+        "Conferir com `apt show sl` ou `apt-cache policy sl`",
+        "Rodar `sudo apt install sl`",
+        "Confirmar com `dpkg -l sl`"
+      ],
+      "explicacao": "Fonte → índice → consulta → instalação → conferência."
+    },
+    {
+      "id": "s11",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "sudo dpkg ",
+          "respostas": [
+            "-i"
+          ],
+          "depois": " sl_5.02-1_amd64.deb",
+          "dica": "instalar o arquivo"
+        },
+        {
+          "antes": "sudo dpkg ",
+          "respostas": [
+            "-r"
+          ],
+          "depois": " sl",
+          "dica": "remover mantendo a configuração"
+        },
+        {
+          "antes": "sudo dpkg ",
+          "respostas": [
+            "-P",
+            "--purge"
+          ],
+          "depois": " nginx-common",
+          "dica": "remover tudo"
+        },
+        {
+          "antes": "dpkg ",
+          "respostas": [
+            "-L"
+          ],
+          "depois": " bash",
+          "dica": "arquivos do pacote"
+        },
+        {
+          "antes": "dpkg ",
+          "respostas": [
+            "-S"
+          ],
+          "depois": " /etc/nanorc",
+          "dica": "dono do arquivo"
+        },
+        {
+          "antes": "dpkg ",
+          "respostas": [
+            "-c"
+          ],
+          "depois": " figlet_2.2.5-3_amd64.deb",
+          "dica": "conteúdo do .deb"
+        },
+        {
+          "antes": "sudo apt-get ",
+          "respostas": [
+            "update"
+          ],
+          "depois": "",
+          "dica": "baixar índices"
+        },
+        {
+          "antes": "sudo apt-get ",
+          "respostas": [
+            "dist-upgrade"
+          ],
+          "depois": "",
+          "dica": "atualizar podendo instalar/remover"
+        },
+        {
+          "antes": "sudo apt-get ",
+          "respostas": [
+            "-f",
+            "--fix-broken"
+          ],
+          "depois": " install",
+          "dica": "corrigir dependências quebradas"
+        },
+        {
+          "antes": "sudo apt install ",
+          "respostas": [
+            "./ferramenta_1.4.2-1_amd64.deb"
+          ],
+          "depois": "",
+          "dica": "o .deb local do diretório atual"
+        },
+        {
+          "antes": "apt-cache ",
+          "respostas": [
+            "search"
+          ],
+          "depois": " editor",
+          "dica": "procurar"
+        },
+        {
+          "antes": "apt-cache ",
+          "respostas": [
+            "rdepends"
+          ],
+          "depois": " libnl-3-200",
+          "dica": "quem depende"
+        },
+        {
+          "antes": "deb http://archive.ubuntu.com/ubuntu/ jammy main restricted ",
+          "respostas": [
+            "universe"
+          ],
+          "depois": "",
+          "dica": "componente da comunidade"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "dpkg-reconfigure"
+          ],
+          "depois": " tzdata",
+          "dica": "refazer a configuração"
+        },
+        {
+          "antes": "sudo apt install ",
+          "respostas": [
+            "--no-install-recommends"
+          ],
+          "depois": " git",
+          "dica": "sem os recomendados"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Atualize os índices de pacotes com o apt-get.",
+          "respostas": [
+            "sudo apt-get update",
+            "apt-get update"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Atualize todos os pacotes instalados, sem instalar nem remover nenhum, com o apt-get.",
+          "respostas": [
+            "sudo apt-get upgrade",
+            "apt-get upgrade",
+            "sudo apt-get -y upgrade",
+            "sudo apt-get upgrade -y"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Instale o pacote `nginx` respondendo \"sim\" automaticamente.",
+          "respostas": [
+            "sudo apt-get install -y nginx",
+            "sudo apt install -y nginx",
+            "sudo apt-get -y install nginx",
+            "sudo apt -y install nginx",
+            "sudo apt-get install nginx -y",
+            "sudo apt install nginx -y"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Remova o `nginx` **e** seus arquivos de configuração com o apt-get.",
+          "respostas": [
+            "sudo apt-get purge nginx",
+            "apt-get purge nginx",
+            "sudo apt-get remove --purge nginx",
+            "sudo apt-get --purge remove nginx"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Remova as dependências que ficaram órfãs.",
+          "respostas": [
+            "sudo apt autoremove",
+            "sudo apt-get autoremove",
+            "sudo apt autoremove -y",
+            "sudo apt-get autoremove -y"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Instale o arquivo local `pacote.deb` com o dpkg.",
+          "respostas": [
+            "sudo dpkg -i pacote.deb",
+            "dpkg -i pacote.deb",
+            "sudo dpkg --install pacote.deb"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Descubra qual pacote instalou `/usr/bin/git`.",
+          "respostas": [
+            "dpkg -S /usr/bin/git",
+            "dpkg --search /usr/bin/git",
+            "dpkg-query -S /usr/bin/git"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os arquivos instalados pelo pacote `openssl`.",
+          "respostas": [
+            "dpkg -L openssl",
+            "dpkg --listfiles openssl",
+            "dpkg-query -L openssl"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Procure no repositório pacotes relacionados a \"bittorrent\" com o apt-cache.",
+          "respostas": [
+            "apt-cache search bittorrent"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as dependências do pacote `git` com o apt-cache.",
+          "respostas": [
+            "apt-cache depends git"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre a versão instalada e a candidata de `openssl`.",
+          "respostas": [
+            "apt-cache policy openssl",
+            "apt policy openssl"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Reconfigure o fuso horário do sistema pelo pacote correspondente.",
+          "respostas": [
+            "sudo dpkg-reconfigure tzdata",
+            "dpkg-reconfigure tzdata"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Baixe o `.deb` do `figlet` para o diretório atual, sem instalar.",
+          "respostas": [
+            "apt-get download figlet",
+            "apt download figlet"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "dpkg-reconfigure e o debconf",
+      "consigna": "Muitos pacotes fazem perguntas na instalação (fuso horário, idioma, teclado). As respostas ficam no banco do **debconf**. Para refazer as perguntas depois: `dpkg-reconfigure PACOTE`.",
+      "resumo": "`sudo dpkg-reconfigure tzdata` (fuso), `locales` (idiomas), `keyboard-configuration` (teclado), `console-setup`. Opções: `-f noninteractive` (sem perguntas, usa o que já está configurado), `-p low` (mostra todas as perguntas). Só funciona com pacote **instalado**.",
+      "blocos": [
+        {
+          "subtitulo": "Fuso horário",
+          "codigo": [
+            "$ sudo dpkg-reconfigure tzdata",
+            "Configuring tzdata",
+            "------------------",
+            "",
+            "Please select the geographic area in which you live. ...",
+            "",
+            "  1. Africa  2. America  3. Antarctica  4. Australia  5. Arctic  6. Asia ...",
+            "Geographic area: 2",
+            "",
+            "Please select the city or region corresponding to your time zone.",
+            "",
+            "  1. Argentina/Buenos_Aires  2. Bahia  3. Belem ... 13. Sao_Paulo  14. Toronto",
+            "Time zone: 13",
+            "",
+            "Current default time zone: 'America/Sao_Paulo'",
+            "Local time is now:      Tue Dec 22 08:27:43 -03 2026.",
+            "Universal Time is now:  Tue Dec 22 11:27:43 UTC 2026.",
+            "$ cat /etc/timezone",
+            "America/Sao_Paulo"
+          ],
+          "nota": "Num terminal real a interface é uma caixa de diálogo (ncurses); aqui, a versão em texto. O resultado é o mesmo: `/etc/timezone` e o link `/etc/localtime → /usr/share/zoneinfo/America/Sao_Paulo`. (O `timedatectl set-timezone` do systemd é a alternativa, cobrada no 107.)"
+        },
+        {
+          "subtitulo": "Erros comuns",
+          "codigo": [
+            "$ dpkg-reconfigure tzdata",
+            "/usr/sbin/dpkg-reconfigure must be run as root",
+            "$ sudo dpkg-reconfigure nginx",
+            "/usr/sbin/dpkg-reconfigure: nginx is not installed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — repositórios, apt e atualizações",
+      "consigna": "Mesmo Ubuntu 22.04, recomeçado. O `/etc/apt/sources.list` só tem `main restricted`; os índices são de hoje cedo. Mudanças exigem `sudo`. O `apt` pede confirmação `[Y/n]` quando há pacotes além dos pedidos (ou use `-y`).",
+      "banner": "Shell simulado — `apt` (`update install remove purge autoremove upgrade full-upgrade search show list policy`), `apt-get` (+ `dist-upgrade download clean -s -d`), `apt-cache` (`search show depends rdepends policy`), `/etc/apt/sources.list`, `dpkg-reconfigure`.",
+      "cenario": "Cenário: instalar, limpar e atualizar um servidor.",
+      "ambiente": "102.4",
+      "tarefas": [
+        {
+          "enunciado": "Tente executar `sl`. Depois tente instalá-lo com `sudo apt install sl`.",
+          "resposta": "sl  →  sudo apt install sl",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Command 'sl' not found"
+            },
+            {
+              "tipo": "saida",
+              "contem": "E: Unable to locate package sl"
+            }
+          ]
+        },
+        {
+          "enunciado": "O `sl` está no componente **universe**. Habilite-o nas linhas `deb` do `sources.list` e atualize os índices.",
+          "dica": "`sudo sed -i 's/main restricted$/main restricted universe/' /etc/apt/sources.list`",
+          "resposta": "sudo sed -i 's/main restricted$/main restricted universe/' /etc/apt/sources.list  →  sudo apt update",
+          "verificacoes": [
+            {
+              "tipo": "aptcomp",
+              "comp": "universe"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/apt/sources.list",
+              "contem": "jammy main restricted universe"
+            }
+          ]
+        },
+        {
+          "enunciado": "Instale o `sl` e execute-o.",
+          "resposta": "sudo apt install sl  →  sl",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "sl",
+              "estado": "ii"
+            },
+            {
+              "tipo": "saida",
+              "contem": "_D _|"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja de que pacotes o `htop` depende, **sem instalar**.",
+          "resposta": "apt-cache depends htop",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Depends: libnl-3-200"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^(apt-cache\\s+(depends|show)|apt\\s+show)\\s+htop"
+            }
+          ]
+        },
+        {
+          "enunciado": "Instale o `htop` (confirme com Enter ou `y`).",
+          "resposta": "sudo apt install htop",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "htop",
+              "estado": "ii"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "libnl-3-200",
+              "estado": "ii",
+              "auto": true
+            }
+          ]
+        },
+        {
+          "enunciado": "Remova o `htop` e depois as dependências que ficaram sem uso.",
+          "resposta": "sudo apt remove htop  →  sudo apt autoremove",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "htop",
+              "estado": "ausente"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "libnl-3-200",
+              "estado": "ausente"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja o que pode ser atualizado e rode o **upgrade** comum. Repare no que fica \"kept back\".",
+          "resposta": "apt list --upgradable  →  sudo apt upgrade",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "kept back"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "openssl",
+              "versao": "3.0.2-0ubuntu1.18"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "linux-image-5.15.0-119-generic",
+              "estado": "ausente"
+            }
+          ]
+        },
+        {
+          "enunciado": "Conclua a atualização do kernel (o comando que pode instalar pacotes novos) e depois limpe o kernel antigo.",
+          "resposta": "sudo apt full-upgrade  →  sudo apt autoremove",
+          "verificacoes": [
+            {
+              "tipo": "dpkg",
+              "pkg": "linux-image-5.15.0-119-generic",
+              "estado": "ii"
+            },
+            {
+              "tipo": "dpkg",
+              "pkg": "linux-image-5.15.0-113-generic",
+              "estado": "ausente"
+            }
+          ]
+        },
+        {
+          "enunciado": "Mude o fuso horário para **America/Sao_Paulo** com o `dpkg-reconfigure` e confira `/etc/timezone`.",
+          "dica": "área 2 (America), depois o número de Sao_Paulo",
+          "resposta": "sudo dpkg-reconfigure tzdata  →  2 · 13  →  cat /etc/timezone",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/timezone",
+              "contem": "America/Sao_Paulo"
+            },
+            {
+              "tipo": "link",
+              "caminho": "/etc/localtime",
+              "alvo": "/usr/share/zoneinfo/America/Sao_Paulo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 102.4",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando atualiza a lista de pacotes disponíveis nos repositórios?",
+          "opcoes": [
+            "apt-get upgrade",
+            "apt-get update",
+            "dpkg --update",
+            "apt-cache update"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando instala um arquivo .deb local, sem resolver dependências?",
+          "opcoes": [
+            "apt-get install arq.deb",
+            "dpkg -i arq.deb",
+            "dpkg -I arq.deb",
+            "apt-cache add arq.deb"
+          ],
+          "resposta": 1,
+          "explicacao": "`-I` (maiúsculo) só mostra informações."
+        },
+        {
+          "pergunta": "Qual comando remove um pacote e também seus arquivos de configuração?",
+          "opcoes": [
+            "dpkg -r",
+            "dpkg -P",
+            "apt-get remove",
+            "dpkg -R"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra a qual pacote pertence /etc/nanorc?",
+          "opcoes": [
+            "dpkg -L /etc/nanorc",
+            "dpkg -S /etc/nanorc",
+            "apt-cache search /etc/nanorc",
+            "dpkg -s /etc/nanorc"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando lista os arquivos instalados pelo pacote bash?",
+          "opcoes": [
+            "dpkg -L bash",
+            "dpkg -c bash",
+            "apt-cache show bash",
+            "dpkg -S bash"
+          ],
+          "resposta": 0,
+          "explicacao": "`-c` é para arquivo .deb."
+        },
+        {
+          "pergunta": "Em `dpkg -l`, o que significa o estado rc?",
+          "opcoes": [
+            "pacote corrompido",
+            "removido, mas a configuração ficou",
+            "reinstalação necessária",
+            "aguardando configuração"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual a diferença entre apt-get upgrade e apt-get dist-upgrade?",
+          "opcoes": [
+            "nenhuma",
+            "dist-upgrade pode instalar e remover pacotes para resolver dependências",
+            "dist-upgrade troca de versão da distribuição sempre",
+            "upgrade atualiza o kernel, dist-upgrade não"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em que arquivo ficam os repositórios do APT?",
+          "opcoes": [
+            "/etc/apt/apt.conf",
+            "/etc/apt/sources.list",
+            "/var/lib/apt/repos",
+            "/etc/dpkg/sources"
+          ],
+          "resposta": 1,
+          "explicacao": "E em sources.list.d/."
+        },
+        {
+          "pergunta": "Qual comando procura pacotes por palavra na descrição?",
+          "opcoes": [
+            "apt-cache search",
+            "dpkg -S",
+            "apt-get search",
+            "dpkg --find"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Depois de um dpkg -i que falhou por dependências, qual comando conserta?",
+          "opcoes": [
+            "dpkg --fix",
+            "apt-get -f install",
+            "apt-get update",
+            "dpkg -r"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando refaz as perguntas de configuração de um pacote instalado?",
+          "opcoes": [
+            "dpkg --configure",
+            "dpkg-reconfigure",
+            "apt-get reconfigure",
+            "debconf-show"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual componente do Ubuntu contém software livre mantido pela comunidade?",
+          "opcoes": [
+            "main",
+            "restricted",
+            "universe",
+            "multiverse"
+          ],
+          "resposta": 2,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Onde o apt-get guarda os .deb baixados?",
+          "opcoes": [
+            "/var/lib/dpkg",
+            "/var/cache/apt/archives",
+            "/tmp/apt",
+            "/usr/src"
+          ],
+          "resposta": 1,
+          "explicacao": "`apt-get clean` esvazia."
+        },
+        {
+          "pergunta": "Qual comando mostra as dependências reversas de um pacote?",
+          "opcoes": [
+            "apt-cache depends",
+            "apt-cache rdepends",
+            "dpkg -R",
+            "apt-cache reverse"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Qual a diferença de papel entre dpkg e apt?",
+        "Explique update, upgrade e dist-upgrade/full-upgrade.",
+        "Diferença entre remove e purge, e o que significa rc no dpkg -l.",
+        "Por que um apt install pode dizer \"Unable to locate package\"?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "dpkg instala/remove arquivos .deb e mantém o banco local, sem baixar nem resolver dependências. apt baixa dos repositórios, resolve dependências e chama o dpkg.",
+        "update: baixa os índices. upgrade: atualiza instalados sem instalar/remover pacotes. dist-upgrade/full-upgrade: pode instalar novos e remover para completar (ex.: kernel \"kept back\").",
+        "remove apaga o pacote e mantém os conffiles (estado rc); purge apaga também a configuração.",
+        "Nome errado, componente não habilitado no sources.list (ex.: universe) ou índices desatualizados (faltou apt update)."
+      ]
+    },
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "dpkg × apt",
+        "nome_versão-revisão_arch.deb",
+        "dpkg -i / -r / -P",
+        "dpkg -l: ii rc iU un",
+        "dpkg -L × -c",
+        "dpkg -S",
+        "dpkg -s × -I",
+        "dpkg não resolve dependências",
+        "apt-get -f install",
+        "apt install ./arq.deb",
+        "update × upgrade",
+        "dist-upgrade / full-upgrade",
+        "kept back",
+        "remove × purge",
+        "autoremove",
+        "Depends / Recommends / Suggests",
+        "--no-install-recommends",
+        "apt-get download / clean",
+        "/var/cache/apt/archives",
+        "sources.list: deb URI suíte componentes",
+        "main restricted universe multiverse",
+        "apt-cache search show depends rdepends policy",
+        "dpkg-reconfigure tzdata"
+      ]
+    }
+  ]
+}

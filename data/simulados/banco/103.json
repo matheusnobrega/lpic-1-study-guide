@@ -1,0 +1,1266 @@
+{
+ "103.1": [
+  {
+   "p": "Qual comando mostra se `cd` é um builtin do shell, um alias ou um programa externo?",
+   "r": [
+    "type cd"
+   ],
+   "e": "`type cd` → `cd is a shell builtin`. `which` só procura no PATH e não enxerga builtins nem aliases."
+  },
+  {
+   "p": "Qual a diferença entre `VAR=valor` e `export VAR=valor`?",
+   "a": [
+    "Nenhuma",
+    "Sem `export` a variável fica só no shell atual; com `export` ela é herdada pelos processos filhos",
+    "`export` grava a variável em `~/.bashrc`",
+    "Sem `export` a variável é somente leitura"
+   ],
+   "r": 1,
+   "e": "`bash -c 'echo $VAR'` só vê a variável exportada."
+  },
+  {
+   "p": "Qual comando remove a variável `TMPDIR` do ambiente do shell atual?",
+   "r": [
+    "unset TMPDIR"
+   ],
+   "e": "`unset` sem `$`. `TMPDIR=` deixaria a variável existindo, vazia."
+  },
+  {
+   "p": "O que o comando abaixo imprime?",
+   "c": [
+    "$ NOME=mundo",
+    "$ echo 'Olá $NOME'"
+   ],
+   "a": [
+    "`Olá mundo`",
+    "`Olá $NOME`",
+    "`Olá`",
+    "`'Olá mundo'`"
+   ],
+   "r": 1,
+   "e": "Aspas **simples** impedem toda expansão. Com aspas duplas sairia `Olá mundo`."
+  },
+  {
+   "p": "Qual comando mostra o histórico de comandos do bash?",
+   "r": [
+    "history"
+   ],
+   "e": "Fica em `~/.bash_history` (variável `HISTFILE`); `HISTSIZE` controla quantos ficam na memória."
+  },
+  {
+   "p": "No bash, o que `!!` faz?",
+   "a": [
+    "Nega o último status",
+    "Repete o último comando",
+    "Executa o comando como root",
+    "Mostra o histórico inteiro"
+   ],
+   "r": 1,
+   "e": "`sudo !!` é o uso clássico. `!$` = último argumento do comando anterior; `!n` = comando n do histórico."
+  },
+  {
+   "p": "Qual comando mostra o nome do kernel, versão e arquitetura de uma só vez?",
+   "r": [
+    "uname -a"
+   ],
+   "e": "`uname -r` só a versão (release); `-m` a arquitetura; `-n` o hostname."
+  },
+  {
+   "p": "Qual variável define os diretórios onde o shell procura programas, separados por `:`?",
+   "r": [
+    "PATH"
+   ],
+   "e": "Para acrescentar: `export PATH=$PATH:/opt/bin`. O diretório atual **não** está no PATH: por isso se usa `./script`."
+  },
+  {
+   "p": "Quais duas formas executam o script `./teste.sh`, no diretório atual, **dentro do shell atual** (alterando suas variáveis)? (Escolha DUAS.)",
+   "a": [
+    "`source teste.sh`",
+    "`. teste.sh`",
+    "`bash teste.sh`",
+    "`./teste.sh`",
+    "`exec teste.sh`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`bash teste.sh` e `./teste.sh` rodam num shell filho. `exec` substitui o shell atual pelo programa."
+  },
+  {
+   "p": "Qual comando mostra todas as variáveis **de ambiente** (exportadas)?",
+   "a": [
+    "`set`",
+    "`env`",
+    "`echo $*`",
+    "`declare -f`"
+   ],
+   "r": 1,
+   "e": "`env` e `printenv`. `set` mostra também as variáveis locais do shell e as funções."
+  },
+  {
+   "p": "Qual comando abre o manual do comando `passwd` na **seção 5** (formato do arquivo `/etc/passwd`)?",
+   "r": [
+    "man 5 passwd",
+    "man -s 5 passwd",
+    "man passwd.5"
+   ],
+   "e": "Seções: 1 comandos, 5 formatos de arquivo, 8 administração. `man -k termo` (= `apropos`) busca nas descrições."
+  },
+  {
+   "p": "Qual comando procura nas descrições dos manuais os que mencionam `partition`?",
+   "a": [
+    "`man -k partition`",
+    "`man -f partition`",
+    "`whatis partition`",
+    "`info partition`"
+   ],
+   "r": 0,
+   "e": "`man -k` = `apropos`. `man -f` = `whatis` (só o nome exato)."
+  },
+  {
+   "p": "O que o comando abaixo imprime?",
+   "c": [
+    "$ echo \"Hoje: $(date +%Y)\" \\$HOME"
+   ],
+   "a": [
+    "`Hoje: 2026 /home/aluno`",
+    "`Hoje: 2026 $HOME`",
+    "`Hoje: $(date +%Y) $HOME`",
+    "`Hoje: date +%Y /home/aluno`"
+   ],
+   "r": 1,
+   "e": "A substituição de comando roda dentro das aspas duplas; a barra invertida escapa o `$` de `HOME`."
+  },
+  {
+   "p": "Qual comando executa `ls` ignorando um eventual alias `ls='ls --color'`?",
+   "a": [
+    "`\\ls`",
+    "`alias ls`",
+    "`unalias -t ls`",
+    "`ls --noalias`"
+   ],
+   "r": 0,
+   "e": "Barra invertida antes do nome (ou `command ls`) ignora o alias."
+  },
+  {
+   "p": "Qual comando muda para o diretório pessoal do usuário atual?",
+   "a": [
+    "`cd ~`",
+    "`cd -`",
+    "`cd ..`",
+    "`cd /`"
+   ],
+   "r": 0,
+   "e": "`cd` sozinho também. `cd -` volta ao diretório anterior (`$OLDPWD`)."
+  },
+  {
+   "p": "Qual comando mostra o diretório de trabalho atual?",
+   "r": [
+    "pwd"
+   ],
+   "e": "A variável `PWD` guarda o mesmo."
+  },
+  {
+   "p": "Em que situação `echo $?` imprime `0`?",
+   "a": [
+    "Quando o último comando falhou",
+    "Quando o último comando terminou com sucesso",
+    "Sempre que não há argumentos",
+    "Quando o shell é interativo"
+   ],
+   "r": 1,
+   "e": "`$?` é o status de saída do último comando: 0 = sucesso."
+  },
+  {
+   "p": "Quais dois arquivos são lidos por um shell bash **de login** de um usuário? (Escolha DUAS.)",
+   "a": [
+    "`/etc/profile`",
+    "`~/.bash_profile` (ou `~/.profile`)",
+    "`~/.bash_logout` ao iniciar",
+    "`/etc/inittab`",
+    "`~/.bash_history`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Shells não-login interativos leem `~/.bashrc`. `~/.bash_logout` é lido ao **sair**."
+  }
+ ],
+ "103.2": [
+  {
+   "p": "Qual comando mostra as últimas 20 linhas de `/var/log/syslog` e continua acompanhando as novas?",
+   "r": [
+    "tail -n 20 -f /var/log/syslog",
+    "tail -20f /var/log/syslog",
+    "tail -fn 20 /var/log/syslog",
+    "tail -f -n 20 /var/log/syslog",
+    "tail -n20 -f /var/log/syslog"
+   ],
+   "e": "`-f` = follow. `-F` acompanha mesmo se o arquivo for rotacionado."
+  },
+  {
+   "p": "Qual comando extrai o primeiro e o sétimo campo de `/etc/passwd`, cujos campos são separados por `:`?",
+   "r": [
+    "cut -d: -f1,7 /etc/passwd",
+    "cut -d ':' -f 1,7 /etc/passwd",
+    "cut -d : -f 1,7 /etc/passwd",
+    "cut -f1,7 -d: /etc/passwd",
+    "cut -d':' -f1,7 /etc/passwd"
+   ],
+   "e": "Sem `-d` o `cut` usa TAB como delimitador."
+  },
+  {
+   "p": "Por que `uniq` normalmente vem depois de `sort`?",
+   "a": [
+    "Porque `uniq` só elimina linhas repetidas **adjacentes**",
+    "Porque `uniq` não lê de pipe",
+    "Por questão de desempenho apenas",
+    "Porque `sort` remove acentos"
+   ],
+   "r": 0,
+   "e": "`sort | uniq -c | sort -rn` conta ocorrências. `sort -u` faz ordenar + unificar de uma vez."
+  },
+  {
+   "p": "Qual comando converte todas as letras minúsculas de `arq.txt` em maiúsculas, mostrando na tela?",
+   "a": [
+    "`tr a-z A-Z arq.txt`",
+    "`tr 'a-z' 'A-Z' < arq.txt`",
+    "`sed 'a-z/A-Z' arq.txt`",
+    "`cut --upper arq.txt`"
+   ],
+   "r": 1,
+   "e": "O `tr` **não aceita nome de arquivo**: só lê da entrada padrão."
+  },
+  {
+   "p": "Qual comando ordena `notas.txt` numericamente pela segunda coluna, em ordem decrescente?",
+   "a": [
+    "`sort -k2 -n -r notas.txt`",
+    "`sort -2nr notas.txt`",
+    "`sort -c2 -r notas.txt`",
+    "`sort -f2 -n notas.txt`"
+   ],
+   "r": 0,
+   "e": "`-k2` (chave), `-n` numérico, `-r` reverso; `-t` define o separador."
+  },
+  {
+   "p": "Qual comando mostra o conteúdo de um arquivo com as linhas numeradas, ignorando linhas vazias por padrão?",
+   "r": [
+    "nl arquivo",
+    "nl"
+   ],
+   "e": "`cat -n` numera todas as linhas; `nl` por padrão pula as vazias."
+  },
+  {
+   "p": "Qual comando mostra um arquivo binário em octal/hexadecimal?",
+   "a": [
+    "`od`",
+    "`nl`",
+    "`fmt`",
+    "`pr`"
+   ],
+   "r": 0,
+   "e": "`od -c` mostra caracteres; `od -x` hexadecimal. `xxd` e `hexdump` são parecidos."
+  },
+  {
+   "p": "Quais dois comandos calculam um resumo criptográfico (hash) de um arquivo? (Escolha DUAS.)",
+   "a": [
+    "`sha256sum`",
+    "`md5sum`",
+    "`wc -c`",
+    "`split`",
+    "`tac`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Também `sha512sum`. `-c lista` confere os hashes de uma lista."
+  },
+  {
+   "p": "O que `sed 's/erro/ERRO/g' log.txt` faz?",
+   "a": [
+    "Altera o arquivo, trocando a primeira ocorrência de cada linha",
+    "Mostra na saída o arquivo com todas as ocorrências de `erro` trocadas por `ERRO`, sem alterar o arquivo",
+    "Apaga as linhas com erro",
+    "Conta quantas vezes `erro` aparece"
+   ],
+   "r": 1,
+   "e": "Sem `-i`, o sed só escreve na saída padrão. `g` = todas as ocorrências na linha."
+  }
+ ],
+ "103.3": [
+  {
+   "p": "Qual comando copia o diretório `projetos` com todo o seu conteúdo para `/backup`?",
+   "r": [
+    "cp -r projetos /backup",
+    "cp -R projetos /backup",
+    "cp -a projetos /backup",
+    "cp -r projetos /backup/",
+    "cp -a projetos /backup/",
+    "cp -R projetos /backup/"
+   ],
+   "e": "Sem `-r` o cp recusa: *omitting directory*. `-a` preserva também donos, permissões e datas."
+  },
+  {
+   "p": "Qual comando cria a árvore `a/b/c` de uma vez, criando os diretórios intermediários?",
+   "r": [
+    "mkdir -p a/b/c",
+    "mkdir --parents a/b/c"
+   ],
+   "e": "Sem `-p`: *No such file or directory*."
+  },
+  {
+   "p": "Qual comando encontra, a partir de `/home`, arquivos regulares com mais de 100 MiB?",
+   "a": [
+    "`find /home -type f -size +100M`",
+    "`find /home -size 100M+`",
+    "`locate -size +100M /home`",
+    "`find /home -type d -size +100M`"
+   ],
+   "r": 0,
+   "e": "`+` = maior que, `-` = menor que. Sufixos `k`, `M`, `G`."
+  },
+  {
+   "p": "Qual comando encontra arquivos em `/var/log` modificados nos últimos 2 dias?",
+   "a": [
+    "`find /var/log -mtime -2`",
+    "`find /var/log -mtime +2`",
+    "`find /var/log -atime 2`",
+    "`find /var/log -newer 2`"
+   ],
+   "r": 0,
+   "e": "`-mtime -2` = menos de 2 dias; `+2` = mais de 2. `-mmin` em minutos."
+  },
+  {
+   "p": "Qual comando cria um arquivo tar comprimido com gzip, `backup.tar.gz`, do diretório `dados`?",
+   "r": [
+    "tar czf backup.tar.gz dados",
+    "tar -czf backup.tar.gz dados",
+    "tar -czvf backup.tar.gz dados",
+    "tar czvf backup.tar.gz dados",
+    "tar -zcf backup.tar.gz dados",
+    "tar zcvf backup.tar.gz dados",
+    "tar -zcvf backup.tar.gz dados",
+    "tar zcf backup.tar.gz dados",
+    "tar cvzf backup.tar.gz dados",
+    "tar -cvzf backup.tar.gz dados"
+   ],
+   "e": "`c` cria, `z` gzip (`j` bzip2, `J` xz), `f` nome do arquivo (tem que vir logo antes dele)."
+  },
+  {
+   "p": "Qual comando lista o conteúdo de `backup.tar.bz2` sem extraí-lo?",
+   "a": [
+    "`tar tjf backup.tar.bz2`",
+    "`tar xjf backup.tar.bz2`",
+    "`tar -l backup.tar.bz2`",
+    "`bzip2 -l backup.tar.bz2`"
+   ],
+   "r": 0,
+   "e": "`t` = list. O GNU tar detecta a compressão sozinho na leitura, então `tar tf` também funciona."
+  },
+  {
+   "p": "O que acontece com o arquivo original ao rodar `gzip relatorio.txt`?",
+   "a": [
+    "Ele é mantido e `relatorio.txt.gz` é criado",
+    "Ele é **substituído** por `relatorio.txt.gz`",
+    "Nada; o gzip só mostra na tela",
+    "Ele é movido para `/tmp`"
+   ],
+   "r": 1,
+   "e": "Para manter o original: `gzip -k`, ou `gzip -c arq > arq.gz`."
+  },
+  {
+   "p": "Qual comando mostra o tipo de conteúdo de um arquivo (ex.: `gzip compressed data`), independentemente da extensão?",
+   "r": [
+    "file",
+    "file arquivo"
+   ],
+   "e": "O `file` lê os *magic numbers* do início do arquivo."
+  },
+  {
+   "p": "Qual comando copia os primeiros 512 bytes de `/dev/sda` (o MBR) para `mbr.img`?",
+   "a": [
+    "`dd if=/dev/sda of=mbr.img bs=512 count=1`",
+    "`dd of=/dev/sda if=mbr.img bs=512 count=1`",
+    "`cp -n 512 /dev/sda mbr.img`",
+    "`cat /dev/sda > mbr.img 512`"
+   ],
+   "r": 0,
+   "e": "Inverter `if` e `of` **sobrescreve** o MBR do disco."
+  },
+  {
+   "p": "Qual comando move todos os arquivos `.log` do diretório atual para `antigos/`, sem sobrescrever os que já existem no destino?",
+   "a": [
+    "`mv -n *.log antigos/`",
+    "`mv -f *.log antigos/`",
+    "`mv -r *.log antigos/`",
+    "`cp -m *.log antigos/`"
+   ],
+   "r": 0,
+   "e": "`-n` = no-clobber; `-i` pergunta; `-f` força."
+  },
+  {
+   "p": "Qual glob casa com `a1.txt` e `b7.txt`, mas não com `ab.txt` nem `a12.txt`?",
+   "a": [
+    "`?[0-9].txt`",
+    "`*[0-9].txt`",
+    "`[ab]*.txt`",
+    "`??.txt`"
+   ],
+   "r": 0,
+   "e": "`?` = exatamente um caractere; `[0-9]` = um dígito. `*[0-9].txt` casaria também com `a12.txt`."
+  },
+  {
+   "p": "Quais dois comandos removem um diretório vazio chamado `velho`? (Escolha DUAS.)",
+   "a": [
+    "`rmdir velho`",
+    "`rm -r velho`",
+    "`rm velho`",
+    "`unlink -d velho`",
+    "`del velho`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`rm` sem `-r` recusa diretórios (*Is a directory*)."
+  },
+  {
+   "p": "Qual comando altera a data de modificação de `x.txt` para agora, ou cria o arquivo vazio se ele não existir?",
+   "r": [
+    "touch x.txt"
+   ],
+   "e": "`touch -t 202601011200 x` define uma data específica."
+  },
+  {
+   "p": "Qual comando lista o conteúdo de um arquivo `.cpio` sem extraí-lo?",
+   "a": [
+    "`cpio -t < arq.cpio`",
+    "`cpio -o < arq.cpio`",
+    "`cpio -l arq.cpio`",
+    "`tar -t arq.cpio`"
+   ],
+   "r": 0,
+   "e": "`-o` cria (lê nomes da entrada), `-i` extrai, `-t` lista; `-d` cria diretórios ao extrair."
+  },
+  {
+   "p": "Qual comando, combinado com `find`, apaga cada arquivo `.tmp` encontrado em `/tmp`?",
+   "a": [
+    "`find /tmp -name '*.tmp' -exec rm {} \\;`",
+    "`find /tmp -name *.tmp | rm`",
+    "`find /tmp -name '*.tmp' -rm`",
+    "`find /tmp -exec rm -name '*.tmp'`"
+   ],
+   "r": 0,
+   "e": "`{}` recebe cada nome; `\\;` termina o `-exec`. `-delete` também serve. O `rm` não lê nomes da entrada padrão."
+  },
+  {
+   "p": "Qual comando descompacta `dados.xz`?",
+   "r": [
+    "unxz dados.xz",
+    "xz -d dados.xz",
+    "xz --decompress dados.xz"
+   ],
+   "e": "`xzcat` mostra sem descompactar o arquivo."
+  },
+  {
+   "p": "O que faz `cp -i a.txt b.txt` se `b.txt` já existir?",
+   "a": [
+    "Sobrescreve sem aviso",
+    "Pergunta antes de sobrescrever",
+    "Recusa sempre",
+    "Cria `b.txt.1`"
+   ],
+   "r": 1,
+   "e": "`-i` = interativo. O mesmo em `mv -i` e `rm -i`."
+  },
+  {
+   "p": "Quais dois globs casam com `foto.JPG` e `foto.jpg`? (Escolha DUAS.)",
+   "a": [
+    "`foto.[jJ][pP][gG]`",
+    "`foto.*`",
+    "`foto.jpg`",
+    "`foto.[!j]*`",
+    "`foto.?`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Globs diferenciam maiúsculas de minúsculas. `[!j]*` exclui o que começa com `j`."
+  }
+ ],
+ "103.4": [
+  {
+   "p": "Qual redirecionamento envia **tanto a saída padrão quanto os erros** de `cmd` para `log.txt`?",
+   "a": [
+    "`cmd > log.txt 2>&1`",
+    "`cmd 2>&1 > log.txt`",
+    "`cmd 2> log.txt`",
+    "`cmd | log.txt`"
+   ],
+   "r": 0,
+   "e": "A ordem importa: `2>&1` antes de `>` duplica o stderr para o terminal (para onde stdout apontava naquele momento). `&> log.txt` é o atalho do bash."
+  },
+  {
+   "p": "Qual comando acrescenta a data atual ao final de `historico.txt`, sem apagar o conteúdo existente?",
+   "r": [
+    "date >> historico.txt"
+   ],
+   "e": "`>` trunca; `>>` acrescenta."
+  },
+  {
+   "p": "Qual comando descarta as mensagens de erro de `find / -name passwd`?",
+   "r": [
+    "find / -name passwd 2> /dev/null",
+    "find / -name passwd 2>/dev/null"
+   ],
+   "e": "O descritor 2 é o stderr; `/dev/null` descarta tudo."
+  },
+  {
+   "p": "Qual comando mostra a saída de `ls` na tela **e** a grava em `lista.txt`?",
+   "a": [
+    "`ls | tee lista.txt`",
+    "`ls > lista.txt | cat`",
+    "`ls 2> lista.txt`",
+    "`ls >& tee lista.txt`"
+   ],
+   "r": 0,
+   "e": "`tee -a` acrescenta em vez de sobrescrever."
+  },
+  {
+   "p": "Quais são os números dos descritores de stdin, stdout e stderr?",
+   "a": [
+    "0, 1 e 2",
+    "1, 2 e 3",
+    "0, 2 e 1",
+    "1, 0 e 2"
+   ],
+   "r": 0,
+   "e": "0 entrada, 1 saída, 2 erros."
+  },
+  {
+   "p": "O que faz `xargs` em `find . -name '*.bak' | xargs rm`?",
+   "a": [
+    "Passa cada nome lido da entrada como **argumento** para o `rm`",
+    "Faz o `rm` ler da entrada padrão",
+    "Executa `rm` em segundo plano",
+    "Converte as linhas em um arquivo"
+   ],
+   "r": 0,
+   "e": "Nomes com espaços quebram: o seguro é `find -print0 | xargs -0`."
+  },
+  {
+   "p": "Como contar quantas linhas tem a saída de `ps aux`?",
+   "r": [
+    "ps aux | wc -l"
+   ],
+   "e": "`wc -l` conta linhas; `-w` palavras; `-c` bytes."
+  },
+  {
+   "p": "O que o here document abaixo produz?",
+   "c": [
+    "$ cat << FIM > nota.txt",
+    "> linha 1",
+    "> linha 2",
+    "> FIM"
+   ],
+   "a": [
+    "Um arquivo `nota.txt` com as duas linhas",
+    "Um arquivo com três linhas, incluindo FIM",
+    "Um erro, porque `cat` precisa de arquivo",
+    "As linhas na tela e um arquivo vazio"
+   ],
+   "r": 0,
+   "e": "`<<` passa as linhas até o delimitador como entrada padrão."
+  },
+  {
+   "p": "Qual comando grava a lista de arquivos em `lista.txt` mas **falha** se `lista.txt` já existir, com a opção `noclobber` ligada?",
+   "a": [
+    "`ls > lista.txt`",
+    "`ls >| lista.txt`",
+    "`ls >> lista.txt`",
+    "`ls &> lista.txt`"
+   ],
+   "r": 0,
+   "e": "Com `set -o noclobber`, `>` recusa sobrescrever; `>|` força."
+  },
+  {
+   "p": "Qual operador envia stdout **e** stderr de um comando para o pipe, no bash?",
+   "a": [
+    "`|&`",
+    "`||`",
+    "`&&`",
+    "`>|`"
+   ],
+   "r": 0,
+   "e": "`cmd |& grep x` = `cmd 2>&1 | grep x`. `||` é OU lógico."
+  },
+  {
+   "p": "Qual comando passa a string `2+3` como entrada padrão do `bc`, usando here string?",
+   "r": [
+    "bc <<< 2+3",
+    "bc <<< '2+3'",
+    "bc <<< \"2+3\""
+   ],
+   "e": "`<<<` = here string."
+  },
+  {
+   "p": "Quais dois comandos fazem `wc -l` ler `dados.txt` pela entrada padrão (sem mostrar o nome do arquivo na saída)? (Escolha DUAS.)",
+   "a": [
+    "`wc -l < dados.txt`",
+    "`cat dados.txt | wc -l`",
+    "`wc -l dados.txt`",
+    "`wc -l > dados.txt`",
+    "`wc -l 2< dados.txt`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`wc -l dados.txt` mostra `5 dados.txt`. `wc -l > dados.txt` **apaga** o arquivo."
+  },
+  {
+   "p": "O que acontece com `sort dados.txt > dados.txt`?",
+   "a": [
+    "O arquivo é ordenado no lugar",
+    "O arquivo fica **vazio**, porque o shell o trunca antes de o `sort` ler",
+    "O sort recusa com erro",
+    "O conteúdo é duplicado"
+   ],
+   "r": 1,
+   "e": "O redirecionamento é feito antes de o comando rodar. Use `sort -o dados.txt dados.txt`."
+  },
+  {
+   "p": "Qual comando executa `rm` para cada arquivo encontrado, um nome por vez, com `xargs`?",
+   "a": [
+    "`find . -name '*.tmp' | xargs -n 1 rm`",
+    "`find . -name '*.tmp' | xargs -1 rm`",
+    "`find . -name '*.tmp' | xargs -I rm`",
+    "`find . -name '*.tmp' | xargs --one rm`"
+   ],
+   "r": 0,
+   "e": "`-n N` = N argumentos por execução. `-I {}` substitui o marcador."
+  },
+  {
+   "p": "Qual é o efeito de `cmd 2>&1 > saida.txt`?",
+   "a": [
+    "stdout e stderr vão para o arquivo",
+    "stdout vai para o arquivo; stderr continua indo para o terminal",
+    "Só stderr vai para o arquivo",
+    "Os dois vão para o terminal"
+   ],
+   "r": 1,
+   "e": "Os redirecionamentos são processados da esquerda para a direita."
+  },
+  {
+   "p": "Qual comando grava em `arq.txt` a saída de `cmd` e, ao mesmo tempo, passa-a adiante no pipe para `grep erro`?",
+   "r": [
+    "cmd | tee arq.txt | grep erro"
+   ],
+   "e": "O `tee` copia a entrada para o arquivo e para a saída."
+  },
+  {
+   "p": "Qual comando junta duas linhas de comando de forma que a segunda só rode se a primeira **falhar**?",
+   "a": [
+    "`cmd1 || cmd2`",
+    "`cmd1 && cmd2`",
+    "`cmd1 ; cmd2`",
+    "`cmd1 | cmd2`"
+   ],
+   "r": 0,
+   "e": "`&&` = se der certo; `;` = sempre."
+  },
+  {
+   "p": "Qual comando captura a saída de `hostname` dentro de uma variável `H`?",
+   "a": [
+    "`H=$(hostname)`",
+    "`H=hostname`",
+    "`H=<hostname>`",
+    "`hostname > $H`"
+   ],
+   "r": 0,
+   "e": "Crases (`` H=`hostname` ``) também funcionam."
+  }
+ ],
+ "103.5": [
+  {
+   "p": "Qual comando mostra todos os processos do sistema no formato BSD, com usuário e uso de CPU/memória?",
+   "r": [
+    "ps aux",
+    "ps -aux"
+   ],
+   "e": "`ps -ef` é o formato System V (UID, PID, PPID…)."
+  },
+  {
+   "p": "Qual sinal o `kill` envia quando nenhum é especificado?",
+   "a": [
+    "SIGKILL (9)",
+    "SIGTERM (15)",
+    "SIGHUP (1)",
+    "SIGINT (2)"
+   ],
+   "r": 1,
+   "e": "SIGTERM pode ser tratado ou ignorado; SIGKILL (9) não."
+  },
+  {
+   "p": "Qual sinal **não pode ser capturado nem ignorado** por um processo?",
+   "a": [
+    "SIGTERM",
+    "SIGHUP",
+    "SIGKILL",
+    "SIGINT"
+   ],
+   "r": 2,
+   "e": "SIGKILL (9) e SIGSTOP (19) são os dois que o processo não controla."
+  },
+  {
+   "p": "Qual comando encerra todos os processos chamados `firefox` do usuário, pelo nome?",
+   "a": [
+    "`killall firefox`",
+    "`kill firefox`",
+    "`kill -n firefox`",
+    "`ps -k firefox`"
+   ],
+   "r": 0,
+   "e": "`pkill firefox` também (casa por padrão). O `kill` só aceita PID ou `%job`."
+  },
+  {
+   "p": "Qual comando retoma em segundo plano o job 2, que está parado (Stopped)?",
+   "r": [
+    "bg %2",
+    "bg 2"
+   ],
+   "e": "`fg %2` traria para o primeiro plano. `Ctrl+Z` para (SIGTSTP) o job atual."
+  },
+  {
+   "p": "Qual comando mostra os PIDs dos processos cujo nome casa com `sshd`?",
+   "r": [
+    "pgrep sshd"
+   ],
+   "e": "`pgrep -l` mostra também os nomes; `-u` filtra por usuário."
+  },
+  {
+   "p": "Como executar `./backup.sh` de forma que ele continue rodando depois que o usuário fizer logout?",
+   "a": [
+    "`nohup ./backup.sh &`",
+    "`./backup.sh ; exit`",
+    "`bg ./backup.sh`",
+    "`kill -HUP ./backup.sh`"
+   ],
+   "r": 0,
+   "e": "O `nohup` faz o processo ignorar SIGHUP; a saída vai para `nohup.out`. `screen`/`tmux` e `disown` são alternativas."
+  },
+  {
+   "p": "O que faz a tecla `Ctrl+Z` num programa em primeiro plano?",
+   "a": [
+    "Termina o programa (SIGINT)",
+    "Suspende o programa (SIGTSTP), que vira um job parado",
+    "Manda o programa para segundo plano rodando",
+    "Fecha o terminal"
+   ],
+   "r": 1,
+   "e": "Depois, `bg` para continuar em segundo plano. `Ctrl+C` envia SIGINT."
+  },
+  {
+   "p": "Qual comando mostra a memória livre e usada, incluindo a swap, em unidades legíveis?",
+   "r": [
+    "free -h"
+   ],
+   "e": "`free -m` em MiB."
+  },
+  {
+   "p": "Quais dois comandos mostram processos em tempo real, atualizando a tela? (Escolha DUAS.)",
+   "a": [
+    "`top`",
+    "`htop`",
+    "`ps`",
+    "`pgrep`",
+    "`jobs`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "No `top`, `k` mata um processo, `r` faz renice, `q` sai."
+  },
+  {
+   "p": "Qual comando mostra há quanto tempo o sistema está ligado, quantos usuários estão logados e a carga média?",
+   "r": [
+    "uptime"
+   ],
+   "e": "*load average* de 1, 5 e 15 minutos."
+  },
+  {
+   "p": "Qual comando executa `df -h` a cada 5 segundos, atualizando a tela?",
+   "r": [
+    "watch -n 5 df -h",
+    "watch -n5 df -h",
+    "watch -n 5 'df -h'",
+    "watch -n 5 \"df -h\""
+   ],
+   "e": "Padrão do `watch`: a cada 2 segundos."
+  },
+  {
+   "p": "Qual comando envia SIGHUP ao processo 1234, frequentemente usado para que um daemon releia sua configuração?",
+   "a": [
+    "`kill -HUP 1234`",
+    "`kill -9 1234`",
+    "`kill -STOP 1234`",
+    "`hup 1234`"
+   ],
+   "r": 0,
+   "e": "Equivalentes: `kill -1 1234`, `kill -s HUP 1234`, `kill -SIGHUP 1234`."
+  },
+  {
+   "p": "Qual comando do `screen` reconecta a uma sessão desanexada?",
+   "a": [
+    "`screen -r`",
+    "`screen -d`",
+    "`screen -ls`",
+    "`screen -x -new`"
+   ],
+   "r": 0,
+   "e": "`screen -ls` lista; `Ctrl+A d` desanexa. No tmux: `tmux attach` e `Ctrl+B d`."
+  },
+  {
+   "p": "O que o comando `jobs` lista?",
+   "a": [
+    "Todos os processos do sistema",
+    "Os jobs (processos em segundo plano ou parados) **do shell atual**",
+    "As tarefas do cron",
+    "Os serviços do systemd"
+   ],
+   "r": 1,
+   "e": "`jobs -l` mostra também os PIDs."
+  },
+  {
+   "p": "Qual comando lista os nomes e números de todos os sinais?",
+   "r": [
+    "kill -l"
+   ],
+   "e": "`kill -l 15` → `TERM`."
+  },
+  {
+   "p": "Quais dois sinais são enviados por `Ctrl+C` e `Ctrl+Z`, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "SIGINT",
+    "SIGTSTP",
+    "SIGKILL",
+    "SIGHUP",
+    "SIGTERM"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "SIGINT (2) e SIGTSTP (20). SIGHUP vem do fim do terminal."
+  },
+  {
+   "p": "Qual comando encerra **todos** os processos do usuário `joao`?",
+   "a": [
+    "`pkill -u joao`",
+    "`kill -u joao`",
+    "`killall joao`",
+    "`ps -k joao`"
+   ],
+   "r": 0,
+   "e": "`killall -u joao` também. `killall joao` mataria processos **chamados** joao."
+  }
+ ],
+ "103.6": [
+  {
+   "p": "Qual é a faixa de valores de *niceness* no Linux?",
+   "a": [
+    "0 a 99",
+    "-20 a 19",
+    "-19 a 20",
+    "1 a 40"
+   ],
+   "r": 1,
+   "e": "-20 é a prioridade mais alta (menos \"gentil\"); 19 a mais baixa. O padrão é 0."
+  },
+  {
+   "p": "Qual comando inicia `./compila.sh` com niceness 10?",
+   "r": [
+    "nice -n 10 ./compila.sh",
+    "nice -10 ./compila.sh",
+    "nice ./compila.sh",
+    "nice -n10 ./compila.sh"
+   ],
+   "e": "Sem número, o `nice` usa 10. `nice -10` = niceness **+10** (a forma antiga)."
+  },
+  {
+   "p": "Qual comando altera o niceness do processo já em execução 2345 para 5?",
+   "r": [
+    "renice -n 5 -p 2345",
+    "renice 5 -p 2345",
+    "renice -n 5 2345",
+    "renice 5 2345"
+   ],
+   "e": "`renice -n 5 -u joao` muda todos os processos de um usuário."
+  },
+  {
+   "p": "Um usuário comum pode **diminuir** o niceness do seu processo de 10 para 0?",
+   "a": [
+    "Sim, sempre",
+    "Não: só o root pode reduzir o niceness (aumentar a prioridade)",
+    "Sim, se o processo for dele e estiver parado",
+    "Só com `nice -n -10`"
+   ],
+   "r": 1,
+   "e": "Usuário comum só pode aumentar o niceness (ser mais \"gentil\")."
+  },
+  {
+   "p": "No `top`, qual é a relação entre as colunas PR e NI para processos normais?",
+   "a": [
+    "PR = NI",
+    "PR = 20 + NI",
+    "PR = 100 - NI",
+    "Não há relação"
+   ],
+   "r": 1,
+   "e": "No `ps -l`, PRI = 80 + NI."
+  },
+  {
+   "p": "Qual comando mostra o niceness dos processos numa coluna `NI`?",
+   "a": [
+    "`ps -l`",
+    "`ps -f`",
+    "`jobs -n`",
+    "`free -n`"
+   ],
+   "r": 0,
+   "e": "Também `ps -o pid,ni,cmd` e o `top`."
+  },
+  {
+   "p": "Qual tecla, dentro do `top`, altera o niceness de um processo?",
+   "a": [
+    "`r`",
+    "`k`",
+    "`n`",
+    "`p`"
+   ],
+   "r": 0,
+   "e": "`r` = renice; `k` = kill."
+  },
+  {
+   "p": "Qual comando inicia `make` com a **maior** prioridade possível (precisa de root)?",
+   "r": [
+    "nice -n -20 make",
+    "nice --20 make",
+    "nice -n-20 make"
+   ],
+   "e": "`nice --20` = niceness -20 (forma antiga, confusa)."
+  },
+  {
+   "p": "Qual é o niceness de um processo iniciado com `nice` sem `-n`?",
+   "a": [
+    "0",
+    "5",
+    "10",
+    "19"
+   ],
+   "r": 2,
+   "e": "O padrão do `nice` é somar 10."
+  }
+ ],
+ "103.7": [
+  {
+   "p": "Qual comando mostra as linhas de `/etc/passwd` que **não** contêm `nologin`?",
+   "r": [
+    "grep -v nologin /etc/passwd",
+    "grep -v 'nologin' /etc/passwd",
+    "grep -v \"nologin\" /etc/passwd"
+   ],
+   "e": "`-v` inverte a seleção."
+  },
+  {
+   "p": "Qual expressão regular casa com linhas que **começam** com `#`?",
+   "a": [
+    "`#$`",
+    "`^#`",
+    "`*#`",
+    "`[^#]`"
+   ],
+   "r": 1,
+   "e": "`^` âncora de início; `$` de fim. `[^#]` dentro de colchetes significa \"qualquer caractere exceto #\"."
+  },
+  {
+   "p": "Qual comando conta quantas linhas de `log` contêm `error`, ignorando maiúsculas e minúsculas?",
+   "r": [
+    "grep -ic error log",
+    "grep -ci error log",
+    "grep -i -c error log",
+    "grep -c -i error log"
+   ],
+   "e": "`-c` conta linhas, não ocorrências."
+  },
+  {
+   "p": "Qual é a diferença de `grep -E` em relação ao `grep` padrão?",
+   "a": [
+    "Busca só em arquivos executáveis",
+    "Usa expressões regulares **estendidas** (ERE), em que `+ ? | ( ) { }` são especiais sem barra invertida",
+    "Ignora maiúsculas",
+    "Busca strings fixas"
+   ],
+   "r": 1,
+   "e": "`egrep` = `grep -E`; `fgrep` = `grep -F` (strings literais)."
+  },
+  {
+   "p": "Qual regex estendida casa **exatamente** com as linhas `cor` e `cores`, e com nenhuma outra?",
+   "a": [
+    "`^cor(es)?$`",
+    "`^cor*es$`",
+    "`^cor[es]+$`",
+    "`^cor.es$`"
+   ],
+   "r": 0,
+   "e": "`?` torna o grupo `(es)` opcional. `^cor[es]+$` não casa `cor` e casaria `corse`; `cor*es` exige o `es`."
+  },
+  {
+   "p": "Qual comando mostra apenas os nomes dos arquivos de `/etc` (recursivamente) que contêm `PermitRootLogin`?",
+   "r": [
+    "grep -rl PermitRootLogin /etc",
+    "grep -lr PermitRootLogin /etc",
+    "grep -r -l PermitRootLogin /etc",
+    "grep -l -r PermitRootLogin /etc",
+    "grep -Rl PermitRootLogin /etc"
+   ],
+   "e": "`-l` lista nomes; `-r` recursivo."
+  },
+  {
+   "p": "Na regex básica (BRE), o que significa `a*`?",
+   "a": [
+    "Um `a` seguido de qualquer coisa",
+    "Zero ou mais `a`",
+    "Um ou mais `a`",
+    "A letra `a` literal seguida de asterisco"
+   ],
+   "r": 1,
+   "e": "Diferente do glob: na regex, `*` repete o item anterior. `.*` = qualquer coisa."
+  },
+  {
+   "p": "Qual comando usa o `sed` para apagar as linhas vazias de `arq.txt`, mostrando o resultado?",
+   "r": [
+    "sed '/^$/d' arq.txt",
+    "sed -e '/^$/d' arq.txt",
+    "sed \"/^$/d\" arq.txt"
+   ],
+   "e": "`^$` = linha vazia; `d` apaga."
+  },
+  {
+   "p": "Qual regex casa com um endereço IPv4 simples (quatro grupos de 1 a 3 dígitos separados por ponto) em ERE?",
+   "a": [
+    "`[0-9]{1,3}(\\.[0-9]{1,3}){3}`",
+    "`[0-9]+.[0-9]+`",
+    "`\\d.\\d.\\d.\\d`",
+    "`[0-255]{4}`"
+   ],
+   "r": 0,
+   "e": "O ponto precisa de `\\.` para ser literal. `\\d` não é POSIX."
+  },
+  {
+   "p": "Quais duas opções fazem o `grep` casar só com a **palavra inteira** `root` ou com a **linha inteira** igual ao padrão, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "`-w`",
+    "`-x`",
+    "`-o`",
+    "`-n`",
+    "`-s`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`-o` imprime só a parte que casou; `-n` numera as linhas."
+  },
+  {
+   "p": "Qual comando usa `sed` para trocar **todas** as ocorrências de `http:` por `https:` diretamente no arquivo `site.conf`?",
+   "r": [
+    "sed -i 's/http:/https:/g' site.conf",
+    "sed -i 's|http:|https:|g' site.conf",
+    "sed -i -e 's/http:/https:/g' site.conf",
+    "sed -i \"s/http:/https:/g\" site.conf"
+   ],
+   "e": "`-i` edita no lugar; `-i.bak` guarda cópia."
+  },
+  {
+   "p": "O que a regex `[^0-9]` casa?",
+   "a": [
+    "Linhas que começam com dígito",
+    "Um caractere que **não** é dígito",
+    "Qualquer dígito",
+    "Nada; é inválida"
+   ],
+   "r": 1,
+   "e": "`^` dentro dos colchetes, no início, nega a classe."
+  },
+  {
+   "p": "Qual comando mostra cada linha com `erro` em `app.log`, com 2 linhas de contexto antes e depois?",
+   "a": [
+    "`grep -C 2 erro app.log`",
+    "`grep -2c erro app.log`",
+    "`grep -A 2 -n erro app.log`",
+    "`grep -B erro app.log`"
+   ],
+   "r": 0,
+   "e": "`-A` depois (*after*), `-B` antes (*before*), `-C` os dois."
+  },
+  {
+   "p": "Na BRE do `grep`, como se escreve \"um ou mais dígitos\"?",
+   "a": [
+    "`[0-9]+`",
+    "`[0-9]\\+`",
+    "`[0-9]{1,}`",
+    "`\\d+`"
+   ],
+   "r": 1,
+   "e": "Em BRE os operadores `+ ? { } ( ) |` levam barra (extensão GNU). Em ERE (`grep -E`), `[0-9]+`."
+  }
+ ],
+ "103.8": [
+  {
+   "p": "No vi, qual comando grava o arquivo e sai?",
+   "a": [
+    "`:q!`",
+    "`:wq`",
+    "`:w!q`",
+    "`ZQ`"
+   ],
+   "r": 1,
+   "e": "`:x` e `ZZ` também. `:q!` e `ZQ` saem **descartando** as alterações."
+  },
+  {
+   "p": "No modo normal do vi, qual tecla apaga a linha inteira onde está o cursor?",
+   "r": [
+    "dd"
+   ],
+   "e": "`5dd` apaga 5 linhas; `p` cola o que foi apagado."
+  },
+  {
+   "p": "No vi, como sair sem gravar quando há alterações não salvas?",
+   "r": [
+    ":q!",
+    "ZQ"
+   ],
+   "e": "`:q` sozinho recusa: `E37: No write since last change`."
+  },
+  {
+   "p": "No modo normal do vi, qual tecla abre uma nova linha **abaixo** da atual e entra no modo de inserção?",
+   "a": [
+    "`o`",
+    "`O`",
+    "`a`",
+    "`i`"
+   ],
+   "r": 0,
+   "e": "`O` abre acima; `a` insere depois do cursor; `A` no fim da linha; `I` no início."
+  },
+  {
+   "p": "No vi, como procurar a próxima ocorrência de `servidor` para a frente?",
+   "a": [
+    "`/servidor` e depois `n`",
+    "`?servidor` e depois `N`",
+    "`:find servidor`",
+    "`Ctrl+F servidor`"
+   ],
+   "r": 0,
+   "e": "`?` procura para trás; `n` repete na mesma direção, `N` na oposta."
+  },
+  {
+   "p": "No vi, qual comando volta ao modo normal a partir do modo de inserção?",
+   "a": [
+    "`Esc`",
+    "`:`",
+    "`i`",
+    "`Ctrl+X`"
+   ],
+   "r": 0,
+   "e": "O `:` só funciona no modo normal."
+  },
+  {
+   "p": "No vi, qual tecla desfaz a última alteração?",
+   "r": [
+    "u"
+   ],
+   "e": "`Ctrl+R` refaz."
+  },
+  {
+   "p": "No vi, como ir para a **última** linha do arquivo?",
+   "a": [
+    "`G`",
+    "`gg`",
+    "`$`",
+    "`:0`"
+   ],
+   "r": 0,
+   "e": "`gg` (ou `1G`, `:1`) vai à primeira; `$` vai ao fim da **linha**; `10G` ou `:10` à linha 10."
+  },
+  {
+   "p": "No vi, qual comando troca `antigo` por `novo` em **todas** as linhas e ocorrências do arquivo?",
+   "r": [
+    ":%s/antigo/novo/g"
+   ],
+   "e": "`%` = todas as linhas; `g` = todas as ocorrências na linha."
+  },
+  {
+   "p": "Qual variável de ambiente define o editor padrão que programas como `crontab -e` e `visudo` usam?",
+   "r": [
+    "EDITOR",
+    "VISUAL"
+   ],
+   "e": "`export EDITOR=nano`."
+  },
+  {
+   "p": "Quais duas teclas, no modo normal do vi, copiam (yank) e colam, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "`yy`",
+    "`p`",
+    "`cc`",
+    "`x`",
+    "`dd`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`yy` copia a linha; `p` cola depois do cursor, `P` antes. `x` apaga um caractere; `cc` troca a linha."
+  },
+  {
+   "p": "No nano, qual combinação grava o arquivo?",
+   "a": [
+    "`Ctrl+O`",
+    "`Ctrl+S`",
+    "`Ctrl+X`",
+    "`Ctrl+W`"
+   ],
+   "r": 0,
+   "e": "`Ctrl+O` = *Write Out*; `Ctrl+X` sai; `Ctrl+W` procura; `Ctrl+K` recorta a linha."
+  },
+  {
+   "p": "No vi, o que faz `:w novo.txt`?",
+   "a": [
+    "Renomeia o arquivo atual",
+    "Grava o conteúdo atual num arquivo **novo** chamado `novo.txt`",
+    "Abre `novo.txt` para edição",
+    "Acrescenta ao fim de `novo.txt`"
+   ],
+   "r": 1,
+   "e": "`:e arq` abre outro arquivo; `:r arq` insere o conteúdo de outro."
+  },
+  {
+   "p": "No modo normal do vi, qual comando apaga do cursor até o fim da **palavra**?",
+   "a": [
+    "`dw`",
+    "`d$`",
+    "`D0`",
+    "`xw`"
+   ],
+   "r": 0,
+   "e": "`d$` (ou `D`) apaga até o fim da linha; `d0` até o início."
+  }
+ ]
+}

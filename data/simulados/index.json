@@ -1,0 +1,74 @@
+{
+ "simulados": [
+  {
+   "id": "t101",
+   "tipo": "topico",
+   "rotulo": "TÓPICO 101 · PESO 8",
+   "titulo": "System Architecture",
+   "questoes": 13,
+   "minutos": 20,
+   "cor": "#9C27B0",
+   "descricao": "101.1 · 101.2 · 101.3"
+  },
+  {
+   "id": "t102",
+   "tipo": "topico",
+   "rotulo": "TÓPICO 102 · PESO 12",
+   "titulo": "Linux Installation and Package Management",
+   "questoes": 20,
+   "minutos": 30,
+   "cor": "#4CAF50",
+   "descricao": "102.1 · 102.2 · 102.3 · 102.4 · 102.5 · 102.6"
+  },
+  {
+   "id": "t103",
+   "tipo": "topico",
+   "rotulo": "TÓPICO 103 · PESO 26",
+   "titulo": "GNU and Unix Commands",
+   "questoes": 40,
+   "minutos": 60,
+   "cor": "#00579D",
+   "descricao": "103.1 · 103.2 · 103.3 · 103.4 · 103.5 · 103.6 · 103.7 · 103.8"
+  },
+  {
+   "id": "t104",
+   "tipo": "topico",
+   "rotulo": "TÓPICO 104 · PESO 14",
+   "titulo": "Devices, Linux Filesystems, FHS",
+   "questoes": 22,
+   "minutos": 33,
+   "cor": "#009688",
+   "descricao": "104.1 · 104.2 · 104.3 · 104.5 · 104.6 · 104.7"
+  },
+  {
+   "id": "g1",
+   "tipo": "global",
+   "rotulo": "PROVA COMPLETA 1",
+   "titulo": "Simulado 101-500 nº 1",
+   "questoes": 60,
+   "minutos": 90,
+   "cor": "#00579D",
+   "descricao": "Tópicos 101 (8) · 102 (12) · 103 (26) · 104 (14), na proporção do exame."
+  },
+  {
+   "id": "g2",
+   "tipo": "global",
+   "rotulo": "PROVA COMPLETA 2",
+   "titulo": "Simulado 101-500 nº 2",
+   "questoes": 60,
+   "minutos": 90,
+   "cor": "#00579D",
+   "descricao": "Tópicos 101 (8) · 102 (12) · 103 (26) · 104 (14), na proporção do exame."
+  },
+  {
+   "id": "g3",
+   "tipo": "global",
+   "rotulo": "PROVA COMPLETA 3",
+   "titulo": "Simulado 101-500 nº 3",
+   "questoes": 60,
+   "minutos": 90,
+   "cor": "#00579D",
+   "descricao": "Tópicos 101 (8) · 102 (12) · 103 (26) · 104 (14), na proporção do exame."
+  }
+ ]
+}

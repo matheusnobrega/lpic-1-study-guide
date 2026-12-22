@@ -1,0 +1,690 @@
+{
+ "id": "g2",
+ "titulo": "Prova completa 2 — LPIC-1 101-500",
+ "minutos": 90,
+ "questoes": [
+  {
+   "p": "Qual comando mostra o número do inode de cada arquivo listado?",
+   "r": [
+    "ls -i",
+    "ls -li",
+    "ls -il"
+   ],
+   "e": "Dois hard links do mesmo arquivo mostram o mesmo número.",
+   "o": "104.6"
+  },
+  {
+   "p": "Qual comando acrescenta a data atual ao final de `historico.txt`, sem apagar o conteúdo existente?",
+   "r": [
+    "date >> historico.txt"
+   ],
+   "e": "`>` trunca; `>>` acrescenta.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual comando envia uma mensagem para os terminais de todos os usuários logados?",
+   "r": [
+    "wall"
+   ],
+   "e": "`wall \"vou reiniciar em 5 min\"`. O `shutdown` usa o mesmo mecanismo.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando inicia `./compila.sh` com niceness 10?",
+   "r": [
+    "nice -n 10 ./compila.sh",
+    "nice -10 ./compila.sh",
+    "nice ./compila.sh",
+    "nice -n10 ./compila.sh"
+   ],
+   "e": "Sem número, o `nice` usa 10. `nice -10` = niceness **+10** (a forma antiga).",
+   "o": "103.6"
+  },
+  {
+   "p": "Qual ferramenta é usada para configurar instâncias de nuvem no primeiro boot (hostname, chaves SSH, usuários) a partir de metadados?",
+   "r": [
+    "cloud-init"
+   ],
+   "e": "Lê *user-data* em YAML (`#cloud-config`).",
+   "o": "102.6"
+  },
+  {
+   "p": "Qual comando encontra, a partir de `/home`, arquivos regulares com mais de 100 MiB?",
+   "a": [
+    "`find /home -type f -size +100M`",
+    "`find /home -size 100M+`",
+    "`locate -size +100M /home`",
+    "`find /home -type d -size +100M`"
+   ],
+   "r": 0,
+   "e": "`+` = maior que, `-` = menor que. Sufixos `k`, `M`, `G`.",
+   "o": "103.3"
+  },
+  {
+   "p": "Com `umask 027`, quais permissões terá um **arquivo** novo?",
+   "a": [
+    "`-rw-r-----` (640)",
+    "`-rwxr-x---` (750)",
+    "`-rw-rw-r--` (664)",
+    "`-rw-r--r--` (644)"
+   ],
+   "r": 0,
+   "e": "Arquivos partem de 666, diretórios de 777; a umask tira bits: 666 − 027 → 640 e 777 − 027 → 750.",
+   "o": "104.5"
+  },
+  {
+   "p": "Quais duas opções fazem o `grep` casar só com a **palavra inteira** `root` ou com a **linha inteira** igual ao padrão, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "`-w`",
+    "`-x`",
+    "`-o`",
+    "`-n`",
+    "`-s`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`-o` imprime só a parte que casou; `-n` numera as linhas.",
+   "o": "103.7"
+  },
+  {
+   "p": "Qual opção do `lspci` mostra, para cada dispositivo, qual driver do kernel está em uso?",
+   "a": [
+    "`-v`",
+    "`-k`",
+    "`-t`",
+    "`-n`"
+   ],
+   "r": 1,
+   "e": "`lspci -k` exibe *Kernel driver in use* e *Kernel modules*. `-t` mostra em árvore; `-n` exibe IDs numéricos.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual arquivo define os sistemas de arquivos montados automaticamente no boot?",
+   "r": [
+    "/etc/fstab"
+   ],
+   "e": "Seis campos: dispositivo, ponto de montagem, tipo, opções, dump, pass (ordem do fsck).",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual comando mostra todas as variáveis **de ambiente** (exportadas)?",
+   "a": [
+    "`set`",
+    "`env`",
+    "`echo $*`",
+    "`declare -f`"
+   ],
+   "r": 1,
+   "e": "`env` e `printenv`. `set` mostra também as variáveis locais do shell e as funções.",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual parâmetro na linha do kernel, digitado no GRUB, faz o sistema iniciar em modo de manutenção/monousuário?",
+   "a": [
+    "`quiet`",
+    "`single` (ou `1`)",
+    "`ro`",
+    "`splash`"
+   ],
+   "r": 1,
+   "e": "Com systemd também `systemd.unit=rescue.target`. `init=/bin/bash` dá um shell sem nem passar pelo init.",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual comando mostra as mensagens do **buffer de anel do kernel**, incluindo as da detecção de hardware no boot?",
+   "r": [
+    "dmesg"
+   ],
+   "e": "Com systemd, `journalctl -k` mostra o mesmo (e `journalctl -b` o boot inteiro).",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual é a diferença de comportamento do `parted` em relação ao `fdisk` que costuma cair na prova?",
+   "a": [
+    "O parted só funciona com MBR",
+    "O parted grava cada alteração **imediatamente**, sem um comando de confirmação final",
+    "O parted não cria sistemas de arquivos de nenhum tipo",
+    "O parted exige reinicialização"
+   ],
+   "r": 1,
+   "e": "No `fdisk` e no `gdisk` tudo fica na memória até o `w`.",
+   "o": "104.1"
+  },
+  {
+   "p": "Qual comando ordena `notas.txt` numericamente pela segunda coluna, em ordem decrescente?",
+   "a": [
+    "`sort -k2 -n -r notas.txt`",
+    "`sort -2nr notas.txt`",
+    "`sort -c2 -r notas.txt`",
+    "`sort -f2 -n notas.txt`"
+   ],
+   "r": 0,
+   "e": "`-k2` (chave), `-n` numérico, `-r` reverso; `-t` define o separador.",
+   "o": "103.2"
+  },
+  {
+   "p": "Qual comando mostra o espaço total ocupado por `/var/log`, em formato legível, numa única linha?",
+   "r": [
+    "du -sh /var/log",
+    "du -hs /var/log",
+    "du -s -h /var/log",
+    "du -h -s /var/log"
+   ],
+   "e": "`-s` resume; `-h` legível.",
+   "o": "104.2"
+  },
+  {
+   "p": "Qual comando lista os arquivos instalados pelo pacote `coreutils`?",
+   "r": [
+    "dpkg -L coreutils",
+    "dpkg --listfiles coreutils"
+   ],
+   "e": "`-L` lista arquivos; `-S` faz o inverso: qual pacote contém um arquivo.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando cria um sistema de arquivos ext4 em `/dev/sdb1`?",
+   "r": [
+    "mkfs.ext4 /dev/sdb1",
+    "mkfs -t ext4 /dev/sdb1",
+    "mke2fs -t ext4 /dev/sdb1"
+   ],
+   "e": "O `mkfs` é uma fachada que chama `mkfs.TIPO`; sem `-t`, o padrão é ext2.",
+   "o": "104.1"
+  },
+  {
+   "p": "Qual redirecionamento envia **tanto a saída padrão quanto os erros** de `cmd` para `log.txt`?",
+   "a": [
+    "`cmd > log.txt 2>&1`",
+    "`cmd 2>&1 > log.txt`",
+    "`cmd 2> log.txt`",
+    "`cmd | log.txt`"
+   ],
+   "r": 0,
+   "e": "A ordem importa: `2>&1` antes de `>` duplica o stderr para o terminal (para onde stdout apontava naquele momento). `&> log.txt` é o atalho do bash.",
+   "o": "103.4"
+  },
+  {
+   "p": "Como contar quantas linhas tem a saída de `ps aux`?",
+   "r": [
+    "ps aux | wc -l"
+   ],
+   "e": "`wc -l` conta linhas; `-w` palavras; `-c` bytes.",
+   "o": "103.4"
+  },
+  {
+   "p": "O que faz `cp -i a.txt b.txt` se `b.txt` já existir?",
+   "a": [
+    "Sobrescreve sem aviso",
+    "Pergunta antes de sobrescrever",
+    "Recusa sempre",
+    "Cria `b.txt.1`"
+   ],
+   "r": 1,
+   "e": "`-i` = interativo. O mesmo em `mv -i` e `rm -i`.",
+   "o": "103.3"
+  },
+  {
+   "p": "Quais dois sinais são enviados por `Ctrl+C` e `Ctrl+Z`, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "SIGINT",
+    "SIGTSTP",
+    "SIGKILL",
+    "SIGHUP",
+    "SIGTERM"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "SIGINT (2) e SIGTSTP (20). SIGHUP vem do fim do terminal.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando do systemd faz um serviço iniciar automaticamente no boot, **sem** iniciá-lo agora?",
+   "a": [
+    "`systemctl start sshd`",
+    "`systemctl enable sshd`",
+    "`systemctl isolate sshd`",
+    "`systemctl restart sshd`"
+   ],
+   "r": 1,
+   "e": "`enable --now` faz as duas coisas. `is-enabled` e `is-active` consultam.",
+   "o": "101.3"
+  },
+  {
+   "p": "No `/etc/fstab`, o que significa o sexto campo valendo `0`?",
+   "a": [
+    "O fs não é montado no boot",
+    "O fs **não é verificado** pelo fsck no boot",
+    "O fs é somente leitura",
+    "O fs é o primeiro a ser montado"
+   ],
+   "r": 1,
+   "e": "`1` para o `/`, `2` para os demais que devem ser verificados, `0` não verifica. O quinto campo é o `dump`.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual comando mostra se `cd` é um builtin do shell, um alias ou um programa externo?",
+   "r": [
+    "type cd"
+   ],
+   "e": "`type cd` → `cd is a shell builtin`. `which` só procura no PATH e não enxerga builtins nem aliases.",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual comando mostra a umask atual em formato simbólico (`u=rwx,g=rx,o=rx`)?",
+   "r": [
+    "umask -S"
+   ],
+   "e": "Sem `-S` mostra em octal (`0022`).",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual arquivo mostra os parâmetros com que o kernel em execução foi iniciado?",
+   "r": [
+    "/proc/cmdline"
+   ],
+   "e": "`cat /proc/cmdline` → `BOOT_IMAGE=/vmlinuz-... root=UUID=... ro quiet splash`.",
+   "o": "101.2"
+  },
+  {
+   "p": "O que o here document abaixo produz?",
+   "c": [
+    "$ cat << FIM > nota.txt",
+    "> linha 1",
+    "> linha 2",
+    "> FIM"
+   ],
+   "a": [
+    "Um arquivo `nota.txt` com as duas linhas",
+    "Um arquivo com três linhas, incluindo FIM",
+    "Um erro, porque `cat` precisa de arquivo",
+    "As linhas na tela e um arquivo vazio"
+   ],
+   "r": 0,
+   "e": "`<<` passa as linhas até o delimitador como entrada padrão.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual comando executa `df -h` a cada 5 segundos, atualizando a tela?",
+   "r": [
+    "watch -n 5 df -h",
+    "watch -n5 df -h",
+    "watch -n 5 'df -h'",
+    "watch -n 5 \"df -h\""
+   ],
+   "e": "Padrão do `watch`: a cada 2 segundos.",
+   "o": "103.5"
+  },
+  {
+   "p": "No vi, qual tecla desfaz a última alteração?",
+   "r": [
+    "u"
+   ],
+   "e": "`Ctrl+R` refaz.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual comando inicia `make` com a **maior** prioridade possível (precisa de root)?",
+   "r": [
+    "nice -n -20 make",
+    "nice --20 make",
+    "nice -n-20 make"
+   ],
+   "e": "`nice --20` = niceness -20 (forma antiga, confusa).",
+   "o": "103.6"
+  },
+  {
+   "p": "Na tela do GRUB 2, qual tecla permite editar a entrada selecionada para mudar os parâmetros do kernel naquele boot?",
+   "a": [
+    "`c`",
+    "`e`",
+    "`Tab`",
+    "`b`"
+   ],
+   "r": 1,
+   "e": "`e` edita; `c` abre a linha de comando do GRUB; depois de editar, `Ctrl+X` ou `F10` inicia.",
+   "o": "102.2"
+  },
+  {
+   "p": "Qual comando do YUM descobre qual pacote fornece o arquivo `/usr/bin/dig`, mesmo que não esteja instalado?",
+   "a": [
+    "`yum provides /usr/bin/dig`",
+    "`yum search /usr/bin/dig`",
+    "`rpm -qf /usr/bin/dig`",
+    "`yum info dig`"
+   ],
+   "r": 0,
+   "e": "`yum whatprovides` é sinônimo. `rpm -qf` só funciona para arquivos já instalados.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual comando mostra cada linha com `erro` em `app.log`, com 2 linhas de contexto antes e depois?",
+   "a": [
+    "`grep -C 2 erro app.log`",
+    "`grep -2c erro app.log`",
+    "`grep -A 2 -n erro app.log`",
+    "`grep -B erro app.log`"
+   ],
+   "r": 0,
+   "e": "`-A` depois (*after*), `-B` antes (*before*), `-C` os dois.",
+   "o": "103.7"
+  },
+  {
+   "p": "Por que `uniq` normalmente vem depois de `sort`?",
+   "a": [
+    "Porque `uniq` só elimina linhas repetidas **adjacentes**",
+    "Porque `uniq` não lê de pipe",
+    "Por questão de desempenho apenas",
+    "Porque `sort` remove acentos"
+   ],
+   "r": 0,
+   "e": "`sort | uniq -c | sort -rn` conta ocorrências. `sort -u` faz ordenar + unificar de uma vez.",
+   "o": "103.2"
+  },
+  {
+   "p": "Quais dois comandos listam dispositivos de hardware conectados? (Escolha DUAS.)",
+   "a": [
+    "`lspci`",
+    "`lsusb`",
+    "`lsdev -m`",
+    "`modinfo`",
+    "`hwclock`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`lspci` (barramento PCI) e `lsusb` (USB). `modinfo` mostra informações de um **módulo**.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual comando mostra as dependências de um pacote **ainda não instalado** a partir dos índices?",
+   "a": [
+    "`apt-cache depends pacote`",
+    "`dpkg -I pacote`",
+    "`dpkg --deps pacote`",
+    "`apt-get check pacote`"
+   ],
+   "r": 0,
+   "e": "`dpkg -I arquivo.deb` mostra informações (inclusive `Depends:`) de um `.deb` local.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual glob casa com `a1.txt` e `b7.txt`, mas não com `ab.txt` nem `a12.txt`?",
+   "a": [
+    "`?[0-9].txt`",
+    "`*[0-9].txt`",
+    "`[ab]*.txt`",
+    "`??.txt`"
+   ],
+   "r": 0,
+   "e": "`?` = exatamente um caractere; `[0-9]` = um dígito. `*[0-9].txt` casaria também com `a12.txt`.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual comando mostra os sistemas de arquivos montados, um por linha, em formato de árvore?",
+   "r": [
+    "findmnt"
+   ],
+   "e": "`mount` sem argumentos e `/proc/mounts` mostram em lista.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual comando usa `sed` para trocar **todas** as ocorrências de `http:` por `https:` diretamente no arquivo `site.conf`?",
+   "r": [
+    "sed -i 's/http:/https:/g' site.conf",
+    "sed -i 's|http:|https:|g' site.conf",
+    "sed -i -e 's/http:/https:/g' site.conf",
+    "sed -i \"s/http:/https:/g\" site.conf"
+   ],
+   "e": "`-i` edita no lugar; `-i.bak` guarda cópia.",
+   "o": "103.7"
+  },
+  {
+   "p": "O que o comando abaixo imprime?",
+   "c": [
+    "$ echo \"Hoje: $(date +%Y)\" \\$HOME"
+   ],
+   "a": [
+    "`Hoje: 2026 /home/aluno`",
+    "`Hoje: 2026 $HOME`",
+    "`Hoje: $(date +%Y) $HOME`",
+    "`Hoje: date +%Y /home/aluno`"
+   ],
+   "r": 1,
+   "e": "A substituição de comando roda dentro das aspas duplas; a barra invertida escapa o `$` de `HOME`.",
+   "o": "103.1"
+  },
+  {
+   "p": "O que o comando `jobs` lista?",
+   "a": [
+    "Todos os processos do sistema",
+    "Os jobs (processos em segundo plano ou parados) **do shell atual**",
+    "As tarefas do cron",
+    "Os serviços do systemd"
+   ],
+   "r": 1,
+   "e": "`jobs -l` mostra também os PIDs.",
+   "o": "103.5"
+  },
+  {
+   "p": "Na saída de `ls -l`, o que indica o número logo depois das permissões (ex.: `-rw-r--r-- 3 ana ...`)?",
+   "a": [
+    "O número de blocos",
+    "A quantidade de **hard links** para aquele inode",
+    "O número de usuários com acesso",
+    "A versão do arquivo"
+   ],
+   "r": 1,
+   "e": "Para diretórios, conta `.` e o `..` de cada subdiretório.",
+   "o": "104.6"
+  },
+  {
+   "p": "Qual variável de ambiente define o editor padrão que programas como `crontab -e` e `visudo` usam?",
+   "r": [
+    "EDITOR",
+    "VISUAL"
+   ],
+   "e": "`export EDITOR=nano`.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual comando lista os pacotes instalados cujo nome casa com `lib*ssl*`, mostrando o estado (`ii`)?",
+   "a": [
+    "`dpkg -l 'lib*ssl*'`",
+    "`dpkg -L 'lib*ssl*'`",
+    "`apt-cache list lib*ssl*`",
+    "`dpkg -S lib*ssl*`"
+   ],
+   "r": 0,
+   "e": "`ii` = desejado instalar e instalado; `rc` = removido mas com configuração.",
+   "o": "102.4"
+  },
+  {
+   "p": "Quais dois comandos reiniciam o sistema? (Escolha DUAS.)",
+   "a": [
+    "`shutdown -r now`",
+    "`systemctl reboot`",
+    "`shutdown -h now`",
+    "`init 0`",
+    "`systemctl halt`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`init 6` e `reboot` também. `init 0`, `-h` e `halt` desligam.",
+   "o": "101.3"
+  },
+  {
+   "p": "Em um sistema UEFI, qual partição é obrigatória e em qual sistema de arquivos?",
+   "a": [
+    "`/boot` em ext4",
+    "A ESP (EFI System Partition) em FAT (geralmente FAT32)",
+    "Swap em xfs",
+    "BIOS boot partition em ext2"
+   ],
+   "r": 1,
+   "e": "Montada normalmente em `/boot/efi`. Já a *BIOS boot partition* (1 MiB, sem fs) é para GRUB em disco GPT com BIOS.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual comando retoma em segundo plano o job 2, que está parado (Stopped)?",
+   "r": [
+    "bg %2",
+    "bg 2"
+   ],
+   "e": "`fg %2` traria para o primeiro plano. `Ctrl+Z` para (SIGTSTP) o job atual.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando cria um arquivo tar comprimido com gzip, `backup.tar.gz`, do diretório `dados`?",
+   "r": [
+    "tar czf backup.tar.gz dados",
+    "tar -czf backup.tar.gz dados",
+    "tar -czvf backup.tar.gz dados",
+    "tar czvf backup.tar.gz dados",
+    "tar -zcf backup.tar.gz dados",
+    "tar zcvf backup.tar.gz dados",
+    "tar -zcvf backup.tar.gz dados",
+    "tar zcf backup.tar.gz dados",
+    "tar cvzf backup.tar.gz dados",
+    "tar -cvzf backup.tar.gz dados"
+   ],
+   "e": "`c` cria, `z` gzip (`j` bzip2, `J` xz), `f` nome do arquivo (tem que vir logo antes dele).",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual a diferença entre `rpm -U` e `rpm -F`?",
+   "a": [
+    "Nenhuma",
+    "`-U` instala ou atualiza; `-F` (freshen) só atualiza se uma versão anterior já estiver instalada",
+    "`-F` força a instalação",
+    "`-U` desinstala"
+   ],
+   "r": 1,
+   "e": "Para remover: `rpm -e pacote` (*erase*).",
+   "o": "102.5"
+  },
+  {
+   "p": "No SUSE, qual é o gerenciador de pacotes de alto nível equivalente ao YUM?",
+   "a": [
+    "`zypper`",
+    "`apt`",
+    "`pacman`",
+    "`emerge`"
+   ],
+   "r": 0,
+   "e": "`zypper install`, `zypper refresh`, `zypper search`. Repositórios em `/etc/zypp/repos.d/`.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual comando do GRUB 2 (na shell `grub>`) define o kernel a carregar, com o dispositivo raiz?",
+   "a": [
+    "`kernel /vmlinuz root=/dev/sda2`",
+    "`linux /vmlinuz root=/dev/sda2`",
+    "`boot /vmlinuz`",
+    "`initrd /vmlinuz`"
+   ],
+   "r": 1,
+   "e": "No GRUB 2: `linux` e `initrd`, depois `boot`. No Legacy era `kernel`.",
+   "o": "102.2"
+  },
+  {
+   "p": "Segundo o FHS, onde ficam dados variáveis como logs, filas de impressão e caches?",
+   "r": [
+    "/var"
+   ],
+   "e": "`/var/log`, `/var/spool`, `/var/cache`, `/var/lib`.",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando procura rapidamente arquivos pelo nome usando um banco de dados pré-construído?",
+   "a": [
+    "`locate`",
+    "`find`",
+    "`which`",
+    "`type`"
+   ],
+   "r": 0,
+   "e": "O banco é atualizado por `updatedb` (normalmente pelo cron). Arquivos criados depois não aparecem.",
+   "o": "104.7"
+  },
+  {
+   "p": "O `e2fsck` reporta *Bad magic number in super-block*. Qual comando tenta o reparo com um superbloco de backup de um fs com blocos de 4 KiB?",
+   "a": [
+    "`e2fsck -b 32768 /dev/sdb1`",
+    "`e2fsck -s 1 /dev/sdb1`",
+    "`tune2fs -b 8193 /dev/sdb1`",
+    "`mke2fs /dev/sdb1`"
+   ],
+   "r": 0,
+   "e": "Com blocos de 1 KiB, o primeiro backup fica no 8193. `mke2fs -n` mostra as posições sem formatar.",
+   "o": "104.2"
+  },
+  {
+   "p": "No nano, qual combinação grava o arquivo?",
+   "a": [
+    "`Ctrl+O`",
+    "`Ctrl+S`",
+    "`Ctrl+X`",
+    "`Ctrl+W`"
+   ],
+   "r": 0,
+   "e": "`Ctrl+O` = *Write Out*; `Ctrl+X` sai; `Ctrl+W` procura; `Ctrl+K` recorta a linha.",
+   "o": "103.8"
+  },
+  {
+   "p": "O que é um **ponto de montagem**?",
+   "a": [
+    "Uma partição primária",
+    "Um diretório existente onde um sistema de arquivos é anexado à árvore",
+    "Um arquivo em `/dev`",
+    "Uma entrada do GRUB"
+   ],
+   "r": 1,
+   "e": "Ex.: `/home` vazio no `/` vira a raiz do fs de `/dev/sda3` depois do `mount`.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual arquivo binário o carregador dinâmico consulta para achar bibliotecas rapidamente?",
+   "a": [
+    "`/etc/ld.so.conf`",
+    "`/etc/ld.so.cache`",
+    "`/lib/ld-linux.so.2`",
+    "`/var/cache/ldconfig`"
+   ],
+   "r": 1,
+   "e": "`ld.so.conf` é a configuração em texto; o cache é gerado a partir dele.",
+   "o": "102.3"
+  },
+  {
+   "p": "Qual a diferença entre `VAR=valor` e `export VAR=valor`?",
+   "a": [
+    "Nenhuma",
+    "Sem `export` a variável fica só no shell atual; com `export` ela é herdada pelos processos filhos",
+    "`export` grava a variável em `~/.bashrc`",
+    "Sem `export` a variável é somente leitura"
+   ],
+   "r": 1,
+   "e": "`bash -c 'echo $VAR'` só vê a variável exportada.",
+   "o": "103.1"
+  },
+  {
+   "p": "Quais são as permissões em octal de `-rw-r-----`?",
+   "a": [
+    "640",
+    "644",
+    "750",
+    "460"
+   ],
+   "r": 0,
+   "e": "rw- = 6, r-- = 4, --- = 0.",
+   "o": "104.5"
+  }
+ ]
+}

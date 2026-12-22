@@ -1,0 +1,1538 @@
+{
+  "id": "104.7",
+  "titulo": "Find system files and place files in the correct location",
+  "peso": 2,
+  "utilitarios": [
+    "find",
+    "locate",
+    "updatedb",
+    "whereis",
+    "which",
+    "type",
+    "/etc/updatedb.conf",
+    "FHS 3.0"
+  ],
+  "objetivos": [
+    "Entender a localização correta dos arquivos segundo o **FHS**",
+    "Encontrar arquivos e comandos num sistema Linux",
+    "Conhecer a localização e o propósito de arquivos e diretórios importantes definidos no FHS"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "FHS: cada coisa no seu diretório",
+      "consigna": "O **Filesystem Hierarchy Standard** (FHS 3.0) define para que serve cada diretório. A prova pergunta \"onde fica X?\" e \"onde você colocaria Y?\" — e as respostas saem desta tabela.",
+      "resumo": "`/etc` configuração · `/var` dados que **variam** (logs, filas, cache) · `/usr` programas e dados **somente leitura** compartilháveis · `/usr/local` e `/opt` software **instalado à mão** · `/home` usuários · `/root` o root · `/tmp` temporário · `/boot` kernel · `/dev`, `/proc`, `/sys`, `/run` virtuais.",
+      "blocos": [
+        {
+          "subtitulo": "Os diretórios de primeiro nível",
+          "tabela": {
+            "cols": [
+              "Diretório",
+              "Conteúdo"
+            ],
+            "linhas": [
+              [
+                "`/bin`, `/sbin`",
+                "comandos essenciais (usuário / administração) — hoje links para `/usr/bin` e `/usr/sbin` (*usrmerge*)"
+              ],
+              [
+                "`/boot`",
+                "kernel (`vmlinuz-*`), initramfs, GRUB"
+              ],
+              [
+                "`/dev`",
+                "arquivos de dispositivo (`sda`, `null`, `tty`)"
+              ],
+              [
+                "`/etc`",
+                "**configuração** do sistema, só texto, sem binários"
+              ],
+              [
+                "`/home`",
+                "diretórios dos usuários"
+              ],
+              [
+                "`/root`",
+                "diretório do **root** (fora de /home, para estar disponível mesmo sem /home montado)"
+              ],
+              [
+                "`/lib`, `/lib64`",
+                "bibliotecas essenciais e módulos do kernel (`/lib/modules`)"
+              ],
+              [
+                "`/media`",
+                "montagem automática de mídia removível"
+              ],
+              [
+                "`/mnt`",
+                "montagem **temporária manual** pelo administrador"
+              ],
+              [
+                "`/opt`",
+                "pacotes de terceiros **autocontidos** (`/opt/google/chrome`)"
+              ],
+              [
+                "`/proc`, `/sys`",
+                "virtuais: processos e kernel (procfs), dispositivos (sysfs)"
+              ],
+              [
+                "`/run`",
+                "dados de execução desde o boot (PIDs, sockets) — tmpfs"
+              ],
+              [
+                "`/srv`",
+                "dados **servidos** pelo sistema (site, FTP)"
+              ],
+              [
+                "`/tmp`",
+                "temporários; pode ser apagado no boot"
+              ],
+              [
+                "`/usr`",
+                "a segunda hierarquia: programas, bibliotecas, documentação — **somente leitura**"
+              ],
+              [
+                "`/var`",
+                "dados **variáveis**: logs, filas, cache, bancos, e-mails"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Dentro de /usr e /var",
+          "tabela": {
+            "cols": [
+              "Caminho",
+              "Conteúdo"
+            ],
+            "linhas": [
+              [
+                "`/usr/bin`, `/usr/sbin`",
+                "programas dos pacotes da distribuição"
+              ],
+              [
+                "`/usr/lib`",
+                "bibliotecas"
+              ],
+              [
+                "`/usr/include`",
+                "cabeçalhos C (`stdio.h`)"
+              ],
+              [
+                "`/usr/share`",
+                "dados independentes de arquitetura: `man`, `doc`, ícones"
+              ],
+              [
+                "`/usr/local`",
+                "software compilado/instalado **localmente** pelo admin (`/usr/local/bin`…) — o gerenciador de pacotes não toca"
+              ],
+              [
+                "`/usr/src`",
+                "código-fonte (kernel)"
+              ],
+              [
+                "`/var/log`",
+                "logs"
+              ],
+              [
+                "`/var/cache`",
+                "cache que pode ser regenerado (`/var/cache/apt/archives`)"
+              ],
+              [
+                "`/var/lib`",
+                "estado das aplicações (`/var/lib/dpkg`, bancos, a base do `locate`)"
+              ],
+              [
+                "`/var/spool`",
+                "filas: impressão, cron, e-mail"
+              ],
+              [
+                "`/var/tmp`",
+                "temporários que **sobrevivem** ao reboot"
+              ]
+            ]
+          },
+          "aviso": "`/tmp` × `/var/tmp`: os dois são temporários, mas só `/tmp` pode ser limpo a cada boot. `/usr/local` × `/opt`: `/usr/local` segue a estrutura `bin lib share`; `/opt/pacote` é autocontido."
+        },
+        {
+          "subtitulo": "As duas perguntas do FHS",
+          "texto": "O FHS classifica os dados em **compartilháveis × não compartilháveis** (um `/usr` pode ser montado via NFS em várias máquinas; `/etc` é de uma máquina só) e **estáticos × variáveis** (`/usr` não muda sozinho; `/var` muda o tempo todo). É por isso que `/usr` pode ser montado somente leitura e `/var` não."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Arquivo → diretório do FHS",
+      "consigna": "Ligue cada item ao diretório em que ele fica num sistema que segue o FHS.",
+      "rotuloEsquerda": "Item",
+      "rotuloDireita": "Diretório",
+      "pares": [
+        {
+          "esquerda": "o kernel vmlinuz",
+          "direita": "/boot"
+        },
+        {
+          "esquerda": "sshd_config",
+          "direita": "/etc/ssh"
+        },
+        {
+          "esquerda": "páginas de manual",
+          "direita": "/usr/share/man"
+        },
+        {
+          "esquerda": "access.log do servidor web",
+          "direita": "/var/log"
+        },
+        {
+          "esquerda": "crontabs dos usuários",
+          "direita": "/var/spool/cron"
+        },
+        {
+          "esquerda": "script compilado pelo admin",
+          "direita": "/usr/local/bin"
+        },
+        {
+          "esquerda": "aplicativo comercial autocontido",
+          "direita": "/opt"
+        },
+        {
+          "esquerda": "arquivos do site publicado",
+          "direita": "/srv"
+        },
+        {
+          "esquerda": "informações dos processos",
+          "direita": "/proc"
+        },
+        {
+          "esquerda": "PID files desde o boot",
+          "direita": "/run"
+        },
+        {
+          "esquerda": "cabeçalhos .h",
+          "direita": "/usr/include"
+        },
+        {
+          "esquerda": "pacotes .deb baixados",
+          "direita": "/var/cache/apt/archives"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "Estático ou variável? Compartilhável ou não?",
+      "consigna": "Classifique cada diretório pela característica que o FHS mais associa a ele.",
+      "baldes": [
+        {
+          "id": "est",
+          "rotulo": "Estático (somente leitura possível)"
+        },
+        {
+          "id": "var",
+          "rotulo": "Variável"
+        },
+        {
+          "id": "virt",
+          "rotulo": "Virtual (não está no disco)"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "/usr",
+          "balde": "est",
+          "explicacao": "só muda quando se instala software"
+        },
+        {
+          "texto": "/boot",
+          "balde": "est",
+          "explicacao": "só muda com kernel novo"
+        },
+        {
+          "texto": "/opt",
+          "balde": "est",
+          "explicacao": "programas instalados"
+        },
+        {
+          "texto": "/var/log",
+          "balde": "var",
+          "explicacao": "cresce o tempo todo"
+        },
+        {
+          "texto": "/var/spool",
+          "balde": "var",
+          "explicacao": "filas"
+        },
+        {
+          "texto": "/tmp",
+          "balde": "var",
+          "explicacao": "temporários"
+        },
+        {
+          "texto": "/home",
+          "balde": "var",
+          "explicacao": "dados dos usuários"
+        },
+        {
+          "texto": "/proc",
+          "balde": "virt",
+          "explicacao": "gerado pelo kernel (procfs)"
+        },
+        {
+          "texto": "/sys",
+          "balde": "virt",
+          "explicacao": "sysfs"
+        },
+        {
+          "texto": "/run",
+          "balde": "virt",
+          "explicacao": "tmpfs, recriado a cada boot"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "find: procurar no disco, agora",
+      "consigna": "O `find` percorre a árvore **em tempo real** e testa cada arquivo. É lento em `/`, mas sempre atual e com testes por nome, tipo, tamanho, data, dono e permissão.",
+      "resumo": "`find [ONDE…] [EXPRESSÃO]`. Testes: `-name` `-iname` `-type` `-size` `-mtime` `-newer` `-user` `-perm`… Operadores: E implícito, `-o`, `!`, `\\( \\)`. Ações: `-print` (padrão), `-ls`, `-exec … \\;` ou `+`, `-delete`. **Ponha o padrão entre aspas.**",
+      "blocos": [
+        {
+          "subtitulo": "Os testes",
+          "tabela": {
+            "cols": [
+              "Teste",
+              "Exemplo",
+              "Casa"
+            ],
+            "linhas": [
+              [
+                "`-name` / `-iname`",
+                "`-name '*.conf'`",
+                "nome-base (glob); `-iname` ignora maiúsculas"
+              ],
+              [
+                "`-path`",
+                "`-path '*/log/*'`",
+                "o caminho inteiro"
+              ],
+              [
+                "`-type`",
+                "`-type f` / `d` / `l`",
+                "arquivo, diretório, link (também `b c p s`)"
+              ],
+              [
+                "`-size`",
+                "`-size +100M` / `-size -10k`",
+                "maior / menor que (unidades `c k M G`; sem unidade = blocos de 512)"
+              ],
+              [
+                "`-mtime`",
+                "`-mtime -7` / `+365`",
+                "modificado há menos de 7 / mais de 365 dias"
+              ],
+              [
+                "`-mmin`",
+                "`-mmin -30`",
+                "nos últimos 30 minutos"
+              ],
+              [
+                "`-newer`",
+                "`-newer ref.txt`",
+                "modificado depois de ref.txt"
+              ],
+              [
+                "`-user` / `-group`",
+                "`-user maria`",
+                "dono / grupo"
+              ],
+              [
+                "`-perm`",
+                "`-perm -4000`",
+                "permissões (104.5)"
+              ],
+              [
+                "`-empty`",
+                "`-type d -empty`",
+                "arquivo vazio ou diretório vazio"
+              ]
+            ]
+          },
+          "aviso": "`-size` **arredonda para cima** na unidade pedida. `-size -1M` só pega arquivos **vazios** (1 byte já vira \"1 M\"). Para \"menor que 1 MiB\" use `-size -1024k`."
+        },
+        {
+          "subtitulo": "+N, -N e N",
+          "texto": "Nos testes numéricos, `+N` = mais que N, `-N` = menos que N, `N` = exatamente N. Em `-mtime`, a idade é contada em **dias inteiros** (truncados): `-mtime 0` = nas últimas 24 h; `-mtime +1` = há **2 dias ou mais**.",
+          "codigo": [
+            "$ find ~/busca -type f -mtime -7        # modificados na última semana",
+            "$ find ~/busca -type f -mtime +365      # parados há mais de um ano",
+            "./relatorio-2025.pdf",
+            "$ find /var/log -size +50M              # logs grandes"
+          ]
+        },
+        {
+          "subtitulo": "Combinando: E, OU, NÃO",
+          "codigo": [
+            "$ find . -name '*.sh' -o -name '*.log'                # OU",
+            "./deploy.sh",
+            "./vazio.log",
+            "$ find . -type f ! -name '*.gz'                      # NÃO",
+            "$ find . \\( -name '*.sh' -o -name '*.log' \\) -mtime -7   # parênteses ESCAPADOS"
+          ],
+          "nota": "Testes lado a lado são **E** (`-a` é opcional). O E tem precedência sobre o OU: `find . -name \"*.sh\" -o -name \"*.log\" -print` só imprime os `.log`. Na dúvida, parênteses — com `\\(` e `\\)`, senão o shell os interpreta."
+        },
+        {
+          "subtitulo": "O padrão sem aspas",
+          "texto": "Se o diretório atual tiver arquivos que casam com `*.txt`, o **shell** expande o glob antes do `find` rodar:",
+          "codigo": [
+            "$ ls *.txt",
+            "b.txt  notas.txt",
+            "$ find . -name *.txt                    # o find recebe: -name b.txt notas.txt",
+            "find: paths must precede expression: `notas.txt'",
+            "find: possible unquoted pattern after predicate `-name'?",
+            "$ find . -name '*.txt'                  # certo",
+            "./b.txt",
+            "./notas.txt"
+          ],
+          "aviso": "Com **um** arquivo casando, o erro nem aparece: o `find` procura só aquele nome e você não percebe. Aspas sempre."
+        },
+        {
+          "subtitulo": "Ações e opções",
+          "tabela": {
+            "cols": [
+              "",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`-print`",
+                "imprime o caminho (padrão quando não há outra ação)"
+              ],
+              [
+                "`-ls`",
+                "imprime no formato `ls -dils`"
+              ],
+              [
+                "`-exec cmd {} \\;`",
+                "roda `cmd` **uma vez por arquivo**"
+              ],
+              [
+                "`-exec cmd {} +`",
+                "roda `cmd` **uma vez** com todos os arquivos (como o `xargs`)"
+              ],
+              [
+                "`-ok cmd {} \\;`",
+                "como `-exec`, mas pergunta antes"
+              ],
+              [
+                "`-delete`",
+                "apaga o que casou (cuidado com a ordem: `-delete` antes do teste apaga tudo)"
+              ],
+              [
+                "`-maxdepth N`",
+                "desce no máximo N níveis"
+              ],
+              [
+                "`-xdev`",
+                "não entra em outros sistemas de arquivos"
+              ],
+              [
+                "`-path /proc -prune -o …`",
+                "não desce em /proc"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ find / -name sshd_config 2>/dev/null   # esconde os \"Permission denied\"",
+            "/etc/ssh/sshd_config",
+            "$ find ~/busca -type d -empty -delete",
+            "$ find /var/log -size +50M -exec ls -lh {} \\;"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "O que o find encontra?",
+      "consigna": "Em `~/busca` há: `notas.txt` (13 bytes, de hoje), `Notas-Antigas.TXT` (95 dias), `deploy.sh` (12 bytes, 5 dias), `vazio.log` (0 bytes, 1 dia), `relatorio-2025.pdf` (2,5 MB, 400 dias), `foto-praia.jpg` (3,2 MB, 10 dias). Escreva a saída (uma linha por arquivo, na ordem alfabética do caminho).",
+      "itens": [
+        {
+          "enunciado": "Saída:",
+          "contexto": [
+            "Diretório atual: ~/busca (só os arquivos listados acima)."
+          ],
+          "linhas": "$ find . -iname '*.txt'",
+          "respostas": [
+            "./Notas-Antigas.TXT\n./notas.txt"
+          ],
+          "explicacao": "`-iname` ignora maiúsculas; maiúsculas vêm antes na ordem."
+        },
+        {
+          "enunciado": "Saída:",
+          "contexto": [
+            "Diretório atual: ~/busca."
+          ],
+          "linhas": "$ find . -type f -mtime +365",
+          "respostas": [
+            "./relatorio-2025.pdf"
+          ],
+          "explicacao": "Mais de 365 dias."
+        },
+        {
+          "enunciado": "Saída:",
+          "contexto": [
+            "Diretório atual: ~/busca."
+          ],
+          "linhas": "$ find . -type f -size -1k",
+          "respostas": [
+            "./vazio.log"
+          ],
+          "explicacao": "12 bytes arredondam para 1k, que não é menor que 1. Só o vazio."
+        },
+        {
+          "enunciado": "Saída:",
+          "contexto": [
+            "Diretório atual: ~/busca."
+          ],
+          "linhas": "$ find . -type f -size +1M",
+          "respostas": [
+            "./foto-praia.jpg\n./relatorio-2025.pdf"
+          ],
+          "explicacao": "2,5 MB → 3 M; 3,2 MB → 4 M: ambos maiores que 1."
+        },
+        {
+          "enunciado": "Saída:",
+          "contexto": [
+            "Diretório atual: ~/busca."
+          ],
+          "linhas": "$ find . -name '*.sh' -o -name '*.log'",
+          "respostas": [
+            "./deploy.sh\n./vazio.log"
+          ],
+          "explicacao": "OU."
+        },
+        {
+          "enunciado": "Mensagem (duas linhas):",
+          "contexto": [
+            "Diretório atual: ~/busca, que tem b.txt e notas.txt."
+          ],
+          "linhas": "$ find . -name *.txt",
+          "respostas": [
+            "find: paths must precede expression: `notas.txt'\nfind: possible unquoted pattern after predicate `-name'?"
+          ],
+          "explicacao": "O shell expandiu o glob: aspas!"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "find /etc ",
+          "respostas": [
+            "-name"
+          ],
+          "depois": " '*.conf'",
+          "dica": "pelo nome"
+        },
+        {
+          "antes": "find . ",
+          "respostas": [
+            "-iname"
+          ],
+          "depois": " '*.jpg'",
+          "dica": "nome, sem diferenciar maiúsculas"
+        },
+        {
+          "antes": "find /var ",
+          "respostas": [
+            "-size"
+          ],
+          "depois": " +100M",
+          "dica": "tamanho"
+        },
+        {
+          "antes": "find /var -size ",
+          "respostas": [
+            "+100M"
+          ],
+          "depois": "",
+          "dica": "maior que 100 MiB"
+        },
+        {
+          "antes": "find ~ -type f -mtime ",
+          "respostas": [
+            "-7"
+          ],
+          "depois": "",
+          "dica": "modificados nos últimos 7 dias"
+        },
+        {
+          "antes": "find /srv -type f -mmin ",
+          "respostas": [
+            "-60"
+          ],
+          "depois": "",
+          "dica": "na última hora"
+        },
+        {
+          "antes": "find . -type ",
+          "respostas": [
+            "d"
+          ],
+          "depois": " -empty",
+          "dica": "diretórios"
+        },
+        {
+          "antes": "find . -name '*.tmp' ",
+          "respostas": [
+            "-delete"
+          ],
+          "depois": "",
+          "dica": "apagar o que casou"
+        },
+        {
+          "antes": "find . -name '*.log' -exec gzip {} ",
+          "respostas": [
+            "\\;",
+            "';'",
+            "\";\""
+          ],
+          "depois": "",
+          "dica": "uma vez por arquivo"
+        },
+        {
+          "antes": "find / -name hosts ",
+          "respostas": [
+            "2>/dev/null",
+            "2> /dev/null"
+          ],
+          "depois": "",
+          "dica": "sem as mensagens de erro"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "updatedb"
+          ],
+          "depois": "",
+          "dica": "atualiza a base do locate"
+        },
+        {
+          "antes": "locate ",
+          "respostas": [
+            "-i"
+          ],
+          "depois": " readme",
+          "dica": "ignorar maiúsculas"
+        },
+        {
+          "antes": "whereis ",
+          "respostas": [
+            "-b"
+          ],
+          "depois": " ls",
+          "dica": "só o binário"
+        },
+        {
+          "antes": "type ",
+          "respostas": [
+            "-a"
+          ],
+          "depois": " ls",
+          "dica": "todas as definições, não só a primeira"
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — find",
+      "consigna": "O sistema tem uma árvore FHS completa (`/etc`, `/usr`, `/var/log` com logs grandes, `/boot`…). Em `~/busca` há arquivos de vários tamanhos e idades, um subdiretório `backup` e um diretório vazio.",
+      "banner": "Shell simulado — `find` com `-name -iname -path -type -size -mtime -mmin -newer -user -perm -empty`, `-o ! \\( \\)`, `-exec … \\;`/`+`, `-ls`, `-delete`, `-prune`, `-maxdepth`, `-xdev`.",
+      "cenario": "Cenário: arrumar ~/busca e achar coisas no sistema.",
+      "ambiente": "104.7",
+      "tarefas": [
+        {
+          "enunciado": "Entre em `~/busca` e encontre os arquivos que terminam em `.txt`, **sem diferenciar maiúsculas**.",
+          "resposta": "cd ~/busca  →  find . -iname '*.txt'",
+          "verificacoes": [
+            {
+              "tipo": "cwd",
+              "valor": "/home/aluno/busca"
+            },
+            {
+              "tipo": "saida",
+              "contem": "Notas-Antigas.TXT"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-iname"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie `rascunho.txt` e rode `find . -name *.txt` **sem aspas**. Leia o erro e repita do jeito certo.",
+          "resposta": "touch rascunho.txt  →  find . -name *.txt  →  find . -name '*.txt'",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "paths must precede expression"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-name\\s+('\\*\\.txt'|\"\\*\\.txt\"|\\\\\\*\\.txt)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Encontre os arquivos **maiores que 100 MiB** em `~/busca`.",
+          "resposta": "find . -type f -size +100M",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-size\\s+\\+"
+            },
+            {
+              "tipo": "saida",
+              "contem": "site-antigo.tar.gz"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste só os **arquivos** modificados nos **últimos 7 dias**.",
+          "resposta": "find . -type f -mtime -7",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-mtime\\s+-7"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-type\\s+f"
+            },
+            {
+              "tipo": "saida",
+              "contem": "banco.sql.gz"
+            }
+          ]
+        },
+        {
+          "enunciado": "Encontre o que não é modificado há **mais de um ano**.",
+          "resposta": "find . -type f -mtime +365",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-mtime\\s+\\+3(6[4-9]|[7-9]\\d)"
+            },
+            {
+              "tipo": "saida",
+              "contem": "relatorio-2025.pdf"
+            }
+          ]
+        },
+        {
+          "enunciado": "Encontre, num só `find`, os arquivos `.sh` **ou** `.log`.",
+          "resposta": "find . -name '*.sh' -o -name '*.log'",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*\\s-o(r)?\\s"
+            },
+            {
+              "tipo": "saida",
+              "contem": "deploy.sh"
+            },
+            {
+              "tipo": "saida",
+              "contem": "vazio.log"
+            }
+          ]
+        },
+        {
+          "enunciado": "Encontre os **diretórios vazios** em `~/busca` e apague-os com o próprio `find`.",
+          "resposta": "find . -type d -empty -delete",
+          "verificacoes": [
+            {
+              "tipo": "semarquivo",
+              "caminho": "/home/aluno/busca/backup/vazia"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-empty"
+            }
+          ]
+        },
+        {
+          "enunciado": "Procure `sshd_config` no sistema **inteiro**, sem as mensagens de *Permission denied*.",
+          "resposta": "find / -name sshd_config 2>/dev/null",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/etc/ssh/sshd_config"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^find\\s+/\\s.*2>\\s*/dev/null"
+            }
+          ]
+        },
+        {
+          "enunciado": "Mostre os detalhes (formato `ls`) dos arquivos de `/var/log` **maiores que 50 MiB**.",
+          "dica": "a ação `-ls`, ou `-exec ls -l {} \\;`",
+          "resposta": "find /var/log -size +50M -ls",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "/var/log/nginx/access.log.1"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+/var/log.*-size\\s+\\+"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "locate e updatedb: procurar numa fotografia",
+      "consigna": "O `locate` não olha o disco: consulta uma **base de dados de nomes** montada pelo `updatedb`. É instantâneo — e pode estar desatualizado.",
+      "resumo": "`locate PADRÃO` busca **substrings do caminho inteiro** na base (`/var/lib/plocate/plocate.db`). A base é refeita pelo **`updatedb`** (root, em geral por um cron diário). Arquivo novo **não aparece** até o próximo `updatedb`; arquivo apagado **continua aparecendo** (menos com `-e`). `/etc/updatedb.conf` diz o que **não** entra.",
+      "blocos": [
+        {
+          "subtitulo": "A pegadinha do arquivo novo",
+          "codigo": [
+            "$ touch ~/busca/plano-2027.txt",
+            "$ locate plano-2027                       # nada: a base é de antes",
+            "$ updatedb",
+            "updatedb: can't open temporary file for '/var/lib/plocate/plocate.db': Permission denied",
+            "$ sudo updatedb",
+            "$ locate plano-2027",
+            "/home/aluno/busca/plano-2027.txt"
+          ]
+        },
+        {
+          "subtitulo": "Opções",
+          "tabela": {
+            "cols": [
+              "Opção",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`-i`",
+                "ignora maiúsculas/minúsculas"
+              ],
+              [
+                "`-c`",
+                "só conta"
+              ],
+              [
+                "`-l N` / `-n N`",
+                "no máximo N resultados"
+              ],
+              [
+                "`-b`",
+                "casa só o nome-base (`-b '\\nome'` = nome exato)"
+              ],
+              [
+                "`-e`",
+                "só o que **ainda existe** agora"
+              ],
+              [
+                "`-r REGEX`",
+                "expressão regular"
+              ],
+              [
+                "`-S`",
+                "estatísticas da base"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ locate sshd_config",
+            "/etc/ssh/sshd_config",
+            "$ locate '*.conf'          # com glob, o padrão casa o caminho INTEIRO",
+            "$ locate -i notas",
+            "/home/aluno/busca/Notas-Antigas.TXT",
+            "/home/aluno/busca/notas.txt",
+            "/home/aluno/notas.csv",
+            "/home/aluno/notas.txt"
+          ],
+          "nota": "Sem caracteres de glob, o padrão vira `*padrão*`. O `locate` também respeita permissões: um usuário comum não vê o que está em `/root`."
+        },
+        {
+          "subtitulo": "/etc/updatedb.conf",
+          "codigo": [
+            "$ cat /etc/updatedb.conf",
+            "PRUNE_BIND_MOUNTS=\"yes\"",
+            "# PRUNENAMES=\".git .bzr .hg .svn\"",
+            "PRUNEPATHS=\"/tmp /var/spool /media /var/lib/os-prober /var/lib/ceph /home/.ecryptfs /var/lib/schroot\"",
+            "PRUNEFS=\"NFS afs autofs binfmt_misc ceph cgroup … proc … sysfs tmpfs tracefs udev udf usbfs\""
+          ],
+          "tabela": {
+            "cols": [
+              "Variável",
+              "Exclui da base"
+            ],
+            "linhas": [
+              [
+                "`PRUNEPATHS`",
+                "esses **caminhos** (por isso nada de `/tmp` aparece no locate)"
+              ],
+              [
+                "`PRUNENAMES`",
+                "diretórios com esses **nomes** (`.git`)"
+              ],
+              [
+                "`PRUNEFS`",
+                "sistemas de arquivos desses **tipos** (proc, nfs, tmpfs…)"
+              ],
+              [
+                "`PRUNE_BIND_MOUNTS`",
+                "montagens *bind*"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "find × locate",
+          "tabela": {
+            "cols": [
+              "",
+              "find",
+              "locate"
+            ],
+            "linhas": [
+              [
+                "Onde procura",
+                "no disco, agora",
+                "na base do updatedb"
+              ],
+              [
+                "Velocidade",
+                "lenta em árvores grandes",
+                "instantânea"
+              ],
+              [
+                "Atualidade",
+                "sempre atual",
+                "só até o último updatedb"
+              ],
+              [
+                "Critérios",
+                "nome, tipo, tamanho, data, dono, permissão…",
+                "só o nome/caminho"
+              ],
+              [
+                "Ações",
+                "`-exec`, `-delete`…",
+                "nenhuma"
+              ]
+            ]
+          },
+          "nota": "Implementações: `slocate` (antiga), `mlocate`, e hoje o **`plocate`** (Ubuntu 22.04+). Os comandos `locate` e `updatedb` são os mesmos."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "which, type e whereis: onde está o comando?",
+      "consigna": "Três comandos parecidos, com respostas diferentes — a prova adora pedir qual deles responde a qual pergunta.",
+      "resumo": "**`type`** (builtin do bash) diz **o que o shell vai executar**: alias, função, builtin ou arquivo. **`which`** procura **só no PATH** um arquivo executável. **`whereis`** procura em locais **fixos** o binário, a **página de manual** e o **fonte**.",
+      "blocos": [
+        {
+          "subtitulo": "Lado a lado",
+          "codigo": [
+            "$ type ls cd",
+            "ls is aliased to `ls --color=auto'",
+            "cd is a shell builtin",
+            "$ type -a ls                 # todas as definições, na ordem",
+            "ls is aliased to `ls --color=auto'",
+            "ls is /bin/ls",
+            "$ which ls",
+            "/bin/ls",
+            "$ which cd                   # builtin: não há arquivo; sem saída, status 1",
+            "$ whereis passwd",
+            "passwd: /etc/passwd /usr/share/man/man1/passwd.1.gz /usr/share/man/man5/passwd.5.gz",
+            "$ whereis -b ls              # -b binário · -m manual · -s fonte",
+            "ls: /bin/ls"
+          ],
+          "tabela": {
+            "cols": [
+              "",
+              "type",
+              "which",
+              "whereis"
+            ],
+            "linhas": [
+              [
+                "O que é",
+                "builtin do bash",
+                "programa externo",
+                "programa externo"
+              ],
+              [
+                "Vê aliases/funções/builtins",
+                "sim",
+                "não",
+                "não"
+              ],
+              [
+                "Usa o PATH",
+                "sim",
+                "sim",
+                "**não** (diretórios fixos)"
+              ],
+              [
+                "Mostra man pages",
+                "não",
+                "não",
+                "sim"
+              ],
+              [
+                "Todas as ocorrências",
+                "`-a`",
+                "`-a`",
+                "sempre"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Quando cada um",
+          "texto": "\"Por que o comando X se comporta estranho?\" → `type X` (pode ser um alias). \"Qual arquivo roda quando digito X?\" → `which X`. \"Onde está o binário **e** o manual de X?\" → `whereis X`. \"Onde está um arquivo de configuração qualquer?\" → `locate` ou `find`.",
+          "aviso": "`whereis` também acha arquivos com o mesmo nome em `/etc` — por isso `whereis passwd` mostra `/etc/passwd`, que não é um comando."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "O `locate` encontra imediatamente um arquivo criado há um minuto.",
+          "resposta": false,
+          "justif": "Só depois do próximo `updatedb`."
+        },
+        {
+          "frase": "O `updatedb` normalmente roda por um agendamento diário.",
+          "resposta": true,
+          "justif": "cron.daily ou timer do systemd."
+        },
+        {
+          "frase": "`find` procura numa base de dados, por isso é rápido.",
+          "resposta": false,
+          "justif": "É o `locate` que usa base; o `find` percorre o disco."
+        },
+        {
+          "frase": "`which` mostra que `cd` é um builtin.",
+          "resposta": false,
+          "justif": "Quem mostra é o `type`. O `which` só procura arquivos no PATH."
+        },
+        {
+          "frase": "`whereis` mostra a localização das páginas de manual de um comando.",
+          "resposta": true,
+          "justif": "Binário, manual (`-m`) e fonte (`-s`)."
+        },
+        {
+          "frase": "`/var/tmp` é o lugar para temporários que devem sobreviver ao reboot.",
+          "resposta": true,
+          "justif": "`/tmp` pode ser limpo no boot."
+        },
+        {
+          "frase": "Programas compilados pelo administrador devem ir para `/usr/bin`.",
+          "resposta": false,
+          "justif": "`/usr/bin` é dos pacotes. O lugar é `/usr/local/bin` (ou `/opt`)."
+        },
+        {
+          "frase": "`/etc` pode conter binários executáveis do sistema.",
+          "resposta": false,
+          "justif": "O FHS reserva `/etc` para configuração."
+        },
+        {
+          "frase": "`find . -size -1M` lista os arquivos menores que 1 MiB.",
+          "resposta": false,
+          "justif": "Arredonda para cima: só os **vazios**. Use `-size -1024k`."
+        },
+        {
+          "frase": "`PRUNEPATHS` em `/etc/updatedb.conf` lista caminhos que ficam fora da base do locate.",
+          "resposta": true,
+          "justif": "Por isso `/tmp` não aparece no `locate`."
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: \"o locate não acha o arquivo\"",
+      "consigna": "Um colega criou `/srv/www/promo.html` agora há pouco e diz que o `locate promo` não o encontra. Ponha o diagnóstico na ordem.",
+      "itens": [
+        "Confirmar que o arquivo existe com `ls -l /srv/www/promo.html` (ou `find /srv -name promo.html`)",
+        "Lembrar que a base do locate é de antes da criação do arquivo",
+        "Atualizar a base com `sudo updatedb`",
+        "Rodar `locate promo` de novo",
+        "Se ainda não aparecer, verificar `PRUNEPATHS`/`PRUNEFS` em `/etc/updatedb.conf`"
+      ],
+      "explicacao": "O `find` sempre vê o estado atual; o `locate`, só o do último `updatedb` — e nunca o que o `/etc/updatedb.conf` exclui."
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo, como na prova.",
+      "itens": [
+        {
+          "tarefa": "Encontre em `/etc` todos os arquivos terminados em `.conf`.",
+          "respostas": [
+            "find /etc -name '*.conf'",
+            "find /etc -name \"*.conf\"",
+            "find /etc -name \\*.conf",
+            "find /etc -type f -name '*.conf'",
+            "find /etc -type f -name \"*.conf\""
+          ],
+          "explicacao": "Aspas no padrão."
+        },
+        {
+          "tarefa": "Encontre em `/home` os arquivos maiores que 500 MiB.",
+          "respostas": [
+            "find /home -size +500M",
+            "find /home -type f -size +500M"
+          ],
+          "explicacao": "`+` = maior que; `M` = MiB."
+        },
+        {
+          "tarefa": "Encontre em `/var/log` os arquivos modificados há menos de 2 dias.",
+          "respostas": [
+            "find /var/log -mtime -2",
+            "find /var/log -type f -mtime -2"
+          ],
+          "explicacao": "`-N` = menos que N dias."
+        },
+        {
+          "tarefa": "Encontre em `/srv` os arquivos do usuário `maria`.",
+          "respostas": [
+            "find /srv -user maria",
+            "find /srv -type f -user maria"
+          ],
+          "explicacao": "`-group` para grupo."
+        },
+        {
+          "tarefa": "Apague todos os arquivos `.tmp` sob `/var/tmp` usando só o `find`.",
+          "respostas": [
+            "find /var/tmp -name '*.tmp' -delete",
+            "find /var/tmp -name \"*.tmp\" -delete",
+            "find /var/tmp -type f -name '*.tmp' -delete",
+            "find /var/tmp -type f -name \"*.tmp\" -delete"
+          ],
+          "explicacao": "`-delete` por último."
+        },
+        {
+          "tarefa": "Rode `gzip` em cada `.log` de `/srv/logs`, um de cada vez.",
+          "respostas": [
+            "find /srv/logs -name '*.log' -exec gzip {} \\;",
+            "find /srv/logs -name \"*.log\" -exec gzip {} \\;",
+            "find /srv/logs -name '*.log' -exec gzip {} ';'",
+            "find /srv/logs -type f -name '*.log' -exec gzip {} \\;"
+          ],
+          "explicacao": "`\\;` = uma execução por arquivo; `+` = uma para todos."
+        },
+        {
+          "tarefa": "Procure com o `locate`, ignorando maiúsculas, tudo que contenha `readme`.",
+          "respostas": [
+            "locate -i readme",
+            "locate --ignore-case readme"
+          ],
+          "explicacao": "Substring no caminho inteiro."
+        },
+        {
+          "tarefa": "Atualize a base de dados do `locate`.",
+          "respostas": [
+            "updatedb",
+            "sudo updatedb"
+          ],
+          "explicacao": "Precisa de root."
+        },
+        {
+          "tarefa": "Mostre só quantos caminhos da base do locate contêm `.conf`.",
+          "respostas": [
+            "locate -c .conf",
+            "locate -c '.conf'",
+            "locate --count .conf"
+          ],
+          "explicacao": "`-c` = contar."
+        },
+        {
+          "tarefa": "Mostre o binário, as páginas de manual e o fonte de `ls`.",
+          "respostas": [
+            "whereis ls"
+          ],
+          "explicacao": "Sem opções: tudo. `-b`, `-m`, `-s` filtram."
+        },
+        {
+          "tarefa": "Descubra se `ll` é alias, função, builtin ou arquivo.",
+          "respostas": [
+            "type ll"
+          ],
+          "explicacao": "Só o `type` enxerga aliases."
+        },
+        {
+          "tarefa": "Mostre o caminho do arquivo executado quando se digita `passwd`, procurando no PATH.",
+          "respostas": [
+            "which passwd"
+          ],
+          "explicacao": "`type -p passwd` também."
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — locate, updatedb, whereis e type",
+      "consigna": "Mesmo sistema, recomeçado. A base do `locate` foi atualizada pelo cron hoje cedo. Lembre: `updatedb` exige root.",
+      "banner": "Shell simulado — `locate` (`-i -c -b -e -l -r -S`), `updatedb`, `/etc/updatedb.conf`, `whereis` (`-b -m -s`), `which`, `type`.",
+      "cenario": "Cenário: achar coisas rápido e entender por que o locate às vezes \"não vê\".",
+      "ambiente": "104.7",
+      "tarefas": [
+        {
+          "enunciado": "Encontre `sshd_config` com o `locate`.",
+          "resposta": "locate sshd_config",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^locate\\s"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/etc/ssh/sshd_config"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie `~/busca/plano-2027.txt` e procure-o com o `locate`.",
+          "resposta": "touch ~/busca/plano-2027.txt  →  locate plano-2027",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/home/aluno/busca/plano-2027.txt"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^locate\\s+.*plano"
+            }
+          ]
+        },
+        {
+          "enunciado": "Atualize a base (tente primeiro sem `sudo`) e procure de novo.",
+          "resposta": "updatedb  →  sudo updatedb  →  locate plano-2027",
+          "verificacoes": [
+            {
+              "tipo": "locatedb",
+              "caminho": "/home/aluno/busca/plano-2027.txt"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/home/aluno/busca/plano-2027.txt"
+            }
+          ]
+        },
+        {
+          "enunciado": "Procure `notas` **sem diferenciar maiúsculas**.",
+          "resposta": "locate -i notas",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^locate\\s+(.*\\s)?-[a-zA-Z]*i"
+            },
+            {
+              "tipo": "saida",
+              "contem": "Notas-Antigas.TXT"
+            }
+          ]
+        },
+        {
+          "enunciado": "Conte quantos caminhos da base contêm `.conf`.",
+          "resposta": "locate -c .conf",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^locate\\s+(.*\\s)?(-[a-zA-Z]*c|--count)"
+            }
+          ]
+        },
+        {
+          "enunciado": "`/tmp/sessao-8f2a.tmp` existe, mas `locate sessao` não o acha. Descubra o motivo no arquivo de configuração do `updatedb`.",
+          "resposta": "locate sessao  →  cat /etc/updatedb.conf",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "PRUNEPATHS=\"/tmp"
+            }
+          ]
+        },
+        {
+          "enunciado": "Mostre onde estão o binário e as **páginas de manual** de `passwd` com um só comando.",
+          "resposta": "whereis passwd",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^whereis\\s"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/usr/share/man/man5/passwd.5.gz"
+            }
+          ]
+        },
+        {
+          "enunciado": "Descubra o que o shell executa para `cd` e para `ls`, e compare com a resposta do `which cd`.",
+          "resposta": "type cd ls  →  which cd",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "cd is a shell builtin"
+            },
+            {
+              "tipo": "saida",
+              "contem": "ls is aliased to"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^which\\s+cd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 104.7",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Segundo o FHS, onde ficam os arquivos de log?",
+          "opcoes": [
+            "/etc/log",
+            "/var/log",
+            "/usr/log",
+            "/tmp/log"
+          ],
+          "resposta": 1,
+          "explicacao": "Dados variáveis: /var."
+        },
+        {
+          "pergunta": "Onde o administrador deve instalar um programa compilado localmente?",
+          "opcoes": [
+            "/usr/bin",
+            "/bin",
+            "/usr/local/bin",
+            "/etc"
+          ],
+          "resposta": 2,
+          "explicacao": "`/usr/local` é ignorado pelo gerenciador de pacotes."
+        },
+        {
+          "pergunta": "Qual diretório contém informações sobre os processos, geradas pelo kernel?",
+          "opcoes": [
+            "/run",
+            "/proc",
+            "/var/run",
+            "/dev"
+          ],
+          "resposta": 1,
+          "explicacao": "procfs."
+        },
+        {
+          "pergunta": "Qual é a diferença entre /tmp e /var/tmp?",
+          "opcoes": [
+            "nenhuma",
+            "/var/tmp deve sobreviver ao reboot",
+            "/tmp é só do root",
+            "/var/tmp é montado em RAM"
+          ],
+          "resposta": 1,
+          "explicacao": "/tmp pode ser limpo no boot."
+        },
+        {
+          "pergunta": "Um arquivo foi criado há 5 minutos e `locate` não o encontra. O que fazer?",
+          "opcoes": [
+            "`locate -e`",
+            "rodar `updatedb` como root",
+            "reiniciar",
+            "`which`"
+          ],
+          "resposta": 1,
+          "explicacao": "A base é anterior ao arquivo."
+        },
+        {
+          "pergunta": "Qual arquivo define caminhos que o updatedb não indexa?",
+          "opcoes": [
+            "/etc/locate.conf",
+            "/etc/updatedb.conf",
+            "/var/lib/plocate/plocate.db",
+            "/etc/fstab"
+          ],
+          "resposta": 1,
+          "explicacao": "PRUNEPATHS, PRUNENAMES, PRUNEFS."
+        },
+        {
+          "pergunta": "Qual comando mostra que `ls` é um alias?",
+          "opcoes": [
+            "which ls",
+            "whereis ls",
+            "type ls",
+            "locate ls"
+          ],
+          "resposta": 2,
+          "explicacao": "Só o `type` conhece aliases, funções e builtins."
+        },
+        {
+          "pergunta": "Qual comando mostra as páginas de manual de um programa junto com o binário?",
+          "opcoes": [
+            "which",
+            "type",
+            "whereis",
+            "locate -m"
+          ],
+          "resposta": 2,
+          "explicacao": "`whereis -m` só o manual."
+        },
+        {
+          "pergunta": "Qual comando encontra arquivos maiores que 1 GiB em /srv?",
+          "opcoes": [
+            "find /srv -size 1G",
+            "find /srv -size +1G",
+            "find /srv -size >1G",
+            "locate -size +1G /srv"
+          ],
+          "resposta": 1,
+          "explicacao": "`+` = maior que."
+        },
+        {
+          "pergunta": "`find /data -mtime +30` encontra arquivos:",
+          "opcoes": [
+            "modificados nos últimos 30 dias",
+            "modificados há mais de 30 dias",
+            "acessados há 30 dias",
+            "criados há exatamente 30 dias"
+          ],
+          "resposta": 1,
+          "explicacao": "`+N` = mais que N."
+        },
+        {
+          "pergunta": "Qual é o efeito de `find . -name *.c` quando o diretório atual tem `a.c` e `b.c`?",
+          "opcoes": [
+            "encontra todos os .c",
+            "erro: paths must precede expression",
+            "encontra só a.c",
+            "nada"
+          ],
+          "resposta": 1,
+          "explicacao": "O shell expandiu o glob. Use aspas."
+        },
+        {
+          "pergunta": "Qual a diferença entre `-exec cmd {} \\;` e `-exec cmd {} +`?",
+          "opcoes": [
+            "nenhuma",
+            "\\; executa uma vez por arquivo; + uma vez com todos",
+            "+ pede confirmação",
+            "\\; ignora erros"
+          ],
+          "resposta": 1,
+          "explicacao": "`-ok` é que pede confirmação."
+        },
+        {
+          "pergunta": "Qual opção do `find` impede que ele entre em outros sistemas de arquivos?",
+          "opcoes": [
+            "-maxdepth 1",
+            "-xdev",
+            "-prune",
+            "-local"
+          ],
+          "resposta": 1,
+          "explicacao": "`-mount` é sinônimo."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Qual a diferença entre /usr, /usr/local, /opt e /var?",
+        "Por que o locate às vezes não encontra um arquivo que existe, e o que fazer?",
+        "Qual é a diferença entre type, which e whereis?",
+        "Por que o padrão do -name deve ir entre aspas?"
+      ],
+      "minPalavras": 70,
+      "gabarito": [
+        "/usr: programas e dados estáticos da distribuição. /usr/local: software instalado pelo admin com a mesma estrutura (bin, lib…). /opt: pacotes de terceiros autocontidos. /var: dados variáveis (logs, filas, cache, estado).",
+        "Ele consulta a base montada pelo updatedb: o arquivo é mais novo que a base, ou está num caminho/fs excluído em /etc/updatedb.conf, ou o usuário não tem acesso. Rodar `sudo updatedb` (e conferir PRUNEPATHS/PRUNEFS).",
+        "type: builtin do bash, diz o que o shell executará (alias, função, builtin, arquivo). which: procura o executável no PATH. whereis: procura binário, manual e fonte em diretórios fixos.",
+        "Sem aspas o shell expande o glob antes: com um arquivo casando, o find procura só esse nome; com vários, dá *paths must precede expression*."
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "/etc /var /usr /opt /srv",
+        "/usr/local × /opt",
+        "/tmp × /var/tmp",
+        "/proc /sys /run /dev",
+        "/media × /mnt",
+        "/boot",
+        "/root fora de /home",
+        "estático × variável",
+        "find -name × -iname",
+        "aspas no padrão",
+        "-type f d l",
+        "-size +N / -N (arredonda para cima)",
+        "-mtime +N / -N",
+        "-newer / -mmin",
+        "-o, !, \\( \\)",
+        "-exec \\; × +",
+        "-delete / -ls",
+        "2>/dev/null",
+        "-maxdepth / -xdev / -prune",
+        "locate usa base",
+        "updatedb (root, cron)",
+        "/etc/updatedb.conf PRUNEPATHS",
+        "locate -i -c -e -b",
+        "type × which × whereis",
+        "type -a"
+      ]
+    }
+  ]
+}

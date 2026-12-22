@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LPIC-1 101-500 — Treino interativo</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header id="topbar">
+  <button id="btn-menu" class="icon-btn" title="Sumário">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+
+  <div class="brand">
+    <span class="brand-mark">LPIC</span>
+    <span class="brand-num">1</span>
+    <span class="brand-sub">101-500 · treino interativo</span>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div id="global-progress" class="gprog" title="Objetivos com pelo menos uma seção concluída">
+    <span class="gprog-lab">PROGRESSO</span>
+    <div class="gprog-bar"><i></i></div>
+    <span class="gprog-txt mono">0/23</span>
+  </div>
+
+  <button id="btn-sim" class="btn mini" title="Simulados no formato da prova">Simulados</button>
+  <button id="btn-tema" class="icon-btn" title="Alternar tema claro / escuro">
+    <svg viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m9-10h-1M4 12H3m15.364-6.364-.707.707M6.343 17.657l-.707.707m12.728 0-.707-.707M6.343 6.343l-.707-.707"/><circle cx="12" cy="12" r="4"/></svg>
+  </button>
+  <button id="btn-reset" class="icon-btn" title="Zerar progresso">
+    <svg viewBox="0 0 24 24"><path d="M19.933 13.041a8 8 0 1 1-9.925-8.788c3.899-1 7.935 1.007 9.425 4.747"/><path d="M20 4v5h-5"/></svg>
+  </button>
+</header>
+
+<div id="layout">
+  <aside id="sidebar"><nav id="sumario"></nav></aside>
+  <main id="main"></main>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="js/storage.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/exercises.js"></script>
+<script src="js/simulado.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

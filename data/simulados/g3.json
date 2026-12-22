@@ -1,0 +1,701 @@
+{
+ "id": "g3",
+ "titulo": "Prova completa 3 — LPIC-1 101-500",
+ "minutos": 90,
+ "questoes": [
+  {
+   "p": "Qual é o efeito do **sticky bit** em um diretório como `/tmp`?",
+   "a": [
+    "Os arquivos herdam o grupo do diretório",
+    "Só o dono do arquivo (ou do diretório, ou o root) pode apagar ou renomear arquivos nele",
+    "Os arquivos não podem ser executados",
+    "O diretório não pode ser apagado"
+   ],
+   "r": 1,
+   "e": "Aparece como `t` no lugar do x dos outros: `drwxrwxrwt`. Octal 1000: `chmod 1777 /tmp`.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual comando mostra as últimas 20 linhas de `/var/log/syslog` e continua acompanhando as novas?",
+   "r": [
+    "tail -n 20 -f /var/log/syslog",
+    "tail -20f /var/log/syslog",
+    "tail -fn 20 /var/log/syslog",
+    "tail -f -n 20 /var/log/syslog",
+    "tail -n20 -f /var/log/syslog"
+   ],
+   "e": "`-f` = follow. `-F` acompanha mesmo se o arquivo for rotacionado.",
+   "o": "103.2"
+  },
+  {
+   "p": "Qual comando instala o GRUB no MBR do primeiro disco?",
+   "r": [
+    "grub-install /dev/sda",
+    "grub2-install /dev/sda"
+   ],
+   "e": "No disco inteiro (`/dev/sda`), não em uma partição.",
+   "o": "102.2"
+  },
+  {
+   "p": "Em que situação `echo $?` imprime `0`?",
+   "a": [
+    "Quando o último comando falhou",
+    "Quando o último comando terminou com sucesso",
+    "Sempre que não há argumentos",
+    "Quando o shell é interativo"
+   ],
+   "r": 1,
+   "e": "`$?` é o status de saída do último comando: 0 = sucesso.",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual é a recomendação clássica (e aproximada) de tamanho da swap?",
+   "a": [
+    "Sempre 0 em servidores",
+    "Algo em torno do tamanho da RAM (até 2×), mais se houver hibernação, que exige no mínimo o tamanho da RAM",
+    "Exatamente 512 MiB",
+    "10% do disco"
+   ],
+   "r": 1,
+   "e": "Não há regra fixa; a prova espera saber que **hibernar** grava a RAM na swap.",
+   "o": "102.1"
+  },
+  {
+   "p": "No GRUB 2, qual arquivo o administrador edita para mudar opções como `GRUB_TIMEOUT` e `GRUB_CMDLINE_LINUX`?",
+   "r": [
+    "/etc/default/grub"
+   ],
+   "e": "Depois gera-se o `grub.cfg` com `update-grub` (Debian) ou `grub2-mkconfig -o /boot/grub2/grub.cfg`.",
+   "o": "102.2"
+  },
+  {
+   "p": "Quais duas vantagens o LVM oferece sobre partições tradicionais? (Escolha DUAS.)",
+   "a": [
+    "Redimensionar volumes lógicos com mais facilidade",
+    "Juntar vários discos em um único grupo de volumes",
+    "Dispensar o initramfs",
+    "Tornar desnecessários os backups",
+    "Permitir boot sem bootloader"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Também snapshots. Não substitui backup.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual comando mostra o tipo de conteúdo de um arquivo (ex.: `gzip compressed data`), independentemente da extensão?",
+   "r": [
+    "file",
+    "file arquivo"
+   ],
+   "e": "O `file` lê os *magic numbers* do início do arquivo.",
+   "o": "103.3"
+  },
+  {
+   "p": "Na BRE do `grep`, como se escreve \"um ou mais dígitos\"?",
+   "a": [
+    "`[0-9]+`",
+    "`[0-9]\\+`",
+    "`[0-9]{1,}`",
+    "`\\d+`"
+   ],
+   "r": 1,
+   "e": "Em BRE os operadores `+ ? { } ( ) |` levam barra (extensão GNU). Em ERE (`grep -E`), `[0-9]+`.",
+   "o": "103.7"
+  },
+  {
+   "p": "Quais dois arquivos são lidos por um shell bash **de login** de um usuário? (Escolha DUAS.)",
+   "a": [
+    "`/etc/profile`",
+    "`~/.bash_profile` (ou `~/.profile`)",
+    "`~/.bash_logout` ao iniciar",
+    "`/etc/inittab`",
+    "`~/.bash_history`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Shells não-login interativos leem `~/.bashrc`. `~/.bash_logout` é lido ao **sair**.",
+   "o": "103.1"
+  },
+  {
+   "p": "Qual regex casa com um endereço IPv4 simples (quatro grupos de 1 a 3 dígitos separados por ponto) em ERE?",
+   "a": [
+    "`[0-9]{1,3}(\\.[0-9]{1,3}){3}`",
+    "`[0-9]+.[0-9]+`",
+    "`\\d.\\d.\\d.\\d`",
+    "`[0-255]{4}`"
+   ],
+   "r": 0,
+   "e": "O ponto precisa de `\\.` para ser literal. `\\d` não é POSIX.",
+   "o": "103.7"
+  },
+  {
+   "p": "Qual comando mostra o histórico de comandos do bash?",
+   "r": [
+    "history"
+   ],
+   "e": "Fica em `~/.bash_history` (variável `HISTFILE`); `HISTSIZE` controla quantos ficam na memória.",
+   "o": "103.1"
+  },
+  {
+   "p": "Por que nunca se deve rodar `fsck` num sistema de arquivos montado em leitura e escrita?",
+   "a": [
+    "Porque o fsck fica lento",
+    "Porque o kernel e o fsck alterariam as mesmas estruturas ao mesmo tempo, corrompendo o sistema de arquivos",
+    "Porque o fsck só lê discos desmontados",
+    "Porque ele apaga o journal"
+   ],
+   "r": 1,
+   "e": "O e2fsck recusa: *is mounted. Cannot continue, aborting.*",
+   "o": "104.2"
+  },
+  {
+   "p": "O que é **paravirtualização**?",
+   "a": [
+    "Executar dois sistemas no mesmo disco",
+    "O sistema convidado sabe que é virtualizado e usa drivers/interfaces otimizados (ex.: virtio) para falar com o hipervisor",
+    "Virtualização sem hipervisor",
+    "Emulação de outra arquitetura de CPU"
+   ],
+   "r": 1,
+   "e": "Os drivers **virtio** (disco, rede) são o exemplo típico em KVM.",
+   "o": "102.6"
+  },
+  {
+   "p": "Qual comando mostra o diretório de trabalho atual?",
+   "r": [
+    "pwd"
+   ],
+   "e": "A variável `PWD` guarda o mesmo.",
+   "o": "103.1"
+  },
+  {
+   "p": "No vi, qual comando grava o arquivo e sai?",
+   "a": [
+    "`:q!`",
+    "`:wq`",
+    "`:w!q`",
+    "`ZQ`"
+   ],
+   "r": 1,
+   "e": "`:x` e `ZZ` também. `:q!` e `ZQ` saem **descartando** as alterações.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual comando altera a data de modificação de `x.txt` para agora, ou cria o arquivo vazio se ele não existir?",
+   "r": [
+    "touch x.txt"
+   ],
+   "e": "`touch -t 202601011200 x` define uma data específica.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual comando mostra quais processos estão usando o sistema de arquivos montado em `/mnt/dados`?",
+   "a": [
+    "`fuser -m /mnt/dados`",
+    "`ps /mnt/dados`",
+    "`df -p /mnt/dados`",
+    "`umount -v /mnt/dados`"
+   ],
+   "r": 0,
+   "e": "`lsof /mnt/dados` também.",
+   "o": "104.3"
+  },
+  {
+   "p": "Quais são os números dos descritores de stdin, stdout e stderr?",
+   "a": [
+    "0, 1 e 2",
+    "1, 2 e 3",
+    "0, 2 e 1",
+    "1, 0 e 2"
+   ],
+   "r": 0,
+   "e": "0 entrada, 1 saída, 2 erros.",
+   "o": "103.4"
+  },
+  {
+   "p": "Em que tipo de memória a BIOS/UEFI guarda suas configurações (como ordem de boot)?",
+   "a": [
+    "No disco, na ESP",
+    "Em memória não volátil da placa-mãe (NVRAM/CMOS)",
+    "No initramfs",
+    "Em `/etc/default/grub`"
+   ],
+   "r": 1,
+   "e": "Em UEFI, `efibootmgr` lê e altera as entradas da NVRAM.",
+   "o": "101.2"
+  },
+  {
+   "p": "Como executar `./backup.sh` de forma que ele continue rodando depois que o usuário fizer logout?",
+   "a": [
+    "`nohup ./backup.sh &`",
+    "`./backup.sh ; exit`",
+    "`bg ./backup.sh`",
+    "`kill -HUP ./backup.sh`"
+   ],
+   "r": 0,
+   "e": "O `nohup` faz o processo ignorar SIGHUP; a saída vai para `nohup.out`. `screen`/`tmux` e `disown` são alternativas.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual é o PID do primeiro processo de espaço de usuário iniciado pelo kernel?",
+   "r": [
+    "1"
+   ],
+   "e": "O PID 1 é o `systemd` (ou `/sbin/init` no SysV / Upstart). Se ele morrer, o kernel entra em pânico.",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual tecla, dentro do `top`, altera o niceness de um processo?",
+   "a": [
+    "`r`",
+    "`k`",
+    "`n`",
+    "`p`"
+   ],
+   "r": 0,
+   "e": "`r` = renice; `k` = kill.",
+   "o": "103.6"
+  },
+  {
+   "p": "Quais dois comandos mostram processos em tempo real, atualizando a tela? (Escolha DUAS.)",
+   "a": [
+    "`top`",
+    "`htop`",
+    "`ps`",
+    "`pgrep`",
+    "`jobs`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "No `top`, `k` mata um processo, `r` faz renice, `q` sai.",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual comando lista o conteúdo de um arquivo `.cpio` sem extraí-lo?",
+   "a": [
+    "`cpio -t < arq.cpio`",
+    "`cpio -o < arq.cpio`",
+    "`cpio -l arq.cpio`",
+    "`tar -t arq.cpio`"
+   ],
+   "r": 0,
+   "e": "`-o` cria (lê nomes da entrada), `-i` extrai, `-t` lista; `-d` cria diretórios ao extrair.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual comando carrega um módulo **resolvendo suas dependências** automaticamente?",
+   "a": [
+    "`insmod`",
+    "`modprobe`",
+    "`depmod`",
+    "`lsmod`"
+   ],
+   "r": 1,
+   "e": "`modprobe` usa o `modules.dep` (gerado pelo `depmod`). `insmod` carrega um arquivo `.ko` sem resolver dependências.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual comando verifica a integridade dos arquivos instalados de um pacote (tamanho, permissões, MD5…)?",
+   "a": [
+    "`rpm -V pacote`",
+    "`rpm -K pacote`",
+    "`rpm --check pacote`",
+    "`yum verify`"
+   ],
+   "r": 0,
+   "e": "`rpm -Va` verifica todos. `rpm -K` (`--checksig`) verifica a assinatura de um arquivo `.rpm`.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual variável de ambiente acrescenta diretórios de busca de bibliotecas para um processo, sem mexer no cache?",
+   "a": [
+    "`PATH`",
+    "`LD_LIBRARY_PATH`",
+    "`LIBPATH`",
+    "`LD_PRELOAD_PATH`"
+   ],
+   "r": 1,
+   "e": "Lista separada por `:`, como o PATH.",
+   "o": "102.3"
+  },
+  {
+   "p": "No SysVinit, qual runlevel corresponde ao **modo monousuário**?",
+   "a": [
+    "0",
+    "1",
+    "5",
+    "6"
+   ],
+   "r": 1,
+   "e": "0 = desligar, 1 (ou S) = monousuário, 2-5 = multiusuário (em Red Hat 3 texto e 5 gráfico), 6 = reiniciar.",
+   "o": "101.3"
+  },
+  {
+   "p": "Onde o `apt` guarda os arquivos `.deb` baixados?",
+   "r": [
+    "/var/cache/apt/archives",
+    "/var/cache/apt/archives/"
+   ],
+   "e": "`apt-get clean` esvazia; `autoclean` remove só versões que não podem mais ser baixadas.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando monta a imagem `debian.iso` em `/mnt/iso`?",
+   "a": [
+    "`mount -o loop debian.iso /mnt/iso`",
+    "`mount debian.iso`",
+    "`mount -t iso /mnt/iso debian.iso`",
+    "`losetup /mnt/iso debian.iso`"
+   ],
+   "r": 0,
+   "e": "O mount moderno detecta o loop sozinho, mas `-o loop` é a forma que a prova cobra.",
+   "o": "104.3"
+  },
+  {
+   "p": "Qual comando localiza o binário, o código-fonte e a página de manual de `ls`?",
+   "a": [
+    "`whereis ls`",
+    "`which -a ls`",
+    "`locate -b ls`",
+    "`type -m ls`"
+   ],
+   "r": 0,
+   "e": "`whereis ls` → `ls: /usr/bin/ls /usr/share/man/man1/ls.1.gz`.",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando corrige dependências quebradas depois de um `dpkg -i` que falhou?",
+   "a": [
+    "`apt-get -f install`",
+    "`dpkg --fix`",
+    "`apt-get autoclean`",
+    "`apt-cache policy`"
+   ],
+   "r": 0,
+   "e": "`-f` = `--fix-broken`.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando desmonta `/mnt/usb`, que está ocupado porque um shell está dentro dele, **sem matar** o processo, desligando-o assim que ficar livre?",
+   "a": [
+    "`umount -l /mnt/usb`",
+    "`umount -f /mnt/usb`",
+    "`unmount /mnt/usb`",
+    "`umount -a /mnt/usb`"
+   ],
+   "r": 0,
+   "e": "`-l` = lazy. `lsof /mnt/usb` ou `fuser -m /mnt/usb` mostram quem está usando.",
+   "o": "104.3"
+  },
+  {
+   "p": "Em sistemas UEFI, de onde o firmware carrega o bootloader?",
+   "a": [
+    "Do MBR, nos primeiros 446 bytes",
+    "De um arquivo `.efi` na partição de sistema EFI (ESP), em FAT",
+    "Da partição `/boot`, em ext4",
+    "Do initramfs"
+   ],
+   "r": 1,
+   "e": "A ESP é FAT (geralmente montada em `/boot/efi`); o caminho do `.efi` fica gravado na NVRAM.",
+   "o": "101.2"
+  },
+  {
+   "p": "Quais dois comandos calculam um resumo criptográfico (hash) de um arquivo? (Escolha DUAS.)",
+   "a": [
+    "`sha256sum`",
+    "`md5sum`",
+    "`wc -c`",
+    "`split`",
+    "`tac`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "Também `sha512sum`. `-c lista` confere os hashes de uma lista.",
+   "o": "103.2"
+  },
+  {
+   "p": "No modo normal do vi, qual comando apaga do cursor até o fim da **palavra**?",
+   "a": [
+    "`dw`",
+    "`d$`",
+    "`D0`",
+    "`xw`"
+   ],
+   "r": 0,
+   "e": "`d$` (ou `D`) apaga até o fim da linha; `d0` até o início.",
+   "o": "103.8"
+  },
+  {
+   "p": "Qual comando instala um pacote RPM local, mostrando progresso e detalhes?",
+   "r": [
+    "rpm -ivh pacote.rpm",
+    "rpm -i -v -h pacote.rpm",
+    "rpm -Uvh pacote.rpm"
+   ],
+   "e": "`-i` instala, `-v` detalha, `-h` imprime as `#`. `-U` instala ou atualiza.",
+   "o": "102.5"
+  },
+  {
+   "p": "Como impedir que o módulo `nouveau` seja carregado automaticamente no boot?",
+   "a": [
+    "Executar `rmmod -f nouveau` no `/etc/rc.local`",
+    "Adicionar `blacklist nouveau` a um arquivo em `/etc/modprobe.d/`",
+    "Apagar o arquivo `/proc/modules`",
+    "Adicionar `nouveau=off` a `/etc/modules`"
+   ],
+   "r": 1,
+   "e": "Arquivos `*.conf` em `/etc/modprobe.d/` aceitam `blacklist`, `options` e `alias`.",
+   "o": "101.1"
+  },
+  {
+   "p": "Quais dois comandos criam um sistema de arquivos XFS e um VFAT (FAT32), respectivamente? (Escolha DUAS.)",
+   "a": [
+    "`mkfs.xfs /dev/sdb1`",
+    "`mkfs.vfat -F 32 /dev/sdb2`",
+    "`mkfs -t xfat /dev/sdb2`",
+    "`mkxfs /dev/sdb1`",
+    "`mkfs.fat32 /dev/sdb2`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`mkfs.vfat` = `mkfs.fat`; `-F 32` escolhe FAT32.",
+   "o": "104.1"
+  },
+  {
+   "p": "O que faz `xargs` em `find . -name '*.bak' | xargs rm`?",
+   "a": [
+    "Passa cada nome lido da entrada como **argumento** para o `rm`",
+    "Faz o `rm` ler da entrada padrão",
+    "Executa `rm` em segundo plano",
+    "Converte as linhas em um arquivo"
+   ],
+   "r": 0,
+   "e": "Nomes com espaços quebram: o seguro é `find -print0 | xargs -0`.",
+   "o": "103.4"
+  },
+  {
+   "p": "Em `-rwSr--r--`, o que significa o `S` maiúsculo?",
+   "a": [
+    "SUID ativo **sem** o bit de execução do dono",
+    "SUID e execução ativos",
+    "Sticky bit",
+    "Arquivo de socket"
+   ],
+   "r": 0,
+   "e": "`s` minúsculo = SUID + x; `S` maiúsculo = SUID sem x (geralmente um erro). O mesmo vale para `t`/`T`.",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual target do systemd é o equivalente do modo de emergência mais restrito, com só o `/` montado somente leitura?",
+   "a": [
+    "`rescue.target`",
+    "`emergency.target`",
+    "`multi-user.target`",
+    "`basic.target`"
+   ],
+   "r": 1,
+   "e": "`rescue.target` (runlevel 1) monta os sistemas de arquivos e inicia serviços básicos; `emergency.target` é ainda mais mínimo.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando junta duas linhas de comando de forma que a segunda só rode se a primeira **falhar**?",
+   "a": [
+    "`cmd1 || cmd2`",
+    "`cmd1 && cmd2`",
+    "`cmd1 ; cmd2`",
+    "`cmd1 | cmd2`"
+   ],
+   "r": 0,
+   "e": "`&&` = se der certo; `;` = sempre.",
+   "o": "103.4"
+  },
+  {
+   "p": "Quais duas teclas, no modo normal do vi, copiam (yank) e colam, respectivamente? (Escolha DUAS.)",
+   "a": [
+    "`yy`",
+    "`p`",
+    "`cc`",
+    "`x`",
+    "`dd`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`yy` copia a linha; `p` cola depois do cursor, `P` antes. `x` apaga um caractere; `cc` troca a linha.",
+   "o": "103.8"
+  },
+  {
+   "p": "Quais dois diretórios, segundo o FHS, são apropriados para arquivos temporários? (Escolha DUAS.)",
+   "a": [
+    "`/tmp`",
+    "`/var/tmp`",
+    "`/run/tmp`",
+    "`/etc/tmp`",
+    "`/usr/tmp`"
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "e": "`/var/tmp` deve sobreviver a reinicializações; `/tmp` não precisa.",
+   "o": "104.7"
+  },
+  {
+   "p": "Qual comando define que o sistema inicie por padrão em modo texto multiusuário?",
+   "r": [
+    "systemctl set-default multi-user.target",
+    "systemctl set-default multi-user"
+   ],
+   "e": "Cria o link `/etc/systemd/system/default.target`. `systemctl get-default` mostra o atual.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando mostra informações (versão, descrição, licença) de um pacote RPM instalado?",
+   "r": [
+    "rpm -qi pacote",
+    "rpm -qi"
+   ],
+   "e": "`yum info pacote` mostra também de pacotes não instalados.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual é o niceness de um processo iniciado com `nice` sem `-n`?",
+   "a": [
+    "0",
+    "5",
+    "10",
+    "19"
+   ],
+   "r": 2,
+   "e": "O padrão do `nice` é somar 10.",
+   "o": "103.6"
+  },
+  {
+   "p": "Qual comando captura a saída de `hostname` dentro de uma variável `H`?",
+   "a": [
+    "`H=$(hostname)`",
+    "`H=hostname`",
+    "`H=<hostname>`",
+    "`hostname > $H`"
+   ],
+   "r": 0,
+   "e": "Crases (`` H=`hostname` ``) também funcionam.",
+   "o": "103.4"
+  },
+  {
+   "p": "Qual comando encontra todos os hard links do arquivo com inode 1234 no sistema de arquivos do `/`?",
+   "a": [
+    "`find / -xdev -inum 1234`",
+    "`ls -inode 1234 /`",
+    "`find / -links 1234`",
+    "`ln -l 1234`"
+   ],
+   "r": 0,
+   "e": "`-samefile arq` é uma alternativa. `-xdev` evita outros fs, onde o inode 1234 seria outro arquivo.",
+   "o": "104.6"
+  },
+  {
+   "p": "O que acontece com um link simbólico quando o arquivo alvo é apagado?",
+   "a": [
+    "O link é apagado junto",
+    "O link continua existindo, mas fica **quebrado** (aponta para algo inexistente)",
+    "O link passa a conter os dados",
+    "O sistema impede apagar o alvo"
+   ],
+   "r": 1,
+   "e": "`ls -l` mostra o link em vermelho (em muitos terminais), e `cat link` dá *No such file or directory*.",
+   "o": "104.6"
+  },
+  {
+   "p": "Qual é o valor octal das permissões `drwxrwxrwt`?",
+   "r": [
+    "1777"
+   ],
+   "e": "Sticky (1) + rwx rwx rwx (777).",
+   "o": "104.5"
+  },
+  {
+   "p": "Qual comando mostra todos os processos do sistema no formato BSD, com usuário e uso de CPU/memória?",
+   "r": [
+    "ps aux",
+    "ps -aux"
+   ],
+   "e": "`ps -ef` é o formato System V (UID, PID, PPID…).",
+   "o": "103.5"
+  },
+  {
+   "p": "Qual expressão regular casa com linhas que **começam** com `#`?",
+   "a": [
+    "`#$`",
+    "`^#`",
+    "`*#`",
+    "`[^#]`"
+   ],
+   "r": 1,
+   "e": "`^` âncora de início; `$` de fim. `[^#]` dentro de colchetes significa \"qualquer caractere exceto #\".",
+   "o": "103.7"
+  },
+  {
+   "p": "Em qual arquivo (e diretório) ficam os repositórios do APT?",
+   "a": [
+    "`/etc/apt/sources.list` e `/etc/apt/sources.list.d/`",
+    "`/etc/yum.repos.d/`",
+    "`/var/lib/dpkg/sources`",
+    "`/etc/dpkg/dpkg.cfg`"
+   ],
+   "r": 0,
+   "e": "Linhas como `deb http://archive.ubuntu.com/ubuntu jammy main restricted`.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando descompacta `dados.xz`?",
+   "r": [
+    "unxz dados.xz",
+    "xz -d dados.xz",
+    "xz --decompress dados.xz"
+   ],
+   "e": "`xzcat` mostra sem descompactar o arquivo.",
+   "o": "103.3"
+  },
+  {
+   "p": "Qual comando mostra o uso de **inodes** dos sistemas de arquivos montados?",
+   "r": [
+    "df -i"
+   ],
+   "e": "Inodes esgotados dão *No space left on device* mesmo com espaço livre.",
+   "o": "104.2"
+  },
+  {
+   "p": "Qual comando prepara `/dev/sdb2` para ser usada como área de troca?",
+   "r": [
+    "mkswap /dev/sdb2"
+   ],
+   "e": "Depois `swapon /dev/sdb2` ativa; `swapon --show` lista.",
+   "o": "104.1"
+  },
+  {
+   "p": "Qual comando envia SIGHUP ao processo 1234, frequentemente usado para que um daemon releia sua configuração?",
+   "a": [
+    "`kill -HUP 1234`",
+    "`kill -9 1234`",
+    "`kill -STOP 1234`",
+    "`hup 1234`"
+   ],
+   "r": 0,
+   "e": "Equivalentes: `kill -1 1234`, `kill -s HUP 1234`, `kill -SIGHUP 1234`.",
+   "o": "103.5"
+  }
+ ]
+}

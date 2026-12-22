@@ -1,0 +1,221 @@
+{
+ "id": "t102",
+ "titulo": "Simulado do tópico 102 — Linux Installation and Package Management",
+ "minutos": 30,
+ "questoes": [
+  {
+   "p": "Depois de instalar uma biblioteca em `/opt/app/lib` e acrescentar esse caminho em `/etc/ld.so.conf.d/app.conf`, qual comando atualiza o cache do carregador dinâmico?",
+   "r": [
+    "ldconfig"
+   ],
+   "e": "`ldconfig` regera o `/etc/ld.so.cache`. `ldconfig -p` lista o cache.",
+   "o": "102.3"
+  },
+  {
+   "p": "Qual comando atualiza todos os pacotes instalados com YUM?",
+   "r": [
+    "yum update",
+    "yum upgrade",
+    "yum -y update",
+    "dnf upgrade",
+    "dnf update"
+   ],
+   "e": "`yum update pacote` atualiza um só; `yum check-update` só lista.",
+   "o": "102.5"
+  },
+  {
+   "p": "No GRUB Legacy, qual arquivo contém a configuração do menu?",
+   "a": [
+    "`/boot/grub/menu.lst` (ou `grub.conf`)",
+    "`/etc/default/grub`",
+    "`/boot/grub/grub.cfg`",
+    "`/etc/lilo.conf`"
+   ],
+   "r": 0,
+   "e": "No Legacy, discos e partições contam a partir de **0**: `(hd0,0)` = `/dev/sda1`. No GRUB 2, partições contam a partir de **1**: `(hd0,1)`.",
+   "o": "102.2"
+  },
+  {
+   "p": "Qual comando procura, nos índices do APT, pacotes cujo nome ou descrição contenha `nginx`?",
+   "r": [
+    "apt-cache search nginx",
+    "apt search nginx"
+   ],
+   "e": "`apt-cache show pacote` mostra detalhes; `apt-cache depends` as dependências.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando reconfigura um pacote já instalado, refazendo as perguntas do debconf?",
+   "r": [
+    "dpkg-reconfigure pacote",
+    "dpkg-reconfigure tzdata"
+   ],
+   "e": "Ex.: `dpkg-reconfigure tzdata` para o fuso horário.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando extrai o conteúdo de um `.rpm` sem instalá-lo?",
+   "a": [
+    "`rpm2cpio pacote.rpm | cpio -idmv`",
+    "`rpm -x pacote.rpm`",
+    "`tar xf pacote.rpm`",
+    "`yum extract pacote.rpm`"
+   ],
+   "r": 0,
+   "e": "O RPM leva um arquivo cpio dentro; `rpm2cpio` converte.",
+   "o": "102.5"
+  },
+  {
+   "p": "No LVM, como se chama a camada que agrupa um ou mais volumes físicos (PVs)?",
+   "r": [
+    "volume group",
+    "VG",
+    "grupo de volumes"
+   ],
+   "e": "PV (partição/disco) → **VG** (o \"pool\") → LV (o \"partição\" onde se cria o fs, `/dev/vg0/lv_home`).",
+   "o": "102.1"
+  },
+  {
+   "p": "No GRUB 2, como se refere à primeira partição do primeiro disco?",
+   "a": [
+    "`(hd0,0)`",
+    "`(hd0,1)`",
+    "`(hd1,1)`",
+    "`(sda,1)`"
+   ],
+   "r": 1,
+   "e": "Discos de 0, partições de 1 no GRUB 2 (às vezes `(hd0,msdos1)` ou `(hd0,gpt1)`).",
+   "o": "102.2"
+  },
+  {
+   "p": "Qual comando lista os arquivos de um pacote `.rpm` **ainda não instalado**?",
+   "a": [
+    "`rpm -ql pacote.rpm`",
+    "`rpm -qlp pacote.rpm`",
+    "`rpm -qf pacote.rpm`",
+    "`rpm -V pacote.rpm`"
+   ],
+   "r": 1,
+   "e": "`-p` faz a consulta olhar o **arquivo** do pacote, não o banco de dados.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual é a diferença essencial entre uma máquina virtual e um contêiner?",
+   "a": [
+    "Contêineres têm kernel próprio",
+    "A VM roda um kernel próprio sobre hardware virtual; o contêiner compartilha o kernel do hospedeiro, isolado por namespaces e cgroups",
+    "Nenhuma",
+    "A VM não precisa de hipervisor"
+   ],
+   "r": 1,
+   "e": "Por isso um contêiner Linux não roda um kernel diferente do hospedeiro.",
+   "o": "102.6"
+  },
+  {
+   "p": "Qual comando mostra as bibliotecas compartilhadas de que um programa depende?",
+   "r": [
+    "ldd",
+    "ldd /usr/bin/programa"
+   ],
+   "e": "`ldd /bin/ls` → `libselinux.so.1 => /lib/x86_64-linux-gnu/libselinux.so.1`…",
+   "o": "102.3"
+  },
+  {
+   "p": "Como verificar se a CPU tem extensões de virtualização por hardware, necessárias ao KVM?",
+   "a": [
+    "`grep -E 'vmx|svm' /proc/cpuinfo` mostra as flags Intel VT-x e AMD-V",
+    "`lsmod | grep vmx`",
+    "`cat /proc/virt`",
+    "`dmesg | grep kvm` é a única forma"
+   ],
+   "r": 0,
+   "e": "`vmx` = Intel VT-x; `svm` = AMD-V. Sem elas, KVM não funciona.",
+   "o": "102.6"
+  },
+  {
+   "p": "Qual diretório **não pode** ficar numa partição separada do `/`, porque contém o que é necessário para montar as demais?",
+   "a": [
+    "`/home`",
+    "`/var`",
+    "`/etc`",
+    "`/boot`"
+   ],
+   "r": 2,
+   "e": "`/etc` (com o `fstab`), `/bin`, `/sbin` e `/lib` precisam estar no `/`. `/home`, `/var`, `/boot` e `/tmp` costumam ser separados.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual comando lista todos os pacotes RPM instalados?",
+   "a": [
+    "`rpm -qa`",
+    "`rpm -ql`",
+    "`rpm -qi`",
+    "`yum list available`"
+   ],
+   "r": 0,
+   "e": "`-qa` = *query all*. `rpm -qa | grep kernel` é clássico.",
+   "o": "102.5"
+  },
+  {
+   "p": "Qual comando descobre qual pacote instalado forneceu o arquivo `/bin/ls`?",
+   "a": [
+    "`dpkg -L /bin/ls`",
+    "`dpkg -S /bin/ls`",
+    "`apt-cache search /bin/ls`",
+    "`dpkg -s /bin/ls`"
+   ],
+   "r": 1,
+   "e": "`dpkg -S` = *search*. `dpkg -s` (minúsculo) mostra o **status** de um pacote.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual comando instala um arquivo `.deb` local (sem resolver dependências de repositório)?",
+   "r": [
+    "dpkg -i pacote.deb",
+    "dpkg --install pacote.deb"
+   ],
+   "e": "`apt install ./pacote.deb` resolve as dependências; `dpkg -i` não.",
+   "o": "102.4"
+  },
+  {
+   "p": "Por que não se deve editar diretamente o `/boot/grub/grub.cfg` no GRUB 2?",
+   "a": [
+    "Ele é binário",
+    "Ele é **gerado** pelo `grub-mkconfig` e será sobrescrito",
+    "Só o root lê",
+    "Ele não existe no GRUB 2"
+   ],
+   "r": 1,
+   "e": "Entradas personalizadas vão em `/etc/grub.d/40_custom`.",
+   "o": "102.2"
+  },
+  {
+   "p": "Qual comando instala um pacote e todas as suas dependências a partir do repositório?",
+   "a": [
+    "`apt-get install pacote`",
+    "`dpkg -i pacote`",
+    "`apt-cache install pacote`",
+    "`dpkg --get pacote`"
+   ],
+   "r": 0,
+   "e": "`apt install` é a interface mais nova; `aptitude` também cai no objetivo.",
+   "o": "102.4"
+  },
+  {
+   "p": "Qual diretório deve ter espaço suficiente para os kernels e initramfs e, em discos antigos com BIOS, precisava ficar no início do disco?",
+   "r": [
+    "/boot"
+   ],
+   "e": "Por limites de BIOS antigas (cilindro 1024). Hoje é separado sobretudo quando o `/` está em LVM criptografado.",
+   "o": "102.1"
+  },
+  {
+   "p": "Qual é o sucessor do YUM nas distribuições Red Hat mais recentes, com a mesma sintaxe básica?",
+   "r": [
+    "dnf"
+   ],
+   "e": "`dnf install`, `dnf search`, `dnf provides`…",
+   "o": "102.5"
+  }
+ ]
+}

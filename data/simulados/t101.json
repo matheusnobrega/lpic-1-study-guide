@@ -1,0 +1,156 @@
+{
+ "id": "t101",
+ "titulo": "Simulado do tópico 101 — System Architecture",
+ "minutos": 20,
+ "questoes": [
+  {
+   "p": "Quais três sistemas de inicialização (init) o objetivo 101.2 cita? (Escolha TRÊS.)",
+   "a": [
+    "SysVinit",
+    "systemd",
+    "Upstart",
+    "launchd",
+    "OpenRC"
+   ],
+   "r": [
+    0,
+    1,
+    2
+   ],
+   "e": "A LPI cobra SysVinit, Upstart e systemd. launchd é do macOS.",
+   "o": "101.2"
+  },
+  {
+   "p": "Com SysVinit, onde ficam os scripts que iniciam e param serviços?",
+   "a": [
+    "`/etc/systemd/system`",
+    "`/etc/init.d` (com links `S`/`K` em `/etc/rcN.d`)",
+    "`/usr/lib/systemd`",
+    "`/var/run/init`"
+   ],
+   "r": 1,
+   "e": "Links `S20apache2` (start) e `K80apache2` (kill) em `/etc/rc3.d` decidem o que roda em cada runlevel; o número dá a ordem.",
+   "o": "101.3"
+  },
+  {
+   "p": "Em qual diretório, tradicionalmente, ficam gravados os logs do sistema, inclusive mensagens de boot em distribuições com syslog?",
+   "a": [
+    "`/var/log`",
+    "`/var/spool`",
+    "`/etc/log`",
+    "`/proc/log`"
+   ],
+   "r": 0,
+   "e": "Ex.: `/var/log/messages` (Red Hat), `/var/log/syslog` e `/var/log/boot.log`.",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual comando do systemd lista as mensagens do kernel apenas do boot **anterior**?",
+   "a": [
+    "`journalctl -k -b -1`",
+    "`dmesg -1`",
+    "`journalctl --last`",
+    "`systemctl -b -1`"
+   ],
+   "r": 0,
+   "e": "Requer journal persistente (`/var/log/journal`).",
+   "o": "101.2"
+  },
+  {
+   "p": "No SysVinit, em qual arquivo é definido o runlevel padrão (linha `id:3:initdefault:`)?",
+   "r": [
+    "/etc/inittab"
+   ],
+   "e": "O `/etc/inittab` não existe (ou é ignorado) com systemd.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando lista os módulos do kernel carregados no momento?",
+   "r": [
+    "lsmod"
+   ],
+   "e": "`lsmod` formata o conteúdo de `/proc/modules`.",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual arquivo em `/proc` mostra as linhas de IRQ em uso e quantas interrupções cada uma recebeu?",
+   "r": [
+    "/proc/interrupts"
+   ],
+   "e": "Também caem: `/proc/ioports` (portas de E/S) e `/proc/dma` (canais DMA).",
+   "o": "101.1"
+  },
+  {
+   "p": "Qual sinal o `kill` envia por padrão e qual é o mecanismo do ACPI que o `acpid` trata em desligamentos pelo botão de energia?",
+   "a": [
+    "SIGKILL; eventos de hardware ACPI",
+    "SIGTERM; eventos de energia (botão, tampa, bateria) que o acpid transforma em ações",
+    "SIGHUP; o boot do kernel",
+    "SIGINT; o agendamento do shutdown"
+   ],
+   "r": 1,
+   "e": "O objetivo 101.3 cita o **acpid**, que reage a eventos ACPI. O `kill` padrão envia SIGTERM (15).",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual comando mostra o runlevel anterior e o atual (ex.: `N 5`)?",
+   "a": [
+    "`runlevel`",
+    "`init -q`",
+    "`who -b`",
+    "`systemctl runlevel`"
+   ],
+   "r": 0,
+   "e": "`N` = não havia runlevel anterior. `who -r` também mostra o runlevel atual.",
+   "o": "101.3"
+  },
+  {
+   "p": "O que acontece se o parâmetro `init=/bin/bash` for passado ao kernel?",
+   "a": [
+    "O systemd inicia normalmente e abre um bash",
+    "O kernel executa o bash como PID 1, sem serviços e com o `/` geralmente somente leitura",
+    "O sistema entra no runlevel 1",
+    "O GRUB abre seu próprio shell"
+   ],
+   "r": 1,
+   "e": "Truque clássico de recuperação de senha: `mount -o remount,rw /` e `passwd`.",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual comando faz o init reler a configuração e mudar para o runlevel 1 no SysVinit?",
+   "a": [
+    "`telinit 1`",
+    "`runlevel 1`",
+    "`systemctl 1`",
+    "`shutdown -1`"
+   ],
+   "r": 0,
+   "e": "`telinit` (ou `init`) seguido do runlevel. `telinit q` relê o `/etc/inittab`.",
+   "o": "101.3"
+  },
+  {
+   "p": "Qual é a função do **bootloader** (como o GRUB)?",
+   "a": [
+    "Testar a memória RAM",
+    "Carregar o kernel (e o initramfs) na memória e passar o controle a ele, com os parâmetros",
+    "Montar os sistemas de arquivos do `/etc/fstab`",
+    "Iniciar os serviços de rede"
+   ],
+   "r": 1,
+   "e": "O POST é do firmware; montar o fstab e iniciar serviços é do init.",
+   "o": "101.2"
+  },
+  {
+   "p": "Qual diretório é um sistema de arquivos virtual que expõe informações sobre dispositivos e drivers, organizadas pela hierarquia do kernel (barramentos, classes, dispositivos)?",
+   "a": [
+    "`/proc`",
+    "`/sys`",
+    "`/dev`",
+    "`/etc/udev`"
+   ],
+   "r": 1,
+   "e": "O **sysfs** é montado em `/sys`. O `/proc` é mais antigo e focado em processos (embora tenha `/proc/cpuinfo`, `/proc/interrupts`…); o `/dev` tem os arquivos de dispositivo.",
+   "o": "101.1"
+  }
+ ]
+}

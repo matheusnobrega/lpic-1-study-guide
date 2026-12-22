@@ -1,0 +1,771 @@
+{
+  "id": "103.2",
+  "titulo": "Process text streams using filters",
+  "peso": 2,
+  "utilitarios": ["bzcat", "cat", "cut", "head", "less", "md5sum", "nl", "od", "paste", "sed", "sha256sum", "sort", "split", "tail", "tr", "uniq", "wc", "xzcat", "zcat"],
+  "objetivos": [
+    "Enviar arquivos de texto e fluxos de saída através de **filtros** para modificá-los",
+    "Usar os utilitários GNU textutils para **ver, fatiar, ordenar, contar e transformar** texto",
+    "Ler arquivos **comprimidos** sem descomprimi-los (`zcat`, `bzcat`, `xzcat`)",
+    "Conferir integridade com **hashes** (`md5sum`, `sha256sum`) e inspecionar bytes com `od`"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Filtros: ver e fatiar texto",
+      "consigna": "Um filtro lê de um arquivo **ou** do stdin, transforma e escreve no stdout. Quase todos os comandos deste objetivo funcionam dos dois jeitos — por isso combinam tão bem com pipes (103.4).",
+      "resumo": "`cat` junta, `head`/`tail` cortam o começo/fim, `wc` conta, `nl` numera, `less` pagina. **Padrão de `head` e `tail`: 10 linhas.**",
+      "blocos": [
+        {
+          "subtitulo": "`cat`, `nl` e `less`",
+          "texto": "`cat` concatena arquivos (é daí o nome). `nl` numera linhas — mas, diferente de `cat -n`, **não numera linhas em branco** por padrão:",
+          "codigo": [
+            "$ cat -n notas.txt",
+            "     1\tprimeira linha",
+            "     2\tsegunda linha",
+            "     3\tterceira linha",
+            "$ nl notas.txt          # mesmo resultado aqui; difere quando há linhas vazias",
+            "$ nl -b a notas.txt     # -b a numera TODAS as linhas, igual ao cat -n"
+          ],
+          "nota": "`cat -A` mostra caracteres invisíveis: `$` no fim de cada linha e `^I` para tab. Útil para descobrir se o separador é tab ou espaço antes de usar `cut`. No `less`: `/texto` busca, `n` próximo, `q` sai, `G` vai ao fim.",
+          "notaLabel": "Também cai"
+        },
+        {
+          "subtitulo": "`head` e `tail`",
+          "texto": "",
+          "tabela": {
+            "cols": ["Comando", "Faz"],
+            "linhas": [
+              ["`head arq`", "as 10 primeiras linhas"],
+              ["`head -n 3 arq` / `head -3 arq`", "as 3 primeiras"],
+              ["`head -c 20 arq`", "os 20 primeiros **bytes**"],
+              ["`head -n -2 arq`", "tudo **menos** as 2 últimas"],
+              ["`tail -n 3 arq`", "as 3 últimas"],
+              ["`tail -n +3 arq`", "da linha **3 até o fim**"],
+              ["`tail -f /var/log/syslog`", { "v": "acompanha o arquivo crescendo (Ctrl+C sai)", "cor": "inf" }],
+              ["`tail -F arq`", "como `-f`, mas sobrevive à rotação do log"]
+            ]
+          },
+          "aviso": "`tail -n +3` **não** é \"as 3 últimas\": o `+` significa \"a partir da linha 3\". Para pegar só a linha N: `head -n N arq | tail -n 1`."
+        },
+        {
+          "subtitulo": "`wc`",
+          "texto": "Sem opção mostra **linhas, palavras e bytes**, nessa ordem:",
+          "codigo": [
+            "$ wc notas.txt",
+            " 3  6 44 notas.txt",
+            "$ wc -l notas.txt    # linhas",
+            "$ wc -w notas.txt    # palavras",
+            "$ wc -c notas.txt    # bytes",
+            "$ wc -m notas.txt    # caracteres (difere de -c com acentos em UTF-8)"
+          ]
+        },
+        {
+          "subtitulo": "Arquivos comprimidos: `zcat`, `bzcat`, `xzcat`",
+          "texto": "Cada formato tem seu `cat` que descomprime **para o stdout**, sem tocar no arquivo:",
+          "tabela": {
+            "cols": ["Extensão", "Compressor", "Ler sem descomprimir"],
+            "linhas": [
+              ["`.gz`", "`gzip`", "`zcat` (= `gunzip -c`)"],
+              ["`.bz2`", "`bzip2`", "`bzcat` (= `bunzip2 -c`)"],
+              ["`.xz`", "`xz`", "`xzcat` (= `unxz -c`)"]
+            ]
+          },
+          "codigo": [
+            "$ zcat /var/log/syslog.2.gz | grep erro",
+            "$ xzcat backup.sql.xz | head"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Em que unidade o comando trabalha",
+      "consigna": "Classifique cada comando pela unidade em que ele opera **principalmente**.",
+      "baldes": [
+        { "id": "linha", "rotulo": "Linhas inteiras" },
+        { "id": "campo", "rotulo": "Campos / colunas" },
+        { "id": "char", "rotulo": "Caracteres / bytes" }
+      ],
+      "itens": [
+        { "texto": "head -n 5", "balde": "linha", "explicacao": "as N primeiras linhas" },
+        { "texto": "uniq", "balde": "linha", "explicacao": "compara linhas adjacentes inteiras" },
+        { "texto": "nl", "balde": "linha", "explicacao": "numera linhas" },
+        { "texto": "cut -d: -f1", "balde": "campo", "explicacao": "extrai o campo 1 separado por `:`" },
+        { "texto": "paste", "balde": "campo", "explicacao": "junta arquivos como colunas" },
+        { "texto": "sort -t, -k2", "balde": "campo", "explicacao": "ordena pela chave do campo 2" },
+        { "texto": "tr", "balde": "char", "explicacao": "troca/apaga caracteres; nem sabe o que é linha" },
+        { "texto": "od", "balde": "char", "explicacao": "despeja os bytes em octal/hex" },
+        { "texto": "cut -c1-3", "balde": "char", "explicacao": "com `-c` o cut opera por caractere" },
+        { "texto": "head -c 10", "balde": "char", "explicacao": "com `-c` o head conta bytes" }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`cut`, `paste` e `tr`",
+      "consigna": "Os três que mais aparecem em questão de digitar o comando. Cada um tem uma limitação que a prova explora.",
+      "blocos": [
+        {
+          "subtitulo": "`cut`: extrair colunas",
+          "texto": "O separador padrão é **TAB**, não espaço. Com `-d` você escolhe um caractere (só um):",
+          "codigo": [
+            "$ cut -d: -f1 /etc/passwd          # campo 1 (nome do usuário)",
+            "root",
+            "aluno",
+            "$ cut -d: -f1,7 /etc/passwd        # campos 1 e 7",
+            "root:/bin/bash",
+            "$ cut -d: -f3- /etc/passwd         # do campo 3 até o fim",
+            "$ cut -c1-4 /etc/passwd            # caracteres 1 a 4",
+            "root",
+            "alun"
+          ],
+          "aviso": "`cut` não junta separadores repetidos: com `-d' '`, dois espaços seguidos geram um campo **vazio**. Para colunas alinhadas com vários espaços, use antes `tr -s ' '`."
+        },
+        {
+          "subtitulo": "`paste`: juntar lado a lado",
+          "texto": "O contrário do `cut`. Junta a linha N de cada arquivo, separadas por TAB:",
+          "codigo": [
+            "$ paste nomes.txt idades.txt",
+            "ana\t31",
+            "beto\t25",
+            "caio\t40",
+            "$ paste -d, nomes.txt idades.txt   # outro separador",
+            "ana,31",
+            "$ paste -s -d, nomes.txt           # -s: o arquivo inteiro vira UMA linha",
+            "ana,beto,caio"
+          ]
+        },
+        {
+          "subtitulo": "`tr`: trocar caracteres",
+          "texto": "**`tr` não aceita nome de arquivo** — só lê do stdin. Ele troca caractere por caractere, posição por posição:",
+          "codigo": [
+            "$ tr a-z A-Z < nomes.txt           # maiúsculas",
+            "$ tr '[:lower:]' '[:upper:]' < nomes.txt",
+            "$ tr -d '\\r' < win.txt > unix.txt  # -d apaga (CRLF do Windows → LF)",
+            "$ tr -s ' ' < tabela.txt           # -s comprime repetições: vários espaços → um",
+            "$ echo 'a:b:c' | tr ':' '\\n'       # troca : por quebra de linha"
+          ],
+          "aviso": "`tr a-z A-Z arquivo.txt` dá **erro** (`extra operand`). É pegadinha clássica: com `tr`, sempre `<` ou pipe."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — cortar, juntar, ordenar e contar",
+      "consigna": "Terminal simulado. As tarefas são verificadas pelo conteúdo dos arquivos gerados — confira com `cat`.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis.",
+      "cenario": "Cenário: em ~. Arquivos: `notas.csv` (nome;nota;matéria), `nomes.txt`, `idades.txt`, `servidores.txt` (nome status), `numeros.txt`, `/etc/passwd`.",
+      "tarefas": [
+        {
+          "enunciado": "Extraia **só os nomes de usuário** de `/etc/passwd` para `usuarios.txt`.",
+          "dica": "separador `:`, campo 1",
+          "resposta": "cut -d: -f1 /etc/passwd > usuarios.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/usuarios.txt", "valor": "root\naluno\n" }
+          ]
+        },
+        {
+          "enunciado": "Ordene `notas.csv` pela **nota** (campo 2), numericamente, do menor para o maior, gravando em `ranking.txt`.",
+          "dica": "`sort -t';' -k2 -n` — o `;` entre aspas, senão o shell o interpreta",
+          "resposta": "sort -t';' -k2 -n notas.csv > ranking.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/ranking.txt", "valor": "beto;5;fis\ndani;7;qui\nana;8;mat\ncaio;10;mat\n" }
+          ]
+        },
+        {
+          "enunciado": "Conte quantos servidores há em cada status de `servidores.txt` e grave em `status.txt`.",
+          "dica": "pegue a coluna 2, ordene, e use `uniq -c`",
+          "resposta": "cut -d' ' -f2 servidores.txt | sort | uniq -c > status.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/status.txt", "contem": "3 ativo" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/status.txt", "contem": "1 parado" }
+          ]
+        },
+        {
+          "enunciado": "Junte `nomes.txt` e `idades.txt` lado a lado, separados por `:`, em `pares.txt`.",
+          "dica": "`paste -d`",
+          "resposta": "paste -d: nomes.txt idades.txt > pares.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/pares.txt", "valor": "ana:31\nbeto:25\ncaio:40\n" }
+          ]
+        },
+        {
+          "enunciado": "Transforme `nomes.txt` numa **única linha** separada por vírgulas, em `csv.txt`.",
+          "dica": "`paste -s`",
+          "resposta": "paste -s -d, nomes.txt > csv.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/csv.txt", "valor": "ana,beto,caio\n" }
+          ]
+        },
+        {
+          "enunciado": "Converta `nomes.txt` para maiúsculas, gravando em `maiusc.txt`.",
+          "dica": "`tr` só lê stdin",
+          "resposta": "tr a-z A-Z < nomes.txt > maiusc.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/maiusc.txt", "valor": "ANA\nBETO\nCAIO\n" }
+          ]
+        },
+        {
+          "enunciado": "Mostre **só a 3ª linha** de `/var/log/syslog` usando `head` e `tail`.",
+          "dica": "as 3 primeiras, e dessas a última",
+          "resposta": "head -n 3 /var/log/syslog | tail -n 1",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "head.*\\|\\s*tail" },
+            { "tipo": "saida", "contem": "sshd[1330]" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — ver, cortar e juntar",
+      "consigna": "Formato *fill-in-the-blank*. Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Mostre as **20 últimas** linhas de `/var/log/syslog`.",
+          "respostas": ["tail -n 20 /var/log/syslog", "tail -20 /var/log/syslog", "tail -n20 /var/log/syslog"],
+          "explicacao": "Sem número, `tail` mostra 10."
+        },
+        {
+          "tarefa": "Acompanhe `/var/log/syslog` em tempo real, à medida que novas linhas chegam.",
+          "respostas": ["tail -f /var/log/syslog", "tail -F /var/log/syslog", "tail --follow /var/log/syslog"],
+          "explicacao": "`-f` segue o arquivo. `-F` também reabre se o log for rotacionado."
+        },
+        {
+          "tarefa": "Mostre `/etc/passwd` **a partir da linha 2** até o fim.",
+          "respostas": ["tail -n +2 /etc/passwd", "tail +2 /etc/passwd", "sed 1d /etc/passwd", "sed '1d' /etc/passwd"],
+          "explicacao": "O `+` em `tail -n +2` significa \"começando na linha 2\". Muito usado para pular cabeçalho."
+        },
+        {
+          "tarefa": "Extraia o **shell** (campo 7) de cada usuário em `/etc/passwd`.",
+          "respostas": ["cut -d: -f7 /etc/passwd", "cut -d ':' -f 7 /etc/passwd", "cut -f7 -d: /etc/passwd", "cut -d: -f 7 /etc/passwd", "cut -d':' -f7 /etc/passwd"],
+          "explicacao": "Sem `-d`, o `cut` usaria TAB e devolveria a linha inteira."
+        },
+        {
+          "tarefa": "Mostre os **5 primeiros caracteres** de cada linha de `nomes.txt`.",
+          "respostas": ["cut -c1-5 nomes.txt", "cut -c 1-5 nomes.txt", "cut -c-5 nomes.txt"],
+          "explicacao": "`-c` seleciona por posição de caractere; `-b` por byte."
+        },
+        {
+          "tarefa": "Apague todos os `\\r` (retorno de carro do Windows) de `win.txt`, gravando em `unix.txt`.",
+          "respostas": ["tr -d '\\r' < win.txt > unix.txt", "tr -d \"\\r\" < win.txt > unix.txt", "cat win.txt | tr -d '\\r' > unix.txt"],
+          "explicacao": "`tr -d` apaga. `tr` não aceita o nome do arquivo como argumento."
+        },
+        {
+          "tarefa": "Conte quantas **palavras** há em `relatorio.txt`.",
+          "respostas": ["wc -w relatorio.txt", "wc -w < relatorio.txt", "wc --words relatorio.txt"],
+          "explicacao": "`-l` linhas, `-w` palavras, `-c` bytes, `-m` caracteres."
+        },
+        {
+          "tarefa": "Mostre o conteúdo de `log.1.gz` sem descomprimi-lo em disco.",
+          "respostas": ["zcat log.1.gz", "gunzip -c log.1.gz", "gzip -dc log.1.gz", "gzip -cd log.1.gz"],
+          "explicacao": "`zcat` = `gunzip -c`. Para `.bz2`: `bzcat`; para `.xz`: `xzcat`."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`sort` e `uniq`: a dupla inseparável",
+      "consigna": "`uniq` sozinho quase nunca faz o que você espera. Entender por quê resolve meia dúzia de questões.",
+      "resumo": "`uniq` só remove repetições **adjacentes**. Por isso quase sempre vem depois de `sort`. `sort | uniq -c | sort -rn` é o ranking clássico de frequência.",
+      "blocos": [
+        {
+          "subtitulo": "Opções do `sort`",
+          "texto": "",
+          "tabela": {
+            "cols": ["Opção", "Efeito"],
+            "linhas": [
+              ["`-n`", "numérico (senão `10` vem antes de `9`)"],
+              ["`-r`", "ordem reversa"],
+              ["`-u`", "remove duplicadas (como `sort | uniq`)"],
+              ["`-t ':'`", "define o separador de campos"],
+              ["`-k 3`", "ordena pela chave que começa no campo 3"],
+              ["`-k 3,3`", "chave **só** do campo 3"],
+              ["`-k 2nr`", "modificadores na própria chave"],
+              ["`-f`", "ignora maiúsculas/minúsculas"],
+              ["`-o arq`", "grava em `arq` — pode ser o próprio arquivo de entrada"]
+            ]
+          },
+          "codigo": [
+            "$ sort numeros.txt         # ordem de TEXTO",
+            "$ printf '10\\n9\\n100\\n' | sort",
+            "10",
+            "100",
+            "9",
+            "$ printf '10\\n9\\n100\\n' | sort -n",
+            "9",
+            "10",
+            "100"
+          ]
+        },
+        {
+          "subtitulo": "`uniq` e a adjacência",
+          "texto": "`numeros.txt` tem `5 3 9 1 3`. Os dois `3` não estão colados:",
+          "codigo": [
+            "$ uniq numeros.txt          # nada muda: nenhuma repetição ADJACENTE",
+            "5",
+            "3",
+            "9",
+            "1",
+            "3",
+            "$ sort numeros.txt | uniq -c",
+            "      1 1",
+            "      2 3",
+            "      1 5",
+            "      1 9"
+          ],
+          "tabela": {
+            "cols": ["Opção do uniq", "Mostra"],
+            "linhas": [
+              ["`-c`", "cada linha com a contagem na frente"],
+              ["`-d`", "só as linhas que se **repetem** (uma vez cada)"],
+              ["`-u`", "só as linhas que **não** se repetem"],
+              ["`-i`", "ignora caixa"]
+            ]
+          },
+          "aviso": "Questão típica: \"por que `uniq arq` não removeu as duplicadas?\" Resposta: o arquivo não estava ordenado."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que aparece na tela. `numeros.txt` contém `5 3 9 1 3`, uma por linha. `nomes.txt` contém `ana beto caio`, uma por linha.",
+      "itens": [
+        {
+          "enunciado": "Quantas linhas saem?",
+          "contexto": ["$ uniq numeros.txt | wc -l"],
+          "linhas": 1,
+          "respostas": ["5"],
+          "explicacao": "Os dois `3` não são adjacentes: `uniq` não remove nada."
+        },
+        {
+          "enunciado": "Repetidos.",
+          "contexto": ["$ sort numeros.txt | uniq -d"],
+          "linhas": 1,
+          "respostas": ["3"],
+          "explicacao": "`-d` mostra uma vez cada linha que aparece repetida."
+        },
+        {
+          "enunciado": "Ordem de texto × numérica.",
+          "contexto": ["$ printf '8\\n10\\n9\\n' | sort | head -n 1"],
+          "linhas": 1,
+          "respostas": ["10"],
+          "explicacao": "Sem `-n`, compara caractere a caractere: `1` < `8` < `9`. Então `10` vem primeiro."
+        },
+        {
+          "enunciado": "`tr` posição por posição.",
+          "contexto": ["$ echo 'banana' | tr 'an' 'o'"],
+          "linhas": 1,
+          "respostas": ["booooo"],
+          "explicacao": "O segundo conjunto é mais curto: o GNU `tr` repete o último caractere (`o`) para completar. `a`→`o` e `n`→`o`."
+        },
+        {
+          "enunciado": "`paste` serial.",
+          "contexto": ["$ paste -s -d'-' nomes.txt"],
+          "linhas": 1,
+          "respostas": ["ana-beto-caio"],
+          "explicacao": "`-s` junta todas as linhas de um arquivo numa só."
+        },
+        {
+          "enunciado": "`cut` por caractere.",
+          "contexto": ["$ echo 'lpic-101-500' | cut -d- -f2"],
+          "linhas": 1,
+          "respostas": ["101"],
+          "explicacao": "Separador `-`, campo 2."
+        },
+        {
+          "enunciado": "`sed` sem `g`.",
+          "contexto": ["$ echo 'aaa' | sed 's/a/b/'"],
+          "linhas": 1,
+          "respostas": ["baa"],
+          "explicacao": "Sem o flag `g`, o `s` troca só a **primeira** ocorrência de cada linha."
+        },
+        {
+          "enunciado": "`sed -n` com `p`.",
+          "contexto": ["$ printf 'um\\ndois\\ntres\\n' | sed -n '2p'"],
+          "linhas": 1,
+          "respostas": ["dois"],
+          "explicacao": "`-n` desliga a impressão automática; `2p` imprime só a linha 2. Sem o `-n`, a linha 2 sairia **duplicada**."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`sed`: o editor de fluxo",
+      "consigna": "No 103.2 a prova cobra o `sed` básico: substituir, apagar e imprimir linhas. Regex mais elaborada fica para o 103.7.",
+      "resumo": "`sed 'endereço comando' arq`. **Não altera o arquivo** — imprime o resultado. Para alterar no lugar: `-i`.",
+      "blocos": [
+        {
+          "subtitulo": "Substituição: `s/velho/novo/flags`",
+          "texto": "",
+          "codigo": [
+            "$ sed 's/ativo/ATIVO/' servidores.txt     # 1ª ocorrência de cada linha",
+            "web01 ATIVO",
+            "web02 parado",
+            "db01 ATIVO",
+            "db02 ATIVO",
+            "$ sed 's/a/X/g' nomes.txt                  # g = todas as ocorrências",
+            "XnX",
+            "beto",
+            "cXio",
+            "$ sed 's/ana/Ana/I' nomes.txt              # I = ignora caixa (GNU)",
+            "$ sed 's|/usr/bin|/opt/bin|' arq           # outro separador: evita escapar as barras"
+          ],
+          "nota": "No texto de substituição, `&` é o trecho casado inteiro e `\\1` o primeiro grupo `\\(…\\)`: `sed 's/[0-9]\\+/[&]/'` põe a primeira sequência de dígitos entre colchetes.",
+          "notaLabel": "Detalhe"
+        },
+        {
+          "subtitulo": "Endereços, `d` e `p`",
+          "texto": "Um endereço antes do comando escolhe **em quais linhas** ele age:",
+          "tabela": {
+            "cols": ["Comando", "Efeito"],
+            "linhas": [
+              ["`sed '3d' arq`", "apaga a linha 3"],
+              ["`sed '2,4d' arq`", "apaga as linhas 2 a 4"],
+              ["`sed '$d' arq`", "apaga a **última** linha"],
+              ["`sed '/^#/d' arq`", "apaga as linhas que começam com `#`"],
+              ["`sed -n '5p' arq`", "imprime **só** a linha 5"],
+              ["`sed -n '/erro/p' arq`", "imprime só as linhas com `erro` (como `grep`)"],
+              ["`sed '10q' arq`", "sai na linha 10 (como `head`)"],
+              ["`sed '/web/s/ativo/ON/' arq`", "substitui só nas linhas com `web`"]
+            ]
+          },
+          "aviso": "`sed '/erro/p' arq` **sem** `-n` imprime as linhas com `erro` **duas vezes** e todas as outras uma vez. O `p` quase sempre vem com `-n`."
+        },
+        {
+          "subtitulo": "Editar no lugar: `-i`",
+          "texto": "",
+          "codigo": [
+            "$ sed -i 's/parado/manutencao/' servidores.txt      # altera o arquivo",
+            "$ sed -i.bak 's/parado/manutencao/' servidores.txt  # altera e guarda servidores.txt.bak",
+            "$ sed -e 's/a/A/' -e 's/b/B/' arq                   # vários comandos com -e"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — `sed` na prática",
+      "consigna": "Use `sed` em todas as tarefas. Lembre: sem `-i`, o arquivo original não muda — o resultado vai para a tela ou para onde você redirecionar.",
+      "cenario": "Cenário: em ~, com os mesmos arquivos do Lab 1 (o terminal começa limpo).",
+      "tarefas": [
+        {
+          "enunciado": "Troque `ativo` por `ATIVO` em `servidores.txt`, gravando o resultado em `maiusculo.txt` — **sem** alterar o original.",
+          "dica": "`sed 's/…/…/'` e `>`",
+          "resposta": "sed 's/ativo/ATIVO/' servidores.txt > maiusculo.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/maiusculo.txt", "contem": "web01 ATIVO" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/servidores.txt", "contem": "web01 ativo" }
+          ]
+        },
+        {
+          "enunciado": "Grave em `db.txt` **somente** as linhas de `servidores.txt` que contêm `db`.",
+          "dica": "`-n` + `/db/p`",
+          "resposta": "sed -n '/db/p' servidores.txt > db.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/db.txt", "valor": "db01 ativo\ndb02 ativo\n" }
+          ]
+        },
+        {
+          "enunciado": "Grave `numeros.txt` **sem a primeira linha** em `resto.txt`.",
+          "dica": "endereço `1`, comando `d`",
+          "resposta": "sed '1d' numeros.txt > resto.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/resto.txt", "valor": "3\n9\n1\n3\n" }
+          ]
+        },
+        {
+          "enunciado": "Troque **todos** os `;` de `notas.csv` por `,`, gravando em `notas2.csv`.",
+          "dica": "flag `g`; o `;` precisa estar entre aspas",
+          "resposta": "sed 's/;/,/g' notas.csv > notas2.csv",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/notas2.csv", "contem": "ana,8,mat" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/notas2.csv", "naoContem": ";" }
+          ]
+        },
+        {
+          "enunciado": "Altere `servidores.txt` **no próprio arquivo**: `parado` vira `manutencao`.",
+          "dica": "`-i`",
+          "resposta": "sed -i 's/parado/manutencao/' servidores.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/servidores.txt", "contem": "web02 manutencao" }
+          ]
+        },
+        {
+          "enunciado": "Mostre na tela **só** as linhas 2 e 3 de `notas.txt`.",
+          "dica": "`-n` + intervalo `2,3p`",
+          "resposta": "sed -n '2,3p' notas.txt",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^sed\\s+-n" },
+            { "tipo": "saida", "contem": "terceira linha" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — sort, uniq e sed",
+      "consigna": "Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Ordene `tamanhos.txt` **numericamente**, do maior para o menor.",
+          "respostas": ["sort -nr tamanhos.txt", "sort -rn tamanhos.txt", "sort -n -r tamanhos.txt", "sort -r -n tamanhos.txt"],
+          "explicacao": "`-n` numérico, `-r` reverso."
+        },
+        {
+          "tarefa": "Ordene `/etc/passwd` pelo **UID** (campo 3), numericamente.",
+          "respostas": ["sort -t: -k3 -n /etc/passwd", "sort -t: -k3n /etc/passwd", "sort -n -t: -k3 /etc/passwd", "sort -t: -k3,3n /etc/passwd", "sort -t: -n -k3 /etc/passwd", "sort -t ':' -k 3 -n /etc/passwd", "sort -t: -k 3 -n /etc/passwd", "sort -t: -nk3 /etc/passwd"],
+          "explicacao": "`-t` define o separador, `-k` a chave. Sem `-t`, o separador é a transição para espaço."
+        },
+        {
+          "tarefa": "Mostre as linhas **duplicadas** de `emails.txt` (que não está ordenado), uma vez cada.",
+          "respostas": ["sort emails.txt | uniq -d"],
+          "explicacao": "Sem o `sort`, as duplicadas não-adjacentes passariam despercebidas."
+        },
+        {
+          "tarefa": "Mostre quantas vezes cada linha aparece em `acessos.txt`, das mais frequentes para as menos.",
+          "respostas": ["sort acessos.txt | uniq -c | sort -nr", "sort acessos.txt | uniq -c | sort -rn", "sort acessos.txt | uniq -c | sort -n -r"],
+          "explicacao": "O ranking clássico: ordena, conta, ordena pela contagem."
+        },
+        {
+          "tarefa": "Substitua **todas** as ocorrências de `http` por `https` em `links.txt`, alterando o próprio arquivo.",
+          "respostas": ["sed -i 's/http/https/g' links.txt", "sed -i \"s/http/https/g\" links.txt", "sed -i -e 's/http/https/g' links.txt"],
+          "explicacao": "`-i` edita no lugar, `g` troca todas as ocorrências da linha."
+        },
+        {
+          "tarefa": "Mostre `config.conf` **sem** as linhas de comentário (começando com `#`).",
+          "respostas": ["sed '/^#/d' config.conf", "sed -e '/^#/d' config.conf", "grep -v '^#' config.conf", "grep -v ^# config.conf"],
+          "explicacao": "`/^#/d` apaga as linhas que casam com a regex. `grep -v` faz o mesmo invertendo a busca."
+        },
+        {
+          "tarefa": "Imprima **apenas** a linha 10 de `dados.txt` usando `sed`.",
+          "respostas": ["sed -n '10p' dados.txt", "sed -n 10p dados.txt", "sed -n \"10p\" dados.txt", "sed '10!d' dados.txt"],
+          "explicacao": "Sem `-n`, o `sed` imprimiria o arquivo inteiro com a linha 10 em dobro."
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`od`, hashes e `split`",
+      "consigna": "Três utilitários que aparecem em uma ou duas questões cada — fáceis de garantir se você souber as opções básicas.",
+      "blocos": [
+        {
+          "subtitulo": "`od`: ver os bytes",
+          "texto": "*Octal dump*. Por padrão mostra **octal** em palavras de 2 bytes — quase ilegível. Na prática se usa `-c` ou `-x`:",
+          "codigo": [
+            "$ printf 'oi\\tA\\n' | od -c",
+            "0000000   o   i  \\t   A  \\n",
+            "0000005",
+            "$ printf 'oi\\n' | od -An -tx1   # hex, byte a byte, sem coluna de endereço",
+            " 6f 69 0a"
+          ],
+          "tabela": {
+            "cols": ["Opção", "Mostra"],
+            "linhas": [
+              ["(nenhuma)", "octal, 2 bytes por grupo"],
+              ["`-c`", "caracteres, com escapes (`\\n`, `\\t`, `\\r`)"],
+              ["`-x`", "hexadecimal"],
+              ["`-t x1`", "hex, 1 byte por grupo"],
+              ["`-A n`", "sem a coluna de endereço"]
+            ]
+          },
+          "nota": "Uso real: descobrir se um arquivo tem `\\r\\n` (Windows) — aparece como `\\r  \\n` no `od -c`.",
+          "notaLabel": "Para que serve"
+        },
+        {
+          "subtitulo": "`md5sum` e `sha256sum`",
+          "texto": "Geram o hash e também **conferem** uma lista de hashes com `-c`:",
+          "codigo": [
+            "$ sha256sum ubuntu.iso",
+            "3f1c…9a2e  ubuntu.iso",
+            "$ sha256sum ubuntu.iso > ubuntu.sha256",
+            "$ sha256sum -c ubuntu.sha256",
+            "ubuntu.iso: OK"
+          ],
+          "nota": "A família tem também `sha1sum` e `sha512sum`, com as mesmas opções. MD5 é rápido mas **não** é considerado seguro contra adulteração intencional; SHA-256 é.",
+          "notaLabel": "Também cai"
+        },
+        {
+          "subtitulo": "`split`: quebrar um arquivo em pedaços",
+          "texto": "Padrão: pedaços de **1000 linhas**, com nomes `xaa`, `xab`, `xac`…",
+          "codigo": [
+            "$ split -l 500 grande.log              # 500 linhas por pedaço: xaa, xab…",
+            "$ split -b 100M backup.tar parte_      # 100 MB cada: parte_aa, parte_ab…",
+            "$ split -d -l 500 grande.log log_      # -d: sufixos numéricos: log_00, log_01…",
+            "$ cat parte_* > backup.tar             # junta de volta"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o comando ao resultado",
+      "consigna": "Clique num comando à esquerda e depois no resultado à direita.",
+      "rotuloEsquerda": "Comando",
+      "rotuloDireita": "Resultado",
+      "pares": [
+        { "esquerda": "`bzcat arq.bz2`", "direita": "mostra o conteúdo de um arquivo bzip2" },
+        { "esquerda": "`xzcat arq.xz`", "direita": "mostra o conteúdo de um arquivo xz" },
+        { "esquerda": "`zcat arq.gz`", "direita": "mostra o conteúdo de um arquivo gzip" },
+        { "esquerda": "`od -c arq`", "direita": "os bytes do arquivo como caracteres e escapes" },
+        { "esquerda": "`sha256sum -c lista`", "direita": "confere os arquivos contra hashes salvos" },
+        { "esquerda": "`split -l 100 arq`", "direita": "pedaços de 100 linhas chamados xaa, xab…" },
+        { "esquerda": "`nl arq`", "direita": "numera as linhas não vazias" },
+        { "esquerda": "`tail -n +5 arq`", "direita": "da linha 5 até o fim" },
+        { "esquerda": "`wc -c arq`", "direita": "tamanho em bytes" }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "head ", "respostas": ["-n 5", "-5", "-n5"], "depois": " arq", "dica": "as 5 primeiras linhas" },
+        { "antes": "tail ", "respostas": ["-f"], "depois": " /var/log/syslog", "dica": "acompanha em tempo real" },
+        { "antes": "cut ", "respostas": ["-d:", "-d :", "-d ':'", "-d':'"], "depois": " -f1 /etc/passwd", "dica": "separador dois-pontos" },
+        { "antes": "cut -d, ", "respostas": ["-f2", "-f 2"], "depois": " dados.csv", "dica": "segunda coluna" },
+        { "antes": "sort ", "respostas": ["-n"], "depois": " numeros.txt", "dica": "ordem numérica" },
+        { "antes": "sort arq | uniq ", "respostas": ["-c"], "depois": "", "dica": "conta as ocorrências" },
+        { "antes": "tr ", "respostas": ["-d"], "depois": " '\\r' < win.txt", "dica": "apaga caracteres" },
+        { "antes": "tr ", "respostas": ["-s"], "depois": " ' ' < tabela.txt", "dica": "comprime repetições" },
+        { "antes": "paste ", "respostas": ["-s"], "depois": " -d, nomes.txt", "dica": "tudo numa linha só" },
+        { "antes": "sed ", "respostas": ["-i"], "depois": " 's/a/b/' arq", "dica": "altera o próprio arquivo" },
+        { "antes": "sed 's/a/b/", "respostas": ["g"], "depois": "' arq", "dica": "todas as ocorrências da linha" },
+        { "antes": "sed ", "respostas": ["-n"], "depois": " '/erro/p' log", "dica": "senão as linhas saem em dobro" },
+        { "antes": "sha256sum ", "respostas": ["-c"], "depois": " SHA256SUMS", "dica": "verifica a lista" },
+        { "antes": "od ", "respostas": ["-c"], "depois": " arq", "dica": "bytes como caracteres" },
+        { "antes": "split ", "respostas": ["-l"], "depois": " 1000 grande.log", "dica": "por número de linhas" }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.2",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta.",
+      "questoes": [
+        {
+          "pergunta": "`uniq dados.txt` não removeu as linhas repetidas. Qual é a causa mais provável?",
+          "opcoes": ["Faltou a opção `-u`", "As linhas repetidas não estavam adjacentes", "`uniq` só funciona com stdin", "O arquivo tem tabs"],
+          "resposta": 1,
+          "explicacao": "`uniq` compara cada linha só com a anterior. Use `sort dados.txt | uniq` ou `sort -u`."
+        },
+        {
+          "pergunta": "Qual comando converte `arquivo.txt` para maiúsculas?",
+          "opcoes": ["`tr a-z A-Z arquivo.txt`", "`tr a-z A-Z < arquivo.txt`", "`tr -u arquivo.txt`", "`sed 's/a-z/A-Z/' arquivo.txt`"],
+          "resposta": 1,
+          "explicacao": "`tr` não aceita nome de arquivo: só stdin. A D trocaria o texto literal `a-z`."
+        },
+        {
+          "pergunta": "Qual é o separador de campos padrão do `cut`?",
+          "opcoes": ["Espaço", "TAB", "Vírgula", "Dois-pontos"],
+          "resposta": 1,
+          "explicacao": "TAB. Por isso `cut -f2` num arquivo separado por espaços devolve a linha inteira."
+        },
+        {
+          "pergunta": "Qual comando mostra um arquivo `.xz` sem descomprimi-lo?",
+          "opcoes": ["`zcat`", "`bzcat`", "`xzcat`", "`unxz`"],
+          "resposta": 2,
+          "explicacao": "`unxz` descomprime o arquivo em disco (removendo o `.xz`). `xzcat` só imprime."
+        },
+        {
+          "pergunta": "O que faz `sed -n '/root/p' /etc/passwd`?",
+          "opcoes": ["Apaga as linhas com root", "Imprime só as linhas que contêm root", "Imprime tudo, com as linhas de root duplicadas", "Substitui root por p"],
+          "resposta": 1,
+          "explicacao": "`-n` suprime a saída automática; `p` imprime as linhas selecionadas. Sem `-n`, seria a C."
+        },
+        {
+          "pergunta": "Qual comando junta as linhas correspondentes de `a.txt` e `b.txt` separadas por TAB?",
+          "opcoes": ["`cat a.txt b.txt`", "`paste a.txt b.txt`", "`join -t a.txt b.txt`", "`cut a.txt b.txt`"],
+          "resposta": 1,
+          "explicacao": "`cat` empilha um arquivo depois do outro; `paste` junta lado a lado."
+        },
+        {
+          "pergunta": "Que nomes `split -l 1000 big.log` dá aos pedaços?",
+          "opcoes": ["`big.log.1`, `big.log.2`…", "`xaa`, `xab`…", "`big00`, `big01`…", "`part1`, `part2`…"],
+          "resposta": 1,
+          "explicacao": "Prefixo padrão `x` com sufixos alfabéticos. Passe um prefixo como último argumento para mudar; `-d` usa números."
+        },
+        {
+          "pergunta": "Qual comando mostra a linha 3 de `arq` e nada mais?",
+          "opcoes": ["`tail -n +3 arq`", "`head -n 3 arq | tail -n 1`", "`head -n 3 arq`", "`sed '3p' arq`"],
+          "resposta": 1,
+          "explicacao": "A pega da linha 3 até o fim; C pega 1 a 3; D imprime o arquivo inteiro com a linha 3 duplicada."
+        },
+        {
+          "pergunta": "Para ver se um arquivo tem terminações `\\r\\n` do Windows, qual comando revela os bytes de controle?",
+          "opcoes": ["`wc -c arq`", "`od -c arq`", "`nl arq`", "`md5sum arq`"],
+          "resposta": 1,
+          "explicacao": "`od -c` mostra `\\r` e `\\n` explicitamente. `cat -A` também mostraria (`^M$`)."
+        },
+        {
+          "pergunta": "Qual afirmação sobre `sed 's/x/y/' arq` é verdadeira?",
+          "opcoes": ["Altera `arq` e troca todas as ocorrências", "Não altera `arq` e troca a 1ª ocorrência de cada linha", "Altera `arq` e troca a 1ª ocorrência do arquivo", "Não altera `arq` e troca só a 1ª ocorrência do arquivo inteiro"],
+          "resposta": 1,
+          "explicacao": "Sem `-i` o arquivo fica intacto; sem `g`, uma troca **por linha**."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "head/tail: padrão de 10 linhas",
+        "tail -n +N",
+        "tail -f × tail -F",
+        "linha N: head | tail",
+        "wc -l / -w / -c / -m",
+        "nl × cat -n",
+        "cut: separador padrão é TAB",
+        "cut -d -f × cut -c",
+        "paste × paste -s",
+        "tr só lê stdin",
+        "tr -d / tr -s",
+        "sort -n × ordem de texto",
+        "sort -t -k",
+        "sort -o arq arq",
+        "uniq só vê adjacentes",
+        "uniq -c / -d / -u",
+        "sort | uniq -c | sort -nr",
+        "sed s///g",
+        "sed -n '…p'",
+        "sed 'Nd' / '/re/d' / '$d'",
+        "sed -i (e -i.bak)",
+        "zcat / bzcat / xzcat",
+        "od -c / od -x",
+        "md5sum × sha256sum, -c",
+        "split -l / -b, nomes xaa"
+      ]
+    }
+  ]
+}

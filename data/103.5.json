@@ -1,0 +1,866 @@
+{
+  "id": "103.5",
+  "titulo": "Create, monitor and kill processes",
+  "peso": 4,
+  "utilitarios": ["&", "bg", "fg", "jobs", "kill", "nohup", "ps", "top", "free", "uptime", "pgrep", "pkill", "killall", "watch", "screen", "tmux"],
+  "objetivos": [
+    "Rodar processos em **primeiro e segundo plano** e controlar os jobs do shell",
+    "Fazer um processo **continuar rodando depois do logout** (`nohup`, `screen`, `tmux`)",
+    "**Monitorar** processos, memória e carga do sistema",
+    "Selecionar processos e **enviar sinais** a eles"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Processos e o `ps`",
+      "consigna": "Todo comando que roda vira um processo, com um número (PID) e um pai (PPID). O `ps` tira uma **foto** da tabela de processos; o `top` mostra um **filme**.",
+      "resumo": "Os três `ps` que caem: `ps` (só os do seu terminal), `ps aux` (todos, estilo BSD, **sem traço**) e `ps -ef` (todos, estilo Unix, **com traço**).",
+      "blocos": [
+        {
+          "subtitulo": "Sem opções: só o seu terminal",
+          "texto": "",
+          "codigo": [
+            "$ ps",
+            "    PID TTY          TIME CMD",
+            "   1001 pts/0    00:00:00 bash",
+            "   1212 pts/0    00:00:00 python3",
+            "   1700 pts/0    00:00:00 ps"
+          ],
+          "nota": "O próprio `ps` aparece na lista: no instante da foto, ele é um processo como outro qualquer.",
+          "notaLabel": "Detalhe"
+        },
+        {
+          "subtitulo": "`ps aux` × `ps -ef`",
+          "texto": "As duas listam **todos** os processos. Muda o formato das colunas:",
+          "codigo": [
+            "$ ps aux",
+            "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND",
+            "root           1  0.0  0.1 167744 13056 ?        Ss   Dec13   0:02 /sbin/init",
+            "www-data     216  0.0  0.1 755100  4352 ?        S    Dec13   0:02 /usr/sbin/apache2 -k start",
+            "aluno       1290 98.7  0.1   7372  3456 pts/0    R    09:00  11:50 /bin/bash ./travado.sh",
+            "",
+            "$ ps -ef",
+            "UID          PID    PPID  C STIME TTY          TIME CMD",
+            "root           1       0  0 Dec13 ?        00:00:02 /sbin/init",
+            "aluno       1212    1001  0 08:52 pts/0    00:00:00 python3 servidor.py --porta 8000"
+          ],
+          "aviso": "`ps aux` é sintaxe BSD: **sem traço**. Já `ps -ef` é sintaxe Unix, **com traço**. `ps -aux` costuma funcionar, mas por acidente — o procps interpreta como `ps aux` e avisa. Na prova, decore as duas formas canônicas. Só `ps -ef` mostra o **PPID**."
+        },
+        {
+          "subtitulo": "A coluna STAT",
+          "texto": "",
+          "tabela": {
+            "cols": ["Letra", "Estado"],
+            "linhas": [
+              ["`R`", "*running*: rodando ou na fila da CPU"],
+              ["`S`", "*sleeping*: dormindo, esperando algo (a maioria)"],
+              ["`D`", "dormindo **sem poder ser interrompido** (esperando disco/E-S)"],
+              ["`T`", { "v": "*stopped*: parado (Ctrl+Z ou SIGSTOP)", "cor": "inf" }],
+              ["`Z`", "*zombie*: terminou, mas o pai ainda não leu o código de saída"],
+              ["`s` / `+` / `<` / `N`", "líder de sessão / primeiro plano / alta prioridade / baixa prioridade"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Filtrar e escolher colunas",
+          "texto": "",
+          "codigo": [
+            "$ ps -u aluno                     # processos de um usuário",
+            "$ ps -p 1212                      # um PID específico",
+            "$ ps -C apache2                   # pelo nome do comando",
+            "$ ps -o pid,ni,stat,cmd -p 1212   # só as colunas escolhidas",
+            "    PID  NI STAT CMD",
+            "   1212   0 S    python3 servidor.py --porta 8000",
+            "$ ps aux --sort=-%cpu | head -5   # os que mais usam CPU"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Para que serve cada comando",
+      "consigna": "Classifique cada comando pela função principal.",
+      "baldes": [
+        { "id": "ver", "rotulo": "Lista ou monitora processos" },
+        { "id": "sis", "rotulo": "Mostra memória ou carga do sistema" },
+        { "id": "sinal", "rotulo": "Envia sinais" },
+        { "id": "job", "rotulo": "Controla jobs do shell" },
+        { "id": "logout", "rotulo": "Mantém processo vivo após o logout" }
+      ],
+      "itens": [
+        { "texto": "ps", "balde": "ver", "explicacao": "foto da tabela de processos" },
+        { "texto": "top", "balde": "ver", "explicacao": "monitor interativo, atualiza sozinho" },
+        { "texto": "pgrep", "balde": "ver", "explicacao": "procura PIDs pelo nome — não envia nada" },
+        { "texto": "free", "balde": "sis", "explicacao": "memória RAM e swap" },
+        { "texto": "uptime", "balde": "sis", "explicacao": "tempo ligado e load average" },
+        { "texto": "kill", "balde": "sinal", "explicacao": "sinal para PID ou job" },
+        { "texto": "pkill", "balde": "sinal", "explicacao": "sinal por padrão de nome" },
+        { "texto": "killall", "balde": "sinal", "explicacao": "sinal pelo nome exato" },
+        { "texto": "fg", "balde": "job", "explicacao": "traz um job para o primeiro plano" },
+        { "texto": "bg", "balde": "job", "explicacao": "continua um job parado em segundo plano" },
+        { "texto": "jobs", "balde": "job", "explicacao": "lista os jobs do shell atual" },
+        { "texto": "nohup", "balde": "logout", "explicacao": "ignora o SIGHUP do logout" },
+        { "texto": "screen", "balde": "logout", "explicacao": "sessão de terminal desanexável" },
+        { "texto": "tmux", "balde": "logout", "explicacao": "multiplexador moderno, mesma ideia do screen" }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Jobs: primeiro plano, segundo plano, parado",
+      "consigna": "Job é um processo **visto pelo shell que o iniciou**. Os números de job (`%1`, `%2`) só existem naquele terminal; o PID existe no sistema todo.",
+      "resumo": "`cmd &` inicia em segundo plano. **Ctrl+Z** suspende o que está em primeiro plano. `bg` continua um job parado em segundo plano; `fg` o traz para a frente. `jobs` lista.",
+      "blocos": [
+        {
+          "subtitulo": "O ciclo completo",
+          "texto": "",
+          "codigo": [
+            "$ sleep 300 &              # & = segundo plano",
+            "[1] 1700                   # [número do job] PID",
+            "$ sleep 600                # primeiro plano: o prompt some",
+            "^Z                         # Ctrl+Z manda SIGTSTP",
+            "[2]+  Stopped                 sleep 600",
+            "$ jobs",
+            "[1]-  Running                 sleep 300 &",
+            "[2]+  Stopped                 sleep 600",
+            "$ bg %2                    # continua em segundo plano",
+            "[2]+ sleep 600 &",
+            "$ fg %1                    # traz para o primeiro plano",
+            "sleep 300",
+            "^C                         # Ctrl+C manda SIGINT: encerra"
+          ],
+          "nota": "`+` marca o job **atual** (o padrão de `fg` e `bg` sem argumento) e `-` o anterior. Ctrl+Z **não** encerra nada: o processo fica parado na memória até `fg`, `bg` ou `kill`.",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "Como se referir a um job",
+          "texto": "",
+          "tabela": {
+            "cols": ["Forma", "Significa"],
+            "linhas": [
+              ["`%1`", "job número 1"],
+              ["`%+` ou `%%` ou `%`", "o job atual"],
+              ["`%-`", "o job anterior"],
+              ["`%sleep`", "o job cujo comando **começa** com `sleep`"],
+              ["`%?600`", "o job cujo comando **contém** `600`"],
+              ["`$!`", "o **PID** do último processo posto em segundo plano"]
+            ]
+          },
+          "aviso": "`kill 1` é o PID 1 (o init!), não o job 1. Para o job, é `kill %1`. A prova oferece as duas formas como alternativas."
+        },
+        {
+          "subtitulo": "Ferramentas do próprio bash",
+          "texto": "",
+          "codigo": [
+            "$ jobs -l        # inclui o PID",
+            "$ jobs -p        # só os PIDs",
+            "$ wait           # espera todos os jobs em segundo plano terminarem",
+            "$ disown %1      # tira o job da tabela: o shell não vai mandar SIGHUP a ele"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — jobs, Ctrl+Z e o SIGHUP",
+      "consigna": "Este terminal simula processos de verdade: um `sleep 600` em primeiro plano **trava o prompt** até terminar, até você apertar **Ctrl+C** (encerra) ou **Ctrl+Z** (suspende). As tarefas são verificadas pela tabela de processos.",
+      "banner": "Shell simulado com controle de jobs — digite `help` para ver os comandos.",
+      "cenario": "Cenário: em ~. Use `jobs -l` e `ps` à vontade para ver o que está acontecendo.",
+      "tarefas": [
+        {
+          "enunciado": "Inicie `sleep 600` em **segundo plano**.",
+          "dica": "termine a linha com `&`",
+          "resposta": "sleep 600 &",
+          "verificacoes": [
+            { "tipo": "job", "padrao": "^sleep 600$", "estado": "Running" }
+          ]
+        },
+        {
+          "enunciado": "Rode `sleep 900` em **primeiro plano** e suspenda-o com o teclado.",
+          "dica": "Enter no comando, depois Ctrl+Z",
+          "resposta": "sleep 900  →  Ctrl+Z",
+          "verificacoes": [
+            { "tipo": "job", "padrao": "^sleep 900$", "estado": "Stopped" }
+          ]
+        },
+        {
+          "enunciado": "Liste os jobs **com os PIDs**.",
+          "dica": "uma opção do `jobs`",
+          "resposta": "jobs -l",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^jobs\\s+-l" },
+            { "tipo": "saida", "contem": "Stopped" }
+          ]
+        },
+        {
+          "enunciado": "Faça o `sleep 900` **continuar rodando em segundo plano**.",
+          "dica": "`bg` com o número do job dele",
+          "resposta": "bg %2",
+          "verificacoes": [
+            { "tipo": "job", "padrao": "^sleep 900$", "estado": "Running" }
+          ]
+        },
+        {
+          "enunciado": "Traga o `sleep 600` para o **primeiro plano** e encerre-o com o teclado.",
+          "dica": "`fg %1`, depois Ctrl+C",
+          "resposta": "fg %1  →  Ctrl+C",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^fg" },
+            { "tipo": "proc", "padrao": "^sleep 600$", "existe": false }
+          ]
+        },
+        {
+          "enunciado": "Inicie `sleep 1000` em segundo plano **imune ao SIGHUP**.",
+          "dica": "`nohup … &` — repare no aviso sobre o `nohup.out`",
+          "resposta": "nohup sleep 1000 &",
+          "verificacoes": [
+            { "tipo": "proc", "padrao": "^sleep 1000$", "semHup": true },
+            { "tipo": "arquivo", "caminho": "/home/aluno/nohup.out" }
+          ]
+        },
+        {
+          "enunciado": "Simule o logout: mande **SIGHUP** para os dois `sleep` restantes. Só o protegido pelo `nohup` deve sobreviver.",
+          "dica": "`kill -HUP` com os dois jobs, ou `pkill -HUP sleep`",
+          "resposta": "pkill -HUP sleep",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "(-HUP|-SIGHUP|-1\\b|-s\\s+(HUP|1))" },
+            { "tipo": "proc", "padrao": "^sleep 900$", "existe": false },
+            { "tipo": "proc", "padrao": "^sleep 1000$" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: esqueci o `&`",
+      "consigna": "Você iniciou uma cópia enorme em primeiro plano e precisa do terminal de volta **sem interromper** a cópia. Coloque os passos na ordem.",
+      "itens": [
+        "Digitar `cp -r /dados /backup` (sem `&`) e perceber que o prompt sumiu",
+        "Pressionar **Ctrl+Z**: a cópia é suspensa e o prompt volta",
+        "Ver o número do job com `jobs`",
+        "Rodar `bg %1`: a cópia continua, agora em segundo plano",
+        "Conferir com `jobs` que o estado é `Running`"
+      ],
+      "explicacao": "Ctrl+Z + `bg` é a forma de \"mandar para o segundo plano\" algo que já começou. Ctrl+C mataria a cópia."
+    },
+    {
+      "id": "s6",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Sinais: `kill`, `killall`, `pkill` e `pgrep`",
+      "consigna": "`kill` não \"mata\": ele **envia um sinal**. O padrão é o 15 (TERM), um pedido educado que o processo pode tratar — ou ignorar.",
+      "resumo": "Decore cinco: **1 HUP, 2 INT, 9 KILL, 15 TERM, 19 STOP** (e 18 CONT). SIGKILL e SIGSTOP **não podem ser capturados nem ignorados**.",
+      "blocos": [
+        {
+          "subtitulo": "Os sinais da prova",
+          "texto": "",
+          "tabela": {
+            "cols": ["Nº", "Nome", "Efeito", "Gerado por"],
+            "linhas": [
+              ["1", "`SIGHUP`", "terminal fechou; daemons usam como \"releia a configuração\"", "logout, `kill -HUP`"],
+              ["2", "`SIGINT`", "interromper", "**Ctrl+C**"],
+              ["3", "`SIGQUIT`", "sair gerando *core dump*", "Ctrl+\\"],
+              ["9", "`SIGKILL`", { "v": "morte imediata — **não pode ser ignorado**", "cor": "inf" }, "`kill -9`"],
+              ["15", "`SIGTERM`", { "v": "pedido de término — **o padrão do kill**", "cor": "ok" }, "`kill`"],
+              ["18", "`SIGCONT`", "continua um processo parado", "`fg`, `bg`"],
+              ["19", "`SIGSTOP`", "para — **não pode ser ignorado**", "`kill -STOP`"],
+              ["20", "`SIGTSTP`", "parada pedida pelo terminal (pode ser tratado)", "**Ctrl+Z**"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Três formas de escrever o mesmo sinal",
+          "texto": "",
+          "codigo": [
+            "$ kill -9 1290",
+            "$ kill -KILL 1290",
+            "$ kill -SIGKILL 1290",
+            "$ kill -s KILL 1290",
+            "$ kill -l              # lista todos os sinais",
+            " 1) SIGHUP\t 2) SIGINT\t 3) SIGQUIT\t 4) SIGILL\t 5) SIGTRAP",
+            "$ kill -l 15           # número → nome",
+            "TERM"
+          ],
+          "aviso": "Use **TERM primeiro**. O processo tem chance de fechar arquivos e apagar temporários. `kill -9` é o último recurso: o processo some sem limpar nada."
+        },
+        {
+          "subtitulo": "Selecionar por nome",
+          "texto": "",
+          "tabela": {
+            "cols": ["Comando", "Casa com", "Exemplo"],
+            "linhas": [
+              ["`pgrep padrão`", "regex no **nome**; só **lista** os PIDs", "`pgrep -l apache` → `214 apache2`…"],
+              ["`pgrep -f padrão`", "regex na **linha de comando inteira**", "`pgrep -f servidor.py`"],
+              ["`pgrep -u user nome`", "só os desse usuário", "`pgrep -u www-data apache2`"],
+              ["`pkill padrão`", "mesma seleção do `pgrep`, mas **envia sinal**", "`pkill -HUP rsyslogd`"],
+              ["`killall nome`", "nome **exato**", "`killall apache2`"]
+            ]
+          },
+          "nota": "Por padrão `pgrep`/`pkill` comparam com o **nome do processo** (15 caracteres, o que aparece em `ps -e`). Um script Python aparece como `python3`; para achar pelo nome do script, use `-f`.",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "Permissão",
+          "texto": "Usuário comum só sinaliza **os próprios** processos:",
+          "codigo": [
+            "$ kill 155",
+            "bash: kill: (155) - Operation not permitted",
+            "$ sudo kill 155"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso — sinais",
+      "consigna": "Marque V ou F em cada afirmação e depois corrija.",
+      "itens": [
+        { "frase": "`kill 1212` sem opção envia o SIGKILL.", "resposta": false, "justif": "O padrão é o **SIGTERM (15)**." },
+        { "frase": "Um processo pode instalar um tratador e ignorar o SIGTERM.", "resposta": true, "justif": "Por isso às vezes é preciso o `-9`." },
+        { "frase": "Um processo pode ignorar o SIGKILL.", "resposta": false, "justif": "SIGKILL e SIGSTOP não podem ser capturados nem ignorados." },
+        { "frase": "Ctrl+Z encerra o processo em primeiro plano.", "resposta": false, "justif": "Ctrl+Z **suspende** (SIGTSTP). Quem encerra é o Ctrl+C (SIGINT)." },
+        { "frase": "`killall` aceita parte do nome do processo, como `killall apa`.", "resposta": false, "justif": "`killall` exige o nome exato. `pkill apa` funcionaria (regex)." },
+        { "frase": "`pgrep` envia SIGTERM aos processos encontrados.", "resposta": false, "justif": "`pgrep` só lista. Quem envia é o `pkill`." },
+        { "frase": "Muitos daemons releem a configuração ao receber SIGHUP.", "resposta": true, "justif": "Ex.: `kill -HUP $(pgrep -o sshd)` ou `pkill -HUP rsyslogd`." },
+        { "frase": "`kill %2` e `kill 2` têm o mesmo efeito.", "resposta": false, "justif": "`%2` é o job 2; `2` é o PID 2." }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que aparece na tela. Assuma um shell recém-aberto, sem nenhum job.",
+      "itens": [
+        {
+          "enunciado": "Número do sinal → nome.",
+          "contexto": ["$ kill -l 9"],
+          "linhas": 1,
+          "respostas": ["KILL"],
+          "explicacao": "`kill -l N` traduz o número; sem o prefixo `SIG`."
+        },
+        {
+          "enunciado": "O que o shell imprime ao iniciar o job? (o PID será 2045)",
+          "contexto": ["$ sleep 100 &"],
+          "linhas": 1,
+          "respostas": ["[1] 2045"],
+          "explicacao": "`[número do job] PID`."
+        },
+        {
+          "enunciado": "E aqui? O `sleep` ainda está rodando.",
+          "contexto": ["$ sleep 100 &", "$ jobs"],
+          "linhas": 2,
+          "respostas": ["[1] 2045\n[1]+  Running                 sleep 100 &", "[1] 2045\n[1]+ Running sleep 100 &"],
+          "explicacao": "A primeira linha vem do `&`, a segunda do `jobs`. O `+` marca o job atual; o `&` no fim indica que está rodando em segundo plano."
+        },
+        {
+          "enunciado": "O mesmo, mas suspendendo com Ctrl+Z. Qual é a **última** linha?",
+          "contexto": ["$ sleep 100", "^Z"],
+          "linhas": 1,
+          "respostas": ["[1]+  Stopped                 sleep 100", "[1]+ Stopped sleep 100"],
+          "explicacao": "O processo vira o job 1, **parado**. Sem `&`, porque não está rodando."
+        },
+        {
+          "enunciado": "Quantas linhas `pgrep` imprime se há um apache2 do root e dois do www-data?",
+          "contexto": ["$ pgrep -u www-data apache2 | wc -l"],
+          "linhas": 1,
+          "respostas": ["2"],
+          "explicacao": "`-u` filtra pelo dono."
+        },
+        {
+          "enunciado": "O que `echo` mostra? (o PID do sleep é 2050)",
+          "contexto": ["$ sleep 50 &", "[1] 2050", "$ echo $!"],
+          "linhas": 1,
+          "respostas": ["2050"],
+          "explicacao": "`$!` é o PID do último processo em segundo plano."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — jobs e sinais",
+      "consigna": "Formato *fill-in-the-blank*. Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Rode `./backup.sh` em segundo plano.",
+          "respostas": ["./backup.sh &"],
+          "explicacao": "O `&` no fim. O shell imprime `[n] PID` e devolve o prompt."
+        },
+        {
+          "tarefa": "Continue o job **2** (que está parado) em segundo plano.",
+          "respostas": ["bg %2", "bg 2"],
+          "explicacao": "`bg` aceita o número com ou sem `%`; `kill` exige o `%`."
+        },
+        {
+          "tarefa": "Traga o job **1** para o primeiro plano.",
+          "respostas": ["fg %1", "fg 1", "%1"],
+          "explicacao": "Digitar só `%1` também funciona no bash."
+        },
+        {
+          "tarefa": "Envie SIGTERM ao **job** 3.",
+          "respostas": ["kill %3", "kill -15 %3", "kill -TERM %3", "kill -SIGTERM %3", "kill -s TERM %3"],
+          "explicacao": "Sem o `%`, seria o PID 3."
+        },
+        {
+          "tarefa": "Mate **à força** o processo de PID 4321.",
+          "respostas": ["kill -9 4321", "kill -KILL 4321", "kill -SIGKILL 4321", "kill -s KILL 4321", "kill -s 9 4321", "kill -s SIGKILL 4321"],
+          "explicacao": "SIGKILL não pode ser ignorado."
+        },
+        {
+          "tarefa": "Peça ao daemon `rsyslogd` que releia a configuração, **pelo nome**, sem matá-lo.",
+          "respostas": ["pkill -HUP rsyslogd", "pkill -1 rsyslogd", "pkill -SIGHUP rsyslogd", "killall -HUP rsyslogd", "killall -1 rsyslogd", "killall -SIGHUP rsyslogd", "pkill -s HUP rsyslogd"],
+          "explicacao": "SIGHUP é a convenção de \"reload\" dos daemons."
+        },
+        {
+          "tarefa": "Encerre **todos** os processos chamados exatamente `firefox`.",
+          "respostas": ["killall firefox", "pkill -x firefox", "pkill firefox"],
+          "explicacao": "`killall` usa o nome exato; `pkill -x` também."
+        },
+        {
+          "tarefa": "Liste os PIDs **e a linha de comando completa** dos processos cuja linha de comando contém `servidor.py`.",
+          "respostas": ["pgrep -af servidor.py", "pgrep -fa servidor.py", "pgrep -a -f servidor.py", "pgrep -f -a servidor.py"],
+          "explicacao": "`-f` procura na linha inteira; `-a` mostra a linha inteira. `-l` mostraria só o nome."
+        },
+        {
+          "tarefa": "Mostre a lista de sinais disponíveis.",
+          "respostas": ["kill -l", "kill -L"],
+          "explicacao": "`trap -l` também lista, mas não é cobrado."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Sobreviver ao logout: `nohup`, `screen`, `tmux`",
+      "consigna": "Quando você fecha o terminal (ou a conexão SSH cai), o shell manda **SIGHUP** aos jobs dele. Por padrão, SIGHUP encerra o processo. Três formas de evitar isso.",
+      "blocos": [
+        {
+          "subtitulo": "`nohup`",
+          "texto": "Roda o comando ignorando o SIGHUP. Se a saída ia para o terminal, ela vai para `nohup.out`:",
+          "codigo": [
+            "$ nohup ./relatorio.sh &",
+            "[1] 1701",
+            "nohup: ignoring input and appending output to 'nohup.out'",
+            "",
+            "$ nohup ./relatorio.sh > rel.log 2>&1 &   # saída para onde você quiser",
+            "nohup: ignoring input"
+          ],
+          "aviso": "`nohup` **não** põe o comando em segundo plano sozinho. O `&` continua necessário. E o arquivo é `nohup.out` no diretório atual (ou em `~` se não der para escrever ali)."
+        },
+        {
+          "subtitulo": "`screen` e `tmux`: sessões desanexáveis",
+          "texto": "Abrem um terminal virtual que continua vivo no servidor. Você **desanexa** (*detach*), sai, volta depois e **reanexa** (*attach*):",
+          "tabela": {
+            "cols": ["Ação", "`screen`", "`tmux`"],
+            "linhas": [
+              ["Nova sessão com nome", "`screen -S nome`", "`tmux new -s nome`"],
+              ["Nova sessão já desanexada", "`screen -dmS nome cmd`", "`tmux new -d -s nome cmd`"],
+              ["Desanexar (de dentro)", { "v": "**Ctrl+A** e depois `d`", "cor": "ok" }, { "v": "**Ctrl+B** e depois `d`", "cor": "ok" }],
+              ["Listar sessões", "`screen -ls`", "`tmux ls`"],
+              ["Reanexar", "`screen -r nome`", "`tmux attach -t nome`"],
+              ["Encerrar", "`screen -X -S nome quit`", "`tmux kill-session -t nome`"]
+            ]
+          },
+          "codigo": [
+            "$ screen -ls",
+            "There is a screen on:",
+            "\t1708.backup\t(Detached)",
+            "1 Socket in /run/screen/S-aluno.",
+            "$ tmux ls",
+            "deploy: 1 windows (created Wed Dec 16 09:17:01 2026)"
+          ],
+          "nota": "A diferença mais cobrada é a **tecla de prefixo**: Ctrl+A no screen, Ctrl+B no tmux.",
+          "notaLabel": "Decore"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe",
+      "consigna": "Clique num item à esquerda e depois no correspondente à direita.",
+      "rotuloEsquerda": "Item",
+      "rotuloDireita": "Corresponde a",
+      "pares": [
+        { "esquerda": "SIGHUP", "direita": "1" },
+        { "esquerda": "SIGINT", "direita": "2 — Ctrl+C" },
+        { "esquerda": "SIGKILL", "direita": "9" },
+        { "esquerda": "SIGTERM", "direita": "15 — padrão do kill" },
+        { "esquerda": "SIGCONT", "direita": "18" },
+        { "esquerda": "SIGSTOP", "direita": "19" },
+        { "esquerda": "SIGTSTP", "direita": "20 — Ctrl+Z" },
+        { "esquerda": "Prefixo do `tmux`", "direita": "Ctrl+B" },
+        { "esquerda": "Prefixo do `screen`", "direita": "Ctrl+A" }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Monitorar: `top`, `free`, `uptime`, `watch`",
+      "consigna": "As saídas desses comandos aparecem nas questões, e a pergunta costuma ser \"qual campo mostra X?\".",
+      "blocos": [
+        {
+          "subtitulo": "`uptime` e o load average",
+          "texto": "",
+          "codigo": [
+            "$ uptime",
+            " 09:17:01 up 3 days,  2:19,  1 user,  load average: 1.08, 1.06, 0.99",
+            "$ uptime -p",
+            "up 3 days, 2 hours, 19 minutes"
+          ],
+          "nota": "Os três números são a carga média de **1, 5 e 15 minutos**: quantos processos, em média, querem CPU (ou esperam disco). Num sistema com 4 núcleos, 4.00 é 100% de ocupação. A mesma linha abre o `top` e está em `/proc/loadavg`.",
+          "notaLabel": "Cai sempre"
+        },
+        {
+          "subtitulo": "`free`",
+          "texto": "",
+          "codigo": [
+            "$ free -h",
+            "               total        used        free      shared  buff/cache   available",
+            "Mem:           7.7Gi       1.5Gi       4.9Gi       2.5Mi       1.3Gi       5.9Gi",
+            "Swap:          2.0Gi          0B       2.0Gi"
+          ],
+          "tabela": {
+            "cols": ["Opção", "Unidade"],
+            "linhas": [
+              ["(nenhuma)", "KiB"],
+              ["`-m` / `-g`", "MiB / GiB"],
+              ["`-h`", "legível, escolhe a unidade"],
+              ["`-t`", "acrescenta a linha de total"],
+              ["`-s 5`", "repete a cada 5 segundos"]
+            ]
+          },
+          "aviso": "\"Pouco `free`\" não é problema: o Linux usa a RAM sobrando como cache de disco (`buff/cache`) e a devolve quando precisa. O número que indica memória disponível de fato é **`available`**."
+        },
+        {
+          "subtitulo": "`top`",
+          "texto": "Interativo. A tela tem o `uptime` na primeira linha, contagem de tarefas, CPU, memória e a lista ordenada por CPU:",
+          "tabela": {
+            "cols": ["Tecla", "Ação"],
+            "linhas": [
+              ["`q`", "sai"],
+              ["`k`", "envia sinal (pergunta PID e sinal)"],
+              ["`r`", "renice: muda a prioridade (103.6)"],
+              ["`M` / `P`", "ordena por memória / por CPU"],
+              ["`1`", "mostra cada CPU separada"],
+              ["`h`", "ajuda"]
+            ]
+          },
+          "codigo": [
+            "$ top -b -n 1 | head -12     # modo lote: uma tela, para scripts e pipes",
+            "$ top -u aluno               # só os processos de um usuário",
+            "$ top -p 1212                # só um PID"
+          ]
+        },
+        {
+          "subtitulo": "`watch`",
+          "texto": "Repete um comando a cada N segundos (padrão **2**), em tela cheia, até Ctrl+C:",
+          "codigo": [
+            "$ watch -n 5 free -m",
+            "Every 5.0s: free -m                          wsl-lpic: Wed Dec 16 09:17:01 2026",
+            "$ watch -d 'ps aux --sort=-%cpu | head'     # -d destaca o que mudou"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — investigar e encerrar",
+      "consigna": "Um servidor de testes esqueceu processos rodando. Investigue com `ps`, `top -b -n 1`, `pgrep` e resolva. `top` e `watch` ficam em primeiro plano: saia com `q` ou Ctrl+C.",
+      "cenario": "Cenário: em ~, terminal novo. Há um `python3 servidor.py`, um script `travado.sh` que não responde e o `cron` do root.",
+      "tarefas": [
+        {
+          "enunciado": "Descubra o PID do servidor Python **procurando pelo nome do script**.",
+          "dica": "o nome do processo é `python3`; o script está na linha de comando",
+          "resposta": "pgrep -f servidor.py",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^pgrep\\b.*-\\w*f" },
+            { "tipo": "saida", "contem": "1212" }
+          ]
+        },
+        {
+          "enunciado": "Encerre o servidor **pelo PID**, com o sinal padrão.",
+          "dica": "sem `-9`",
+          "resposta": "kill 1212",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^kill\\s+((-15|-TERM|-SIGTERM|-s\\s+(15|TERM))\\s+)?1212$" },
+            { "tipo": "proc", "padrao": "servidor\\.py", "existe": false }
+          ]
+        },
+        {
+          "enunciado": "Descubra qual processo está consumindo **mais CPU**.",
+          "dica": "`ps aux --sort=-%cpu | head` ou `top -b -n 1`",
+          "resposta": "ps aux --sort=-%cpu | head -3",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^(ps|top)\\b" },
+            { "tipo": "saida", "contem": "travado.sh" }
+          ]
+        },
+        {
+          "enunciado": "Encerre o `travado.sh`. Ele ignora o SIGTERM: tente o `kill` normal primeiro, confira com `pgrep` e use o sinal que não pode ser ignorado.",
+          "dica": "`kill 1290`, `pgrep travado`, `kill -9 1290`",
+          "resposta": "kill 1290  →  kill -9 1290",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "(-9|-KILL|-SIGKILL|-s\\s+(9|KILL))\\b" },
+            { "tipo": "proc", "padrao": "travado\\.sh", "existe": false }
+          ]
+        },
+        {
+          "enunciado": "Pare o `cron`. Ele é do root: o `kill` comum vai falhar.",
+          "dica": "descubra o PID com `pgrep cron` e use `sudo`",
+          "resposta": "sudo kill 155",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^sudo\\s+(kill|pkill|killall)" },
+            { "tipo": "proc", "padrao": "cron", "existe": false }
+          ]
+        },
+        {
+          "enunciado": "Mostre a memória **em MiB**.",
+          "dica": "uma opção do `free`",
+          "resposta": "free -m",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^free\\s+(-\\w*m|--mebi)" },
+            { "tipo": "saida", "contem": "Mem:" }
+          ]
+        },
+        {
+          "enunciado": "Mostre há quanto tempo o sistema está ligado e a carga média.",
+          "dica": "",
+          "resposta": "uptime",
+          "verificacoes": [
+            { "tipo": "saida", "contem": "load average" }
+          ]
+        },
+        {
+          "enunciado": "Crie uma sessão **tmux** já desanexada chamada `deploy`.",
+          "dica": "`-d` e `-s`",
+          "resposta": "tmux new -d -s deploy",
+          "verificacoes": [
+            { "tipo": "sessao", "tipoSessao": "tmux", "nome": "deploy" }
+          ]
+        },
+        {
+          "enunciado": "Crie uma sessão **screen** desanexada chamada `backup`, rodando `sleep 3600`. Confira com `screen -ls`.",
+          "dica": "`screen -dmS nome comando`",
+          "resposta": "screen -dmS backup sleep 3600",
+          "verificacoes": [
+            { "tipo": "sessao", "tipoSessao": "screen", "nome": "backup" },
+            { "tipo": "proc", "padrao": "^sleep 3600$" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — monitoramento e sessões",
+      "consigna": "Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Liste **todos** os processos do sistema no formato BSD, com usuário, %CPU e %MEM.",
+          "respostas": ["ps aux", "ps axu", "ps -aux"],
+          "explicacao": "Sem traço é o estilo BSD canônico."
+        },
+        {
+          "tarefa": "Liste todos os processos no formato completo Unix, **mostrando o PPID**.",
+          "respostas": ["ps -ef", "ps -fe", "ps -e -f", "ps -Af", "ps -fA"],
+          "explicacao": "`-e` todos, `-f` formato completo (UID, PID, PPID, C, STIME…)."
+        },
+        {
+          "tarefa": "Mostre os processos do usuário `www-data`.",
+          "respostas": ["ps -u www-data", "ps -U www-data", "ps U www-data", "ps -fu www-data", "ps -f -u www-data", "ps u -u www-data"],
+          "explicacao": "`-u` filtra pelo usuário efetivo."
+        },
+        {
+          "tarefa": "Mostre a memória livre e usada em formato legível (Gi, Mi).",
+          "respostas": ["free -h", "free --human"],
+          "explicacao": "Lembre de olhar `available`, não `free`."
+        },
+        {
+          "tarefa": "Rode o `top` uma única vez, em modo lote, para usar num script.",
+          "respostas": ["top -b -n 1", "top -bn1", "top -n 1 -b", "top -bn 1", "top -b -n1"],
+          "explicacao": "`-b` lote (sem interação), `-n 1` uma iteração."
+        },
+        {
+          "tarefa": "Repita `df -h` a cada **10** segundos na tela.",
+          "respostas": ["watch -n 10 df -h", "watch -n10 df -h", "watch -n 10 'df -h'", "watch --interval 10 df -h", "watch -n 10 \"df -h\""],
+          "explicacao": "Padrão de 2 segundos sem `-n`."
+        },
+        {
+          "tarefa": "Rode `./migra.sh` em segundo plano, imune ao logout, com saída e erro em `migra.log`.",
+          "respostas": ["nohup ./migra.sh > migra.log 2>&1 &", "nohup ./migra.sh &> migra.log &", "nohup ./migra.sh >migra.log 2>&1 &", "nohup ./migra.sh 1> migra.log 2>&1 &"],
+          "explicacao": "`nohup` ignora o SIGHUP; o `&` põe em segundo plano; o redirecionamento evita o `nohup.out`."
+        },
+        {
+          "tarefa": "Reanexe a sessão `screen` chamada `backup`.",
+          "respostas": ["screen -r backup", "screen -x backup", "screen -dr backup", "screen -d -r backup"],
+          "explicacao": "`-r` reanexa uma sessão desanexada; `-x` permite anexar uma que já está anexada em outro lugar."
+        },
+        {
+          "tarefa": "Liste as sessões do `tmux`.",
+          "respostas": ["tmux ls", "tmux list-sessions"],
+          "explicacao": "Sem sessões: `no server running on /tmp/tmux-1000/default`."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "./build.sh ", "respostas": ["&"], "depois": "", "dica": "segundo plano" },
+        { "antes": "", "respostas": ["bg"], "depois": " %1", "dica": "continua o job parado em segundo plano" },
+        { "antes": "", "respostas": ["fg"], "depois": " %2", "dica": "traz para o primeiro plano" },
+        { "antes": "jobs ", "respostas": ["-l"], "depois": "", "dica": "mostra os PIDs" },
+        { "antes": "kill ", "respostas": ["-9", "-KILL", "-SIGKILL"], "depois": " 4321", "dica": "não pode ser ignorado" },
+        { "antes": "kill ", "respostas": ["-l"], "depois": "", "dica": "lista os sinais" },
+        { "antes": "kill -HUP ", "respostas": ["%1"], "depois": "", "dica": "o job 1, não o PID 1" },
+        { "antes": "pgrep ", "respostas": ["-f"], "depois": " servidor.py", "dica": "procura na linha de comando inteira" },
+        { "antes": "pgrep ", "respostas": ["-u"], "depois": " aluno bash", "dica": "filtra pelo usuário" },
+        { "antes": "ps ", "respostas": ["aux", "axu"], "depois": "", "dica": "todos, estilo BSD" },
+        { "antes": "ps ", "respostas": ["-ef", "-fe"], "depois": "", "dica": "todos, com PPID" },
+        { "antes": "free ", "respostas": ["-m"], "depois": "", "dica": "em MiB" },
+        { "antes": "top ", "respostas": ["-b"], "depois": " -n 1", "dica": "modo lote" },
+        { "antes": "watch ", "respostas": ["-n"], "depois": " 5 uptime", "dica": "intervalo" },
+        { "antes": "", "respostas": ["nohup"], "depois": " ./job.sh &", "dica": "imune ao SIGHUP" },
+        { "antes": "screen ", "respostas": ["-ls", "-list"], "depois": "", "dica": "lista as sessões" },
+        { "antes": "tmux ", "respostas": ["attach", "a", "attach-session"], "depois": " -t deploy", "dica": "reanexa" }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.5",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta.",
+      "questoes": [
+        {
+          "pergunta": "Qual sinal o `kill` envia quando nenhum é especificado?",
+          "opcoes": ["SIGHUP (1)", "SIGINT (2)", "SIGKILL (9)", "SIGTERM (15)"],
+          "resposta": 3,
+          "explicacao": "TERM, que o processo pode tratar para encerrar de forma limpa."
+        },
+        {
+          "pergunta": "Um job está parado após Ctrl+Z. Qual comando o faz continuar **sem** prender o terminal?",
+          "opcoes": ["`fg`", "`bg`", "`cont`", "`nohup`"],
+          "resposta": 1,
+          "explicacao": "`fg` também o continuaria, mas em primeiro plano."
+        },
+        {
+          "pergunta": "O que os três números do load average representam?",
+          "opcoes": ["Uso de CPU, memória e disco", "Carga média de 1, 5 e 15 minutos", "Carga mínima, média e máxima", "Carga de cada um dos três primeiros núcleos"],
+          "resposta": 1,
+          "explicacao": "Aparecem em `uptime`, `top` e `/proc/loadavg`."
+        },
+        {
+          "pergunta": "Qual comando mostra o PID do processo pai (PPID)?",
+          "opcoes": ["`ps`", "`ps aux`", "`ps -ef`", "`jobs`"],
+          "resposta": 2,
+          "explicacao": "O formato completo (`-f`) inclui PPID. `ps aux` não."
+        },
+        {
+          "pergunta": "Você roda `nohup ./coleta.sh &` num diretório onde pode escrever. Onde vai a saída?",
+          "opcoes": ["Para `/dev/null`", "Para `nohup.out` no diretório atual", "Para `/var/log/nohup.log`", "Para o terminal, normalmente"],
+          "resposta": 1,
+          "explicacao": "Se não puder escrever ali, vai para `~/nohup.out`."
+        },
+        {
+          "pergunta": "Qual combinação desanexa uma sessão do `tmux` com a configuração padrão?",
+          "opcoes": ["Ctrl+A d", "Ctrl+B d", "Ctrl+D", "Ctrl+Z"],
+          "resposta": 1,
+          "explicacao": "Ctrl+A d é do `screen`. Ctrl+D encerraria o shell da sessão."
+        },
+        {
+          "pergunta": "`killall python` não encontra nada, mas há `python3` rodando. Por quê?",
+          "opcoes": ["killall não funciona com interpretadores", "killall exige o nome exato do processo", "Falta `sudo`", "killall só aceita PIDs"],
+          "resposta": 1,
+          "explicacao": "`pkill python` funcionaria, pois usa regex."
+        },
+        {
+          "pergunta": "Qual sinal **não** pode ser capturado nem ignorado?",
+          "opcoes": ["SIGTERM", "SIGHUP", "SIGINT", "SIGSTOP"],
+          "resposta": 3,
+          "explicacao": "SIGSTOP e SIGKILL são os dois que o processo não controla."
+        },
+        {
+          "pergunta": "Na saída de `free`, qual coluna indica melhor quanta memória ainda pode ser usada por novos programas?",
+          "opcoes": ["`free`", "`used`", "`available`", "`shared`"],
+          "resposta": 2,
+          "explicacao": "`available` considera o cache que o kernel libera sob demanda."
+        },
+        {
+          "pergunta": "No `ps aux`, o que significa `T` na coluna STAT?",
+          "opcoes": ["Thread", "Processo parado (stopped)", "Processo terminado", "Processo de terminal"],
+          "resposta": 1,
+          "explicacao": "Resultado de Ctrl+Z ou SIGSTOP. Zumbi é `Z`."
+        },
+        {
+          "pergunta": "Qual comando mostra a primeira tela do `top` e sai, útil num pipe?",
+          "opcoes": ["`top -n 1`", "`top -b -n 1`", "`top -q`", "`top --once`"],
+          "resposta": 1,
+          "explicacao": "Sem `-b`, o `top` tenta desenhar a interface interativa."
+        }
+      ]
+    },
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "ps × ps aux × ps -ef",
+        "aux sem traço, -ef com traço",
+        "STAT: R S D T Z",
+        "ps -u / -p / -C / -o",
+        "cmd &  →  [1] PID",
+        "Ctrl+Z (TSTP) × Ctrl+C (INT)",
+        "jobs / jobs -l",
+        "fg × bg",
+        "%1 × PID 1",
+        "%+ %- %texto",
+        "$!",
+        "1 HUP · 2 INT · 9 KILL · 15 TERM",
+        "18 CONT · 19 STOP · 20 TSTP",
+        "KILL e STOP não são ignoráveis",
+        "kill -9 = -KILL = -SIGKILL = -s KILL",
+        "kill -l",
+        "pgrep só lista",
+        "pgrep/pkill -f e -u",
+        "killall: nome exato",
+        "Operation not permitted → sudo",
+        "SIGHUP = reload nos daemons",
+        "nohup … & e nohup.out",
+        "screen: Ctrl+A d · -ls · -r",
+        "tmux: Ctrl+B d · ls · attach -t",
+        "load average 1/5/15",
+        "free: olhar available",
+        "free -m / -h",
+        "top: q k r M P",
+        "top -b -n 1",
+        "watch -n (padrão 2s)"
+      ]
+    }
+  ]
+}

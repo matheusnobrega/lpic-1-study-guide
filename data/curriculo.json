@@ -1,0 +1,225 @@
+{
+  "exame": "LPIC-1 · 101-500",
+  "versaoObjetivos": "5.0",
+  "notaCorte": "500 numa escala de 200-800",
+  "questoes": 60,
+  "duracao": "90 minutos",
+  "topicos": [
+    {
+      "num": 103,
+      "titulo": "GNU and Unix Commands",
+      "peso": 26,
+      "cor": "#00579D",
+      "objetivos": [
+        {
+          "id": "103.1",
+          "titulo": "Work on the command line",
+          "peso": 4,
+          "pronto": true,
+          "secoes": 18,
+          "utilitarios": ["bash", "echo", "env", "export", "pwd", "set", "unset", "type", "which", "man", "uname", "history", ". (source)"]
+        },
+        {
+          "id": "103.2",
+          "titulo": "Process text streams using filters",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 15,
+          "utilitarios": ["bzcat", "cat", "cut", "head", "less", "md5sum", "nl", "od", "paste", "sed", "sha256sum", "sort", "split", "tail", "tr", "uniq", "wc", "xzcat", "zcat"]
+        },
+        {
+          "id": "103.3",
+          "titulo": "Perform basic file management",
+          "peso": 4,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["cp", "find", "mkdir", "mv", "ls", "rm", "rmdir", "touch", "tar", "cpio", "dd", "file", "gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "globbing"]
+        },
+        {
+          "id": "103.4",
+          "titulo": "Use streams, pipes and redirects",
+          "peso": 4,
+          "pronto": true,
+          "secoes": 16,
+          "utilitarios": ["tee", "xargs", "<", ">", ">>", "|", "2>", "&>", "<<", "<<<"]
+        },
+        {
+          "id": "103.5",
+          "titulo": "Create, monitor and kill processes",
+          "peso": 4,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["&", "bg", "fg", "jobs", "kill", "nohup", "ps", "top", "free", "uptime", "pgrep", "pkill", "killall", "watch", "screen", "tmux"]
+        },
+        {
+          "id": "103.6",
+          "titulo": "Modify process execution priorities",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 15,
+          "utilitarios": ["nice", "ps", "renice", "top"]
+        },
+        {
+          "id": "103.7",
+          "titulo": "Search text files using regular expressions",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["grep", "egrep", "fgrep", "sed", "regex(7)"]
+        },
+        {
+          "id": "103.8",
+          "titulo": "Basic file editing",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["vi", "vim", "nano", "/", "?", "h j k l", "i", "o", "a", "c", "d", "p", "y", "dd", "yy", "ZZ", ":w!", ":q!"]
+        }
+      ]
+    },
+    {
+      "num": 104,
+      "titulo": "Devices, Linux Filesystems, FHS",
+      "peso": 14,
+      "cor": "#009688",
+      "objetivos": [
+        {
+          "id": "104.1",
+          "titulo": "Create partitions and filesystems",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 18,
+          "utilitarios": ["fdisk", "gdisk", "parted", "mkfs", "mkswap"]
+        },
+        {
+          "id": "104.2",
+          "titulo": "Maintain the integrity of filesystems",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["du", "df", "fsck", "e2fsck", "mke2fs", "tune2fs", "xfs_repair", "xfs_fsr", "xfs_db"]
+        },
+        {
+          "id": "104.3",
+          "titulo": "Control mounting and unmounting of filesystems",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 16,
+          "utilitarios": ["mount", "umount", "/etc/fstab", "blkid", "lsblk", "systemd .mount"]
+        },
+        {
+          "id": "104.5",
+          "titulo": "Manage file permissions and ownership",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["chmod", "umask", "chown", "chgrp", "suid", "sgid", "sticky bit"]
+        },
+        {
+          "id": "104.6",
+          "titulo": "Create and change hard and symbolic links",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 16,
+          "utilitarios": ["ln", "ls -l", "inode"]
+        },
+        {
+          "id": "104.7",
+          "titulo": "Find system files and place files in the correct location",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 16,
+          "utilitarios": ["find", "locate", "updatedb", "whereis", "which", "type", "/etc/updatedb.conf", "FHS 3.0"]
+        }
+      ]
+    },
+    {
+      "num": 102,
+      "titulo": "Linux Installation and Package Management",
+      "peso": 12,
+      "cor": "#4CAF50",
+      "objetivos": [
+        {
+          "id": "102.1",
+          "titulo": "Design hard disk layout",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 15,
+          "utilitarios": ["/ (root)", "/var", "/home", "/boot", "/boot/efi", "swap", "LVM", "mount points"]
+        },
+        {
+          "id": "102.2",
+          "titulo": "Install a boot manager",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 15,
+          "utilitarios": ["grub-install", "grub-mkconfig", "update-grub", "grub.cfg", "efibootmgr", "MBR vs UEFI"]
+        },
+        {
+          "id": "102.3",
+          "titulo": "Manage shared libraries",
+          "peso": 1,
+          "pronto": true,
+          "secoes": 14,
+          "utilitarios": ["ldd", "ldconfig", "/etc/ld.so.conf", "LD_LIBRARY_PATH"]
+        },
+        {
+          "id": "102.4",
+          "titulo": "Use Debian package management",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["apt-get", "apt-cache", "apt", "dpkg", "dpkg-reconfigure", "/etc/apt/sources.list"]
+        },
+        {
+          "id": "102.5",
+          "titulo": "Use RPM and YUM package management",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 17,
+          "utilitarios": ["rpm", "rpm2cpio", "/etc/yum.repos.d/", "yum", "dnf", "zypper"]
+        },
+        {
+          "id": "102.6",
+          "titulo": "Linux as a virtualization guest",
+          "peso": 1,
+          "pronto": true,
+          "secoes": 14,
+          "utilitarios": ["UUID", "machine-id", "SSH host keys", "cloud-init", "D-Bus machine id", "guest drivers"]
+        }
+      ]
+    },
+    {
+      "num": 101,
+      "titulo": "System Architecture",
+      "peso": 8,
+      "cor": "#9C27B0",
+      "objetivos": [
+        {
+          "id": "101.1",
+          "titulo": "Determine and configure hardware settings",
+          "peso": 2,
+          "pronto": true,
+          "secoes": 15,
+          "utilitarios": ["lsusb", "lspci", "lsmod", "modprobe", "rmmod", "insmod", "/sys", "/proc", "/dev", "udev", "dmesg"]
+        },
+        {
+          "id": "101.2",
+          "titulo": "Boot the system",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 16,
+          "utilitarios": ["dmesg", "journalctl", "/var/log/", "BIOS", "UEFI", "initramfs", "kernel cmdline"]
+        },
+        {
+          "id": "101.3",
+          "titulo": "Change runlevels / boot targets and shutdown or reboot",
+          "peso": 3,
+          "pronto": true,
+          "secoes": 14,
+          "utilitarios": ["systemctl", "systemd targets", "/etc/inittab", "shutdown", "init", "telinit", "wall", "acpid"]
+        }
+      ]
+    }
+  ]
+}

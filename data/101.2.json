@@ -1,0 +1,1269 @@
+{
+  "id": "101.2",
+  "titulo": "Boot the system",
+  "peso": 3,
+  "utilitarios": [
+    "dmesg",
+    "journalctl",
+    "/var/log/",
+    "BIOS",
+    "UEFI",
+    "initramfs",
+    "kernel cmdline"
+  ],
+  "objetivos": [
+    "Passar comandos ao carregador de boot e opções ao kernel no boot",
+    "Conhecer a sequência de boot desde BIOS/UEFI até o fim do boot",
+    "Entender SysVinit e systemd",
+    "Conhecer o Upstart",
+    "Verificar eventos do boot nos arquivos de log"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "A sequência de boot",
+      "consigna": "Do botão de ligar ao prompt de login passam cinco etapas. A prova cobra a **ordem**, o **papel** de cada uma e onde olhar quando algo dá errado.",
+      "resumo": "**1. Firmware** (BIOS ou UEFI): POST, acha o dispositivo de boot. **2. Carregador** (GRUB 2, systemd-boot): mostra o menu, carrega o **kernel** e o **initramfs** na memória e passa a **linha de comando do kernel**. **3. Kernel**: descompacta, detecta hardware, monta o initramfs como raiz temporária. **4. initramfs**: carrega os módulos necessários (disco, RAID, LVM, criptografia), acha e monta a **raiz real** e passa o controle. **5. init** (PID 1 — hoje o **systemd**; antes SysV init/Upstart): sobe os serviços até o alvo padrão.",
+      "blocos": [
+        {
+          "subtitulo": "Em uma linha do tempo",
+          "codigo": [
+            "ligar → firmware (POST) → GRUB (menu) → vmlinuz + initrd.img na RAM",
+            "      → kernel (\"Linux version ...\", \"Kernel command line: ...\")",
+            "      → initramfs (\"Unpacking initramfs...\", \"Run /init as init process\")",
+            "      → raiz real montada ro → \"Run /sbin/init\" → systemd (PID 1)",
+            "      → fsck, remount rw, serviços → default.target → login",
+            "",
+            "$ systemd-analyze",
+            "Startup finished in 4.512s (firmware) + 3.201s (loader) + 2.118s (kernel) + 6.704s (initrd) + 21.390s (userspace) = 37.926s",
+            "graphical.target reached after 21.355s in userspace"
+          ]
+        },
+        {
+          "subtitulo": "Arquivos em /boot",
+          "codigo": [
+            "$ ls /boot",
+            "config-6.8.0-31-generic      initrd.img-6.8.0-31-generic  vmlinuz-6.8.0-31-generic",
+            "System.map-6.8.0-31-generic  initrd.img                   vmlinuz",
+            "efi  grub"
+          ],
+          "tabela": {
+            "cols": [
+              "Arquivo",
+              "O que é"
+            ],
+            "linhas": [
+              [
+                "`vmlinuz-VERSÃO`",
+                "o **kernel** comprimido (o \"z\" de zip)"
+              ],
+              [
+                "`initrd.img-VERSÃO`",
+                "o **initramfs** (arquivo cpio comprimido)"
+              ],
+              [
+                "`System.map-VERSÃO`",
+                "tabela de símbolos do kernel"
+              ],
+              [
+                "`config-VERSÃO`",
+                "opções com que o kernel foi compilado"
+              ],
+              [
+                "`grub/grub.cfg`",
+                "menu do GRUB (gerado pelo `update-grub`)"
+              ],
+              [
+                "`efi/`",
+                "a **ESP** (partição FAT do UEFI) montada"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "BIOS × UEFI",
+      "consigna": "O firmware é o primeiro código a rodar. Os PCs usaram **BIOS** por décadas; hoje o padrão é **UEFI**, com um modo de compatibilidade (CSM/\"Legacy\") que imita a BIOS.",
+      "resumo": "**BIOS**: lê o **MBR** — os primeiros **512 bytes** do disco (446 de código do carregador \"estágio 1\", 64 da tabela de partições, 2 da assinatura `55AA`); o código é minúsculo e carrega o resto do GRUB. Tabela MBR/DOS: 4 primárias, discos até 2 TiB. **UEFI**: lê a **ESP** (EFI System Partition, **FAT32**, montada em `/boot/efi`) e executa um arquivo **`.efi`** (ex.: `\\EFI\\ubuntu\\shimx64.efi`); entradas de boot na **NVRAM** (`efibootmgr`); tabela **GPT**; **Secure Boot** (só executa binários assinados).",
+      "blocos": [
+        {
+          "subtitulo": "Como saber qual está em uso",
+          "codigo": [
+            "$ ls /sys/firmware/efi                   # existe só se bootou em modo UEFI",
+            "efivars  fw_platform_size",
+            "$ sudo dmesg | grep -i efi | head -3",
+            "[    0.000000] efi: EFI v2.7 by American Megatrends",
+            "[    0.000000] efi: ACPI=0x8b7fe000 ACPI 2.0=0x8b7fe014 SMBIOS=0x8c0f7000",
+            "[    0.000000] secureboot: Secure boot enabled",
+            "$ efibootmgr",
+            "BootCurrent: 0001",
+            "BootOrder: 0001,0000",
+            "Boot0000* Windows Boot Manager",
+            "Boot0001* ubuntu"
+          ],
+          "tabela": {
+            "cols": [
+              "",
+              "BIOS",
+              "UEFI"
+            ],
+            "linhas": [
+              [
+                "Onde está o carregador",
+                "MBR (setor 0, 446 bytes) + \"gap\"",
+                "arquivo `.efi` na ESP (FAT)"
+              ],
+              [
+                "Tabela de partições",
+                "MBR/DOS (4 primárias, 2 TiB)",
+                "GPT (128 partições, enorme)"
+              ],
+              [
+                "Configuração de boot",
+                "ordem de discos no setup",
+                "entradas na NVRAM (`efibootmgr`)"
+              ],
+              [
+                "Segurança",
+                "—",
+                "Secure Boot"
+              ],
+              [
+                "Instalar o GRUB",
+                "`grub-install /dev/sda`",
+                "`grub-install` (grava na ESP e na NVRAM)"
+              ]
+            ]
+          },
+          "aviso": "Pegadinhas: o MBR tem **512 bytes** (não 446 — 446 é só a parte do código); a ESP é **FAT** (vfat), não ext4; e `/sys/firmware/efi` ausente = boot em modo BIOS/Legacy, mesmo numa placa UEFI."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "A linha de comando do kernel",
+      "consigna": "O carregador passa ao kernel uma linha de **parâmetros**. Dá para mudá-la **uma vez** (tecla `e` no menu do GRUB) ou **permanentemente** (`/etc/default/grub` + `update-grub`). O que o kernel recebeu fica em **`/proc/cmdline`**.",
+      "resumo": "Parâmetros comuns: `root=` (raiz), `ro`/`rw` (montar a raiz só-leitura no início), `quiet` (menos mensagens), `splash` (tela gráfica), `init=/bin/bash` (outro PID 1 — recuperar senha), `single`, `1` ou `systemd.unit=rescue.target` (monousuário), `systemd.unit=emergency.target`, `nomodeset` (sem driver de vídeo KMS), `mem=`, `panic=`, `console=ttyS0`, `loglevel=`, `modprobe.blacklist=mod`. Permanente: `GRUB_CMDLINE_LINUX_DEFAULT` (só entradas normais) e `GRUB_CMDLINE_LINUX` (todas, inclusive recovery).",
+      "blocos": [
+        {
+          "subtitulo": "Ver e mudar",
+          "codigo": [
+            "$ cat /proc/cmdline",
+            "BOOT_IMAGE=/boot/vmlinuz-6.8.0-31-generic root=UUID=2d4f1b6e-8f0a-4a39-9c51-6a0e3b7d2c11 ro quiet splash vt.handoff=7",
+            "$ grep CMDLINE /etc/default/grub",
+            "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash\"",
+            "GRUB_CMDLINE_LINUX=\"\"",
+            "$ sudo sed -i 's/quiet splash//' /etc/default/grub",
+            "$ sudo update-grub                      # regera /boot/grub/grub.cfg",
+            "",
+            "# Só neste boot: no menu do GRUB, tecla e → edite a linha \"linux ...\" → Ctrl+X (ou F10)",
+            "linux /boot/vmlinuz-6.8.0-31-generic root=UUID=... ro systemd.unit=rescue.target"
+          ],
+          "aviso": "Editar `/etc/default/grub` **não basta**: sem `update-grub` (= `grub-mkconfig -o /boot/grub/grub.cfg`; no RHEL `grub2-mkconfig -o /boot/grub2/grub.cfg`) nada muda. E **não** edite o `grub.cfg` à mão: é sobrescrito."
+        },
+        {
+          "subtitulo": "Parâmetros que a prova cita",
+          "tabela": {
+            "cols": [
+              "Parâmetro",
+              "Efeito"
+            ],
+            "linhas": [
+              [
+                "`ro` / `rw`",
+                "raiz só-leitura no início (o fsck roda) / leitura-escrita"
+              ],
+              [
+                "`quiet`",
+                "suprime a maioria das mensagens do kernel no console"
+              ],
+              [
+                "`init=/bin/bash`",
+                "roda o bash como PID 1, sem senha (recuperação)"
+              ],
+              [
+                "`single`, `1`, `S`",
+                "monousuário (SysV); no systemd vira rescue.target"
+              ],
+              [
+                "`systemd.unit=rescue.target`",
+                "modo de resgate (serviços mínimos, pede senha de root)"
+              ],
+              [
+                "`systemd.unit=emergency.target`",
+                "ainda menos: só a raiz em ro"
+              ],
+              [
+                "`nomodeset`",
+                "desliga o modesetting do vídeo (tela preta no boot)"
+              ],
+              [
+                "`mem=4G`",
+                "limita a memória usada"
+              ],
+              [
+                "`console=ttyS0,115200`",
+                "console na serial"
+              ],
+              [
+                "`root=UUID=...`",
+                "onde está a raiz real"
+              ],
+              [
+                "`modprobe.blacklist=nouveau`",
+                "impede o módulo no boot"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "initramfs",
+      "consigna": "O kernel precisa montar a raiz, mas os drivers do disco (SATA, NVMe, RAID, LVM, LUKS) podem estar **em módulos que ficam na própria raiz** — o ovo e a galinha. O **initramfs** resolve: um mini-sistema em RAM com os módulos e scripts necessários para achar e montar a raiz real.",
+      "resumo": "Arquivo `/boot/initrd.img-VERSÃO` (cpio comprimido). Debian/Ubuntu: **`update-initramfs -u`** (atualiza o do kernel mais novo; `-k all` todos; `-c -k VER` cria; `-d` apaga), **`mkinitramfs -o ARQ`**, **`lsinitramfs`** (lista o conteúdo); configuração em **`/etc/initramfs-tools/`** (`modules` = módulos extras). RHEL/Fedora: **`dracut`** (`dracut -f`), `lsinitrd`. O nome **initrd** (initial RAM disk) é o mecanismo antigo, com imagem de sistema de arquivos; **initramfs** é o atual, com arquivo cpio. O nome do arquivo continua \"initrd\".",
+      "blocos": [
+        {
+          "subtitulo": "Ver e regenerar",
+          "codigo": [
+            "$ lsinitramfs /boot/initrd.img-6.8.0-31-generic | head -5",
+            ".",
+            "bin",
+            "conf",
+            "conf/arch.conf",
+            "conf/initramfs.conf",
+            "$ lsinitramfs /boot/initrd.img-6.8.0-31-generic | grep e1000e      # nada: o driver de rede não está lá",
+            "$ echo e1000e | sudo tee -a /etc/initramfs-tools/modules",
+            "$ sudo update-initramfs -u",
+            "update-initramfs: Generating /boot/initrd.img-6.8.0-31-generic",
+            "$ lsinitramfs /boot/initrd.img-6.8.0-31-generic | grep e1000e",
+            "usr/lib/modules/6.8.0-31-generic/kernel/drivers/net/ethernet/intel/e1000e/e1000e.ko"
+          ],
+          "nota": "Quando regenerar: depois de mexer em `/etc/initramfs-tools/`, `/etc/crypttab`, configuração de LVM/RAID, ou trocar o disco da raiz para outro controlador. Instalar um kernel novo já gera o initramfs dele. Sintoma de initramfs errado: o boot para num prompt **`(initramfs)`** do BusyBox dizendo que não achou a raiz (*ALERT! UUID=... does not exist*)."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "Mensagens de boot: dmesg, journalctl e /var/log",
+      "consigna": "O kernel guarda suas mensagens num **buffer circular** (ring buffer) lido pelo **`dmesg`**. O **systemd-journald** coleta essas mensagens **e** as de todos os serviços, com índice por boot, unidade e prioridade. O **rsyslog** (quando instalado) grava cópias em texto em **`/var/log/`**.",
+      "resumo": "`dmesg` (`-T` horário, `-H` legível, `--level=err`) · **`journalctl -b`** (boot atual), **`-b -1`** (anterior), **`--list-boots`**, **`-k`** (só kernel = dmesg do boot), **`-p err`** (prioridade e mais graves), **`-u UNIDADE`**, `-n 20`, `-f` (seguir), `-r` (inverso), `--since \"1 hour ago\"`, `-x` (explicações), `-e` (fim). O journal só guarda boots anteriores se for **persistente** (`/var/log/journal/` existe; `Storage=persistent` em `/etc/systemd/journald.conf`); senão fica em `/run/log/journal` e some no reboot. Arquivos texto: `/var/log/syslog` (Debian) ou `/var/log/messages` (RHEL), `kern.log`, `auth.log`/`secure`, `boot.log`, `dmesg`.",
+      "blocos": [
+        {
+          "subtitulo": "Investigando um boot que falhou",
+          "codigo": [
+            "$ journalctl --list-boots",
+            " -2 0a1b2c3d4e5f60718293a4b5c6d7e8f9 Sun 2026-12-13 09:23:00 -03—Sun 2026-12-20 09:23:00 -03",
+            " -1 c41f87a20b9e4d1a8e3f5b6c7d8e9f01 Mon 2026-12-21 06:23:00 -03—Mon 2026-12-21 07:03:00 -03",
+            "  0 7e2a9d4b1c3f4e5a9b8c7d6e5f4a3b2c Tue 2026-12-22 06:23:00 -03—Tue 2026-12-22 09:23:00 -03",
+            "$ journalctl -b -1 -p err",
+            "Dec 21 06:24:39 srv01 systemd[1]: Timed out waiting for device /dev/disk/by-uuid/8b1e4c2a-5d3f-4e7a-9c60-1f2a3b4c5d6f.",
+            "Dec 21 06:24:39 srv01 systemd[1]: Dependency failed for /dados.",
+            "Dec 21 06:24:39 srv01 systemd[1]: Dependency failed for Local File Systems.",
+            "$ journalctl -b -u NetworkManager -p warning",
+            "Dec 22 06:23:11 srv01 NetworkManager[802]: <warn>  ... device (eno2): carrier: link connected, but no DHCP offer",
+            "$ journalctl -k -n 2                     # = dmesg do boot atual",
+            "Dec 22 06:23:07 srv01 kernel: Run /sbin/init as init process",
+            "Dec 22 06:23:09 srv01 kernel: EXT4-fs (sdb1): mounted filesystem 8b1e4c2a-... r/w with ordered data mode."
+          ],
+          "tabela": {
+            "cols": [
+              "Prioridade",
+              "Nº"
+            ],
+            "linhas": [
+              [
+                "emerg",
+                "0"
+              ],
+              [
+                "alert",
+                "1"
+              ],
+              [
+                "crit",
+                "2"
+              ],
+              [
+                "err",
+                "3"
+              ],
+              [
+                "warning",
+                "4"
+              ],
+              [
+                "notice",
+                "5"
+              ],
+              [
+                "info",
+                "6"
+              ],
+              [
+                "debug",
+                "7"
+              ]
+            ]
+          },
+          "nota": "`-p err` mostra **err e tudo mais grave** (0–3). Faixa: `-p warning..err`."
+        },
+        {
+          "subtitulo": "dmesg e /var/log",
+          "codigo": [
+            "$ dmesg",
+            "dmesg: read kernel buffer failed: Operation not permitted     # Ubuntu: kernel.dmesg_restrict=1",
+            "$ sudo dmesg | grep -i 'command line'",
+            "[    0.280000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-31-generic root=UUID=... ro quiet splash vt.handoff=7",
+            "$ ls /var/log",
+            "apt  auth.log  boot.log  dmesg  installer  journal  kern.log  syslog  syslog.1  wtmp",
+            "$ sudo grep fstab /var/log/syslog.1",
+            "Dec 21 06:49:39 srv01 sudo: root : TTY=tty1 ; PWD=/root ; USER=root ; COMMAND=/usr/bin/nano /etc/fstab"
+          ],
+          "aviso": "O buffer do `dmesg` é finito e só contém o **boot atual**: para o boot anterior, `journalctl -k -b -1` (journal persistente) ou `/var/log/kern.log.1`. Os nomes mudam entre distribuições: **`/var/log/messages`** (RHEL) × **`/var/log/syslog`** (Debian/Ubuntu)."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Leia a saída",
+      "consigna": "Responda com base no que está mostrado.",
+      "itens": [
+        {
+          "enunciado": "A raiz é montada como só-leitura no início? (o parâmetro)",
+          "contexto": [
+            "BOOT_IMAGE=/boot/vmlinuz-6.8.0-31-generic root=UUID=2d4f... ro quiet splash"
+          ],
+          "linhas": "$ cat /proc/cmdline",
+          "respostas": [
+            "ro"
+          ],
+          "explicacao": "Depois do fsck o systemd remonta rw."
+        },
+        {
+          "enunciado": "Qual etapa do boot foi a mais longa?",
+          "contexto": [
+            "Startup finished in 4.512s (firmware) + 3.201s (loader) + 2.118s (kernel) + 6.704s (initrd) + 21.390s (userspace) = 37.926s"
+          ],
+          "linhas": "$ systemd-analyze",
+          "respostas": [
+            "userspace",
+            "espaço de usuário",
+            "serviços"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Qual serviço mais atrasou o boot?",
+          "contexto": [
+            " 16.113s NetworkManager-wait-online.service",
+            "  3.882s snapd.seeded.service"
+          ],
+          "linhas": "$ systemd-analyze blame",
+          "respostas": [
+            "NetworkManager-wait-online.service",
+            "NetworkManager-wait-online"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "O sistema bootou em BIOS ou UEFI?",
+          "contexto": [
+            "efivars  fw_platform_size"
+          ],
+          "linhas": "$ ls /sys/firmware/efi",
+          "respostas": [
+            "UEFI",
+            "uefi"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Que ponto de montagem falhou no boot anterior?",
+          "contexto": [
+            "Dec 21 06:24:39 srv01 systemd[1]: Dependency failed for /dados."
+          ],
+          "linhas": "$ journalctl -b -1 -p err",
+          "respostas": [
+            "/dados"
+          ],
+          "explicacao": ""
+        },
+        {
+          "enunciado": "Em que prompt o boot parou?",
+          "contexto": [
+            "ALERT!  UUID=2d4f1b6e-... does not exist.  Dropping to a shell!",
+            "BusyBox v1.30.1 (Ubuntu 1:1.30.1-7ubuntu3) built-in shell (ash)",
+            "(initramfs)"
+          ],
+          "linhas": "(console)",
+          "respostas": [
+            "(initramfs)",
+            "initramfs"
+          ],
+          "explicacao": "O initramfs não achou a raiz."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — o servidor que reiniciou mal",
+      "consigna": "Servidor Ubuntu 22.04 (`srv01`). Ontem ele não subiu sozinho; alguém corrigiu algo pelo console e reiniciou. Hoje o boot funcionou, mas ficou lento. Investigue os dois boots, depois deixe as mensagens do kernel visíveis no console e inclua o driver de rede no initramfs. Mudanças exigem `sudo`.",
+      "banner": "Shell simulado — `journalctl` (`-b [N] --list-boots -k -p -u -n -r -e -f -g --since --until -o`), `dmesg` (root), `systemd-analyze` (`time blame critical-chain`), `/proc/cmdline`, `/sys/firmware/efi`, `efibootmgr`, `/etc/default/grub` + `update-grub`, `lsinitramfs`, `update-initramfs`, `mkinitramfs`, `/var/log`.",
+      "cenario": "Cenário: pós-incidente.",
+      "ambiente": "101.2",
+      "tarefas": [
+        {
+          "enunciado": "Veja com que parâmetros o kernel atual foi iniciado.",
+          "resposta": "cat /proc/cmdline",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "ro quiet splash"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "/proc/cmdline|dmesg|journalctl"
+            }
+          ]
+        },
+        {
+          "enunciado": "O servidor bootou em modo UEFI ou BIOS? Prove pelo `/sys`.",
+          "resposta": "ls /sys/firmware/efi",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "efivars"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "/sys/firmware/efi"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste os boots que o journal conhece.",
+          "resposta": "journalctl --list-boots",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "c41f87a20b9e4d1a8e3f5b6c7d8e9f01"
+            }
+          ]
+        },
+        {
+          "enunciado": "Mostre **só os erros** (err e mais graves) do boot **anterior**.",
+          "resposta": "journalctl -b -1 -p err",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Dependency failed for /dados"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "journalctl.*(-b\\s*-1|--boot=-1|-b\\s+c41f)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Ontem alguém editou um arquivo pelo console de emergência. Descubra qual, procurando `COMMAND=` nos logs de texto do dia anterior em `/var/log`.",
+          "dica": "o syslog de ontem já foi rotacionado para `syslog.1`; só o grupo adm lê",
+          "resposta": "sudo grep COMMAND= /var/log/syslog.1",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "COMMAND=/usr/bin/nano /etc/fstab"
+            }
+          ]
+        },
+        {
+          "enunciado": "Agora o boot atual: veja nas mensagens do kernel a linha de comando recebida (com o `dmesg`).",
+          "resposta": "sudo dmesg | grep -i 'command line'",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Kernel command line:"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "dmesg|journalctl\\s+(-k|--dmesg)"
+            }
+          ]
+        },
+        {
+          "enunciado": "Quanto tempo levou o boot de hoje e qual serviço mais atrasou?",
+          "resposta": "systemd-analyze  →  systemd-analyze blame",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "= 37.926s"
+            },
+            {
+              "tipo": "saida",
+              "contem": "NetworkManager-wait-online.service"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja os avisos (warning ou pior) da unidade **NetworkManager** no boot atual.",
+          "resposta": "journalctl -b -u NetworkManager -p warning",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "no DHCP offer"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "journalctl.*-u\\s*NetworkManager"
+            }
+          ]
+        },
+        {
+          "enunciado": "Para os próximos boots mostrarem as mensagens do kernel no console, tire `quiet splash` dos parâmetros **permanentes** e regenere a configuração do GRUB.",
+          "resposta": "sudo sed -i 's/quiet splash//' /etc/default/grub  →  sudo update-grub",
+          "verificacoes": [
+            {
+              "tipo": "arquivo",
+              "caminho": "/etc/default/grub",
+              "naoContem": "quiet splash"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/boot/grub/grub.cfg",
+              "naoContem": "quiet splash"
+            }
+          ]
+        },
+        {
+          "enunciado": "Inclua o driver de rede `e1000e` no initramfs do kernel atual e confirme com `lsinitramfs`.",
+          "dica": "a lista fica em `/etc/initramfs-tools/modules`",
+          "resposta": "echo e1000e | sudo tee -a /etc/initramfs-tools/modules  →  sudo update-initramfs -u  →  lsinitramfs /boot/initrd.img-6.8.0-31-generic | grep e1000e",
+          "verificacoes": [
+            {
+              "tipo": "initrd",
+              "kernel": "6.8.0-31-generic",
+              "contem": "e1000e",
+              "recente": true
+            },
+            {
+              "tipo": "saida",
+              "contem": "e1000e.ko"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "O MBR ocupa os primeiros 512 bytes do disco.",
+          "resposta": true,
+          "justif": "446 de código + 64 de tabela + 2 de assinatura."
+        },
+        {
+          "frase": "A ESP de um sistema UEFI é normalmente formatada em ext4.",
+          "resposta": false,
+          "justif": "FAT32 (vfat)."
+        },
+        {
+          "frase": "O initramfs é carregado na memória pelo carregador de boot, junto com o kernel.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "`/proc/cmdline` mostra os parâmetros com que o kernel atual foi iniciado.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "Editar `/etc/default/grub` muda o boot imediatamente, sem outro comando.",
+          "resposta": false,
+          "justif": "Precisa de `update-grub`/`grub-mkconfig`."
+        },
+        {
+          "frase": "`journalctl -b -1` mostra as mensagens do boot anterior.",
+          "resposta": true,
+          "justif": "Se o journal for persistente."
+        },
+        {
+          "frase": "`journalctl -p err` mostra apenas mensagens de prioridade err, sem as mais graves.",
+          "resposta": false,
+          "justif": "err e tudo mais grave (0–3)."
+        },
+        {
+          "frase": "O `dmesg` mostra mensagens do kernel de boots anteriores.",
+          "resposta": false,
+          "justif": "Só o buffer do boot atual."
+        },
+        {
+          "frase": "O parâmetro `init=/bin/bash` faz o kernel executar o bash como PID 1.",
+          "resposta": true,
+          "justif": ""
+        },
+        {
+          "frase": "No Debian, o initramfs é regenerado com `update-initramfs -u`.",
+          "resposta": true,
+          "justif": "RHEL: dracut -f."
+        },
+        {
+          "frase": "O systemd é carregado antes do initramfs.",
+          "resposta": false,
+          "justif": "Firmware → carregador → kernel → initramfs → init."
+        },
+        {
+          "frase": "Em sistemas Red Hat, o log geral em texto costuma ser `/var/log/messages`.",
+          "resposta": true,
+          "justif": "Debian: syslog."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "associacao",
+      "competencia": "conceito",
+      "titulo": "Etapa → o que faz",
+      "consigna": "Ligue cada item à sua função no boot.",
+      "rotuloEsquerda": "Item",
+      "rotuloDireita": "Função",
+      "pares": [
+        {
+          "esquerda": "firmware (BIOS/UEFI)",
+          "direita": "testa o hardware e acha o carregador"
+        },
+        {
+          "esquerda": "MBR",
+          "direita": "512 bytes iniciais do disco com o estágio 1 do carregador"
+        },
+        {
+          "esquerda": "ESP",
+          "direita": "partição FAT com os arquivos .efi"
+        },
+        {
+          "esquerda": "GRUB",
+          "direita": "mostra o menu e carrega kernel e initramfs"
+        },
+        {
+          "esquerda": "vmlinuz",
+          "direita": "a imagem comprimida do kernel"
+        },
+        {
+          "esquerda": "initramfs",
+          "direita": "sistema temporário em RAM que monta a raiz real"
+        },
+        {
+          "esquerda": "systemd",
+          "direita": "o init (PID 1) que sobe os serviços"
+        },
+        {
+          "esquerda": "/proc/cmdline",
+          "direita": "parâmetros recebidos pelo kernel"
+        },
+        {
+          "esquerda": "dmesg",
+          "direita": "buffer de mensagens do kernel"
+        },
+        {
+          "esquerda": "journalctl",
+          "direita": "consulta o journal do systemd"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "classificar",
+      "competencia": "prova",
+      "titulo": "BIOS ou UEFI?",
+      "consigna": "Classifique cada característica.",
+      "baldes": [
+        {
+          "id": "bios",
+          "rotulo": "BIOS (legado)"
+        },
+        {
+          "id": "uefi",
+          "rotulo": "UEFI"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "lê o setor 0 (MBR)",
+          "balde": "bios",
+          "explicacao": ""
+        },
+        {
+          "texto": "executa um arquivo .efi",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "ESP em FAT32",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "Secure Boot",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "entradas de boot na NVRAM",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "446 bytes para o código do carregador",
+          "balde": "bios",
+          "explicacao": ""
+        },
+        {
+          "texto": "efibootmgr",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "/sys/firmware/efi existe",
+          "balde": "uefi",
+          "explicacao": ""
+        },
+        {
+          "texto": "POST + INT 13h",
+          "balde": "bios",
+          "explicacao": ""
+        },
+        {
+          "texto": "normalmente com GPT",
+          "balde": "uefi",
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ordenar",
+      "competencia": "conceito",
+      "titulo": "Ordene a sequência de boot",
+      "consigna": "Ponha as etapas na ordem em que acontecem.",
+      "itens": [
+        "Firmware faz o POST e escolhe o dispositivo de boot",
+        "O carregador (GRUB) mostra o menu",
+        "O GRUB carrega o kernel e o initramfs na memória",
+        "O kernel inicializa e detecta o hardware",
+        "O initramfs carrega módulos e monta a raiz real",
+        "O kernel executa /sbin/init (systemd, PID 1)",
+        "O systemd ativa as unidades até o alvo padrão"
+      ],
+      "explicacao": "Firmware → carregador → kernel → initramfs → init → serviços."
+    },
+    {
+      "id": "s12",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "cat /proc/",
+          "respostas": [
+            "cmdline"
+          ],
+          "depois": "",
+          "dica": "parâmetros do kernel"
+        },
+        {
+          "antes": "journalctl ",
+          "respostas": [
+            "-b -1",
+            "-b-1",
+            "--boot=-1",
+            "--boot -1"
+          ],
+          "depois": "",
+          "dica": "boot anterior"
+        },
+        {
+          "antes": "journalctl ",
+          "respostas": [
+            "--list-boots"
+          ],
+          "depois": "",
+          "dica": "boots registrados"
+        },
+        {
+          "antes": "journalctl -b ",
+          "respostas": [
+            "-p err",
+            "-p 3",
+            "--priority=err",
+            "-perr"
+          ],
+          "depois": "",
+          "dica": "só erros"
+        },
+        {
+          "antes": "journalctl ",
+          "respostas": [
+            "-k",
+            "--dmesg"
+          ],
+          "depois": "",
+          "dica": "só o kernel"
+        },
+        {
+          "antes": "journalctl ",
+          "respostas": [
+            "-u"
+          ],
+          "depois": " ssh.service",
+          "dica": "uma unidade"
+        },
+        {
+          "antes": "journalctl ",
+          "respostas": [
+            "-f",
+            "--follow"
+          ],
+          "depois": "",
+          "dica": "acompanhar ao vivo"
+        },
+        {
+          "antes": "sudo dmesg ",
+          "respostas": [
+            "-T"
+          ],
+          "depois": "",
+          "dica": "horário legível"
+        },
+        {
+          "antes": "systemd-analyze ",
+          "respostas": [
+            "blame"
+          ],
+          "depois": "",
+          "dica": "tempo por unidade"
+        },
+        {
+          "antes": "sudo update-initramfs ",
+          "respostas": [
+            "-u"
+          ],
+          "depois": "",
+          "dica": "atualizar"
+        },
+        {
+          "antes": "sudo update-initramfs -u -k ",
+          "respostas": [
+            "all"
+          ],
+          "depois": "",
+          "dica": "todos os kernels"
+        },
+        {
+          "antes": "",
+          "respostas": [
+            "lsinitramfs"
+          ],
+          "depois": " /boot/initrd.img-6.8.0-31-generic",
+          "dica": "listar o conteúdo"
+        },
+        {
+          "antes": "GRUB_CMDLINE_LINUX_DEFAULT=\"",
+          "respostas": [
+            "quiet splash"
+          ],
+          "depois": "\"",
+          "dica": "o padrão do Ubuntu"
+        },
+        {
+          "antes": "sudo ",
+          "respostas": [
+            "update-grub"
+          ],
+          "depois": "",
+          "dica": "regerar o grub.cfg (Debian)"
+        },
+        {
+          "antes": "linux /boot/vmlinuz root=/dev/sda2 ro ",
+          "respostas": [
+            "init=/bin/bash"
+          ],
+          "depois": "",
+          "dica": "bash como PID 1"
+        },
+        {
+          "antes": "ls /sys/firmware/",
+          "respostas": [
+            "efi"
+          ],
+          "depois": "",
+          "dica": "existe só em boot UEFI"
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo (com `sudo` quando precisar de root).",
+      "itens": [
+        {
+          "tarefa": "Mostre os parâmetros com que o kernel atual foi iniciado.",
+          "respostas": [
+            "cat /proc/cmdline"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as mensagens do kernel com horário legível.",
+          "respostas": [
+            "sudo dmesg -T",
+            "dmesg -T",
+            "journalctl -k",
+            "sudo journalctl -k"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre todas as mensagens do journal do boot atual.",
+          "respostas": [
+            "journalctl -b",
+            "journalctl -b 0",
+            "journalctl --boot",
+            "journalctl -b0"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as mensagens do boot anterior.",
+          "respostas": [
+            "journalctl -b -1",
+            "journalctl -b-1",
+            "journalctl --boot=-1",
+            "journalctl --boot -1"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Liste os boots registrados no journal.",
+          "respostas": [
+            "journalctl --list-boots"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre só as mensagens de erro (ou mais graves) do boot atual.",
+          "respostas": [
+            "journalctl -b -p err",
+            "journalctl -p err -b",
+            "journalctl -b -p 3",
+            "journalctl -p 3 -b",
+            "journalctl -b -p3",
+            "journalctl -p3 -b"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as mensagens do serviço `ssh` desde o boot atual.",
+          "respostas": [
+            "journalctl -b -u ssh",
+            "journalctl -u ssh -b",
+            "journalctl -b -u ssh.service",
+            "journalctl -u ssh.service -b"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Acompanhe o journal em tempo real.",
+          "respostas": [
+            "journalctl -f",
+            "journalctl --follow",
+            "sudo journalctl -f"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre quanto tempo o boot levou em cada etapa.",
+          "respostas": [
+            "systemd-analyze",
+            "systemd-analyze time"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Regenere o initramfs do kernel mais recente (Debian/Ubuntu).",
+          "respostas": [
+            "sudo update-initramfs -u",
+            "update-initramfs -u"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Regenere o initramfs de todos os kernels instalados.",
+          "respostas": [
+            "sudo update-initramfs -u -k all",
+            "update-initramfs -u -k all",
+            "sudo update-initramfs -k all -u"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Regenere a configuração do GRUB depois de mudar `/etc/default/grub` (Debian).",
+          "respostas": [
+            "sudo update-grub",
+            "sudo grub-mkconfig -o /boot/grub/grub.cfg",
+            "update-grub"
+          ],
+          "explicacao": ""
+        },
+        {
+          "tarefa": "Mostre as entradas de boot UEFI gravadas na NVRAM.",
+          "respostas": [
+            "efibootmgr",
+            "sudo efibootmgr",
+            "efibootmgr -v",
+            "sudo efibootmgr -v"
+          ],
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 101.2",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual é a ordem correta do boot?",
+          "opcoes": [
+            "kernel → firmware → GRUB → init",
+            "firmware → carregador → kernel → initramfs → init",
+            "firmware → init → kernel → GRUB",
+            "GRUB → firmware → kernel → init"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Onde ver os parâmetros que o kernel recebeu no boot atual?",
+          "opcoes": [
+            "/etc/default/grub",
+            "/proc/cmdline",
+            "/boot/grub/grub.cfg",
+            "/sys/kernel/cmdline"
+          ],
+          "resposta": 1,
+          "explicacao": "Os outros são configuração, não o que foi usado."
+        },
+        {
+          "pergunta": "Qual o tamanho do MBR?",
+          "opcoes": [
+            "446 bytes",
+            "512 bytes",
+            "1 KiB",
+            "64 bytes"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual sistema de arquivos é usado na EFI System Partition?",
+          "opcoes": [
+            "ext4",
+            "FAT32 (vfat)",
+            "xfs",
+            "NTFS"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando mostra as mensagens do boot anterior?",
+          "opcoes": [
+            "dmesg -1",
+            "journalctl -b -1",
+            "journalctl --previous",
+            "last -b"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Para que serve o initramfs?",
+          "opcoes": [
+            "guardar logs do boot",
+            "fornecer os módulos e scripts necessários para montar a raiz real",
+            "substituir o GRUB",
+            "armazenar o kernel"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual parâmetro do kernel inicia o bash no lugar do init?",
+          "opcoes": [
+            "single",
+            "init=/bin/bash",
+            "rescue",
+            "shell=1"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando lista as mensagens do buffer do kernel?",
+          "opcoes": [
+            "dmesg",
+            "kmsg",
+            "lsmod",
+            "klog"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Após alterar GRUB_CMDLINE_LINUX em /etc/default/grub no Debian, o que é preciso?",
+          "opcoes": [
+            "reiniciar o serviço grub",
+            "executar update-grub",
+            "editar grub.cfg manualmente",
+            "executar grub-install"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual opção do journalctl limita a saída a uma unidade do systemd?",
+          "opcoes": [
+            "-p",
+            "-u",
+            "-k",
+            "-b"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Em que arquivo um Red Hat grava normalmente as mensagens gerais do syslog?",
+          "opcoes": [
+            "/var/log/syslog",
+            "/var/log/messages",
+            "/var/log/kern",
+            "/var/log/system.log"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Como saber se o sistema bootou em modo UEFI?",
+          "opcoes": [
+            "existe /sys/firmware/efi",
+            "existe /boot/grub",
+            "lsblk mostra sda1",
+            "/proc/cmdline contém ro"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Qual comando regenera o initramfs em sistemas Red Hat/Fedora?",
+          "opcoes": [
+            "update-initramfs -u",
+            "dracut -f",
+            "mkinitrd-update",
+            "grub2-mkconfig"
+          ],
+          "resposta": 1,
+          "explicacao": ""
+        },
+        {
+          "pergunta": "Que parâmetro do kernel leva o systemd ao modo de resgate?",
+          "opcoes": [
+            "systemd.unit=rescue.target",
+            "init=rescue",
+            "runlevel=0",
+            "mode=rescue"
+          ],
+          "resposta": 0,
+          "explicacao": ""
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "Descreva as etapas do boot, do firmware ao login.",
+        "Diferenças entre BIOS e UEFI.",
+        "Para que serve o initramfs e quando regenerá-lo?",
+        "Como investigar por que o boot de ontem falhou?"
+      ],
+      "minPalavras": 80,
+      "gabarito": [
+        "Firmware (POST) → carregador (GRUB) carrega kernel + initramfs e passa a cmdline → kernel inicializa → initramfs monta a raiz real → init/systemd (PID 1) sobe as unidades até o alvo.",
+        "BIOS lê o MBR (512 bytes) e usa tabela MBR; UEFI executa um .efi da ESP (FAT32), guarda entradas na NVRAM (efibootmgr), usa GPT e tem Secure Boot.",
+        "Mini-sistema em RAM com módulos/scripts para achar e montar a raiz (disco, RAID, LVM, LUKS). Regenerar (update-initramfs -u, dracut -f) ao mudar esses itens ou /etc/initramfs-tools.",
+        "journalctl --list-boots, journalctl -b -1 -p err, -u da unidade suspeita; /var/log/syslog.1 ou messages; dmesg/journalctl -k para o kernel."
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "ordem do boot",
+        "BIOS × UEFI",
+        "MBR = 512 bytes",
+        "ESP em FAT32",
+        "efibootmgr",
+        "/sys/firmware/efi",
+        "vmlinuz / initrd.img / System.map",
+        "initramfs: para quê",
+        "update-initramfs -u / -k all",
+        "lsinitramfs / dracut",
+        "/proc/cmdline",
+        "GRUB_CMDLINE_LINUX × _DEFAULT",
+        "update-grub",
+        "tecla e no GRUB",
+        "init=/bin/bash",
+        "single / rescue.target / emergency.target",
+        "ro / quiet / nomodeset",
+        "dmesg (só boot atual)",
+        "journalctl -b / -b -1 / --list-boots",
+        "-p err inclui os mais graves",
+        "-k / -u / -f",
+        "journal persistente",
+        "/var/log/messages × syslog",
+        "systemd-analyze blame"
+      ]
+    }
+  ]
+}

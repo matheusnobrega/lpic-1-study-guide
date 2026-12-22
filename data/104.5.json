@@ -1,0 +1,1467 @@
+{
+  "id": "104.5",
+  "titulo": "Manage file permissions and ownership",
+  "peso": 3,
+  "utilitarios": [
+    "chmod",
+    "umask",
+    "chown",
+    "chgrp",
+    "suid",
+    "sgid",
+    "sticky bit"
+  ],
+  "objetivos": [
+    "Gerenciar **permissões de acesso** em arquivos comuns, especiais e diretórios",
+    "Usar os modos de acesso **SUID, SGID e sticky bit** para manter a segurança",
+    "Saber alterar a **máscara de criação** de arquivos (umask)",
+    "Usar o campo de **grupo** para dar acesso a membros de um grupo"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Lendo o ls -l",
+      "consigna": "Tudo neste objetivo começa na primeira coluna do `ls -l`. Leia-a de olhos fechados e metade das questões se resolve sozinha.",
+      "resumo": "Dez caracteres: **tipo** + três trios **rwx** para **dono (u)**, **grupo (g)** e **outros (o)**. O kernel usa **só o primeiro trio que se aplica** a você: se você é o dono, valem os bits do dono — mesmo que \"outros\" tenham mais.",
+      "blocos": [
+        {
+          "subtitulo": "Anatomia de uma linha",
+          "codigo": [
+            "$ ls -l",
+            "-rw-r--r-- 1 aluno aluno   37 Dec 22 10:08 deploy.sh",
+            "drwxr-xr-x 2 aluno aluno 4096 Dec 22 10:08 publico",
+            "-rw-r--r-- 1 aluno aluno   32 Dec 22 10:08 relatorio.txt",
+            "",
+            "-  rw-  r--  r--   1   aluno  aluno  32  Dec 22 10:08  relatorio.txt",
+            "│  └u┘  └g┘  └o┘   │   dono   grupo  tamanho  mtime     nome",
+            "└ tipo             └ número de links"
+          ],
+          "tabela": {
+            "cols": [
+              "1º caractere",
+              "Tipo"
+            ],
+            "linhas": [
+              [
+                "`-`",
+                "arquivo comum"
+              ],
+              [
+                "`d`",
+                "diretório"
+              ],
+              [
+                "`l`",
+                "link simbólico"
+              ],
+              [
+                "`c` / `b`",
+                "dispositivo de caractere / de bloco (`/dev`)"
+              ],
+              [
+                "`p`",
+                "pipe nomeado (FIFO)"
+              ],
+              [
+                "`s`",
+                "socket"
+              ]
+            ]
+          }
+        },
+        {
+          "subtitulo": "r, w e x não significam a mesma coisa em diretório",
+          "tabela": {
+            "cols": [
+              "Bit",
+              "Em arquivo",
+              "Em diretório"
+            ],
+            "linhas": [
+              [
+                "`r` (4)",
+                "ler o conteúdo",
+                "**listar** os nomes (`ls`)"
+              ],
+              [
+                "`w` (2)",
+                "alterar o conteúdo",
+                "**criar, apagar e renomear** entradas (com `x` junto)"
+              ],
+              [
+                "`x` (1)",
+                "executar",
+                "**entrar/atravessar** (`cd`, acessar arquivos lá dentro)"
+              ]
+            ]
+          },
+          "aviso": "Apagar um arquivo depende do **`w` do diretório**, não do arquivo. Um arquivo `-r--r--r--` num diretório seu pode ser apagado (o `rm` só pergunta antes: *remove write-protected regular file?*).",
+          "codigo": [
+            "$ chmod o-r publico          # outros: sem r, mas ainda com x",
+            "$ ls -ld publico",
+            "drwxr-x--x 2 aluno aluno 4096 Dec 22 10:08 publico",
+            "# outro usuário: \"ls publico\" → Permission denied,",
+            "#               \"cat publico/cardapio.txt\" → funciona (sabendo o nome)"
+          ]
+        },
+        {
+          "subtitulo": "Quem é você para este arquivo?",
+          "texto": "O kernel testa **na ordem**: você é o dono? Usa o trio **u** e para. Senão, pertence ao grupo do arquivo? Usa o trio **g** e para. Senão, **o**. Não existe \"soma\" dos trios.",
+          "codigo": [
+            "----rw-rw- 1 aluno dev 10 Dec 22 10:08 estranho.txt",
+            "# aluno (o dono) NÃO consegue ler — o trio do dono é ---,",
+            "# embora o grupo e os outros possam. Pegadinha clássica."
+          ],
+          "nota": "O **root** ignora `r` e `w`. Para executar, ele precisa de pelo menos **um** `x` em algum trio."
+        },
+        {
+          "subtitulo": "Ver os números: stat",
+          "texto": "O `stat` mostra o modo em octal e simbólico, dono e grupo com UID/GID:",
+          "codigo": [
+            "$ stat segredo.txt",
+            "  File: segredo.txt",
+            "  Size: 23        \tBlocks: 8          IO Block: 4096   regular file",
+            "Device: 802h/2050d\tInode: 141482      Links: 1",
+            "Access: (0600/-rw-------)  Uid: ( 1000/   aluno)   Gid: ( 1000/   aluno)",
+            "…",
+            "$ stat -c '%a %A %U:%G' relatorio.txt",
+            "644 -rw-r--r-- aluno:aluno"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "vf",
+      "competencia": "prova",
+      "titulo": "Verdadeiro ou falso — leitura de permissões",
+      "consigna": "Decida antes de abrir a justificativa.",
+      "itens": [
+        {
+          "frase": "Com `-rw-r--r--`, qualquer usuário pode ler o arquivo.",
+          "resposta": true,
+          "justif": "O trio de outros é `r--`."
+        },
+        {
+          "frase": "Para apagar um arquivo, é preciso ter permissão `w` sobre o próprio arquivo.",
+          "resposta": false,
+          "justif": "É preciso `w` (e `x`) no **diretório** que o contém."
+        },
+        {
+          "frase": "Um diretório com `r` mas sem `x` permite listar os nomes, mas não entrar nele nem abrir os arquivos.",
+          "resposta": true,
+          "justif": "`x` em diretório é \"atravessar\". Só `r` dá os nomes (com erros ao tentar ver detalhes)."
+        },
+        {
+          "frase": "Se o dono tem `---` e os outros têm `rw-`, o dono consegue ler o arquivo porque também é \"um outro\".",
+          "resposta": false,
+          "justif": "Vale só o **primeiro** trio que se aplica: para o dono, o trio u."
+        },
+        {
+          "frase": "O primeiro caractere `d` em `drwxr-xr-x` indica um diretório.",
+          "resposta": true,
+          "justif": "`-` arquivo, `d` diretório, `l` link, `c`/`b` dispositivos, `p` FIFO, `s` socket."
+        },
+        {
+          "frase": "O root consegue executar um arquivo `-rw-r--r--`.",
+          "resposta": false,
+          "justif": "Root ignora r/w, mas precisa de pelo menos um `x` para executar."
+        },
+        {
+          "frase": "O número logo depois das permissões no `ls -l` é a quantidade de links (hard links) do arquivo.",
+          "resposta": true,
+          "justif": "Para diretórios, 2 + o número de subdiretórios."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "chmod: octal e simbólico",
+      "consigna": "As duas notações caem na prova — e a prova adora pedir a conversão de uma para a outra.",
+      "resumo": "**Octal**: r=4, w=2, x=1, somados por trio — `chmod 640 arq` = `rw-r-----`. **Simbólico**: `[ugoa][+-=][rwxXst]`, cláusulas separadas por vírgula — `chmod u+x,go-w arq`. Só o **dono** (ou root) muda as permissões.",
+      "blocos": [
+        {
+          "subtitulo": "Octal",
+          "tabela": {
+            "cols": [
+              "Octal",
+              "Trio",
+              "Octal",
+              "Trio"
+            ],
+            "linhas": [
+              [
+                "7",
+                "rwx",
+                "3",
+                "-wx"
+              ],
+              [
+                "6",
+                "rw-",
+                "2",
+                "-w-"
+              ],
+              [
+                "5",
+                "r-x",
+                "1",
+                "--x"
+              ],
+              [
+                "4",
+                "r--",
+                "0",
+                "---"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ chmod 755 script.sh      # rwxr-xr-x",
+            "$ chmod 600 segredo.txt    # rw-------",
+            "$ chmod 0644 a.txt         # o 4º dígito à esquerda são os bits especiais (0 = nenhum)",
+            "$ chmod -R 750 projeto/    # recursivo"
+          ],
+          "nota": "O modo octal **substitui tudo**. `chmod 7 arq` é `chmod 007` — `------rwx`. Dígito a menos se completa à **esquerda**."
+        },
+        {
+          "subtitulo": "Simbólico",
+          "tabela": {
+            "cols": [
+              "Parte",
+              "Valores"
+            ],
+            "linhas": [
+              [
+                "quem",
+                "`u` dono · `g` grupo · `o` outros · `a` todos"
+              ],
+              [
+                "operador",
+                "`+` acrescenta · `-` tira · `=` define exatamente (zera o resto daquele trio)"
+              ],
+              [
+                "permissão",
+                "`r w x` · `X` (x só em diretório ou se alguém já tem x) · `s` SUID/SGID · `t` sticky"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ chmod u+x deploy.sh             # só o dono ganha x",
+            "$ chmod g+w,o-r relatorio.txt     # várias cláusulas: vírgula, SEM espaço",
+            "$ chmod go= segredo.txt           # grupo e outros: nada",
+            "$ chmod a=r leia.txt              # r--r--r--",
+            "$ chmod -R u+rwX,go+rX site/      # X: x nos diretórios, não nos .html",
+            "$ chmod -v g+w relatorio.txt",
+            "mode of 'relatorio.txt' changed from 0644 (rw-r--r--) to 0664 (rw-rw-r--)"
+          ]
+        },
+        {
+          "subtitulo": "Pegadinha: chmod +w sem \"quem\"",
+          "texto": "Sem `u`, `g`, `o` ou `a`, o efeito é o de `a` — **mas os bits bloqueados pela umask não são alterados**. Com a umask 0022, `chmod +w` dá escrita só ao dono; `chmod a+w` dá a todos.",
+          "codigo": [
+            "$ umask",
+            "0022",
+            "$ chmod +w arq.txt    ;  stat -c %a arq.txt",
+            "644                  # o w de g e o foi barrado pela umask",
+            "$ chmod a+w arq.txt   ;  stat -c %a arq.txt",
+            "666"
+          ]
+        },
+        {
+          "subtitulo": "Erros que a prova mostra",
+          "codigo": [
+            "$ chmod 8 arq",
+            "chmod: invalid mode: '8'",
+            "Try 'chmod --help' for more information.",
+            "$ chmod 644 /etc/passwd          # aluno não é o dono",
+            "chmod: changing permissions of '/etc/passwd': Operation not permitted"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "pratica",
+      "titulo": "Qual fica a permissão?",
+      "consigna": "Escreva a primeira coluna do `ls -l` (10 caracteres) depois do comando.",
+      "itens": [
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "arq.txt era -rw-r--r--"
+          ],
+          "linhas": "$ chmod 750 arq.txt",
+          "respostas": [
+            "-rwxr-x---"
+          ],
+          "explicacao": "7=rwx, 5=r-x, 0=---."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "arq.txt era -rw-r--r--"
+          ],
+          "linhas": "$ chmod u+x,g+w,o-r arq.txt",
+          "respostas": [
+            "-rwxrw----"
+          ],
+          "explicacao": "Dono ganha x, grupo ganha w, outros perdem r."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "dir era drwxr-xr-x"
+          ],
+          "linhas": "$ chmod go= dir",
+          "respostas": [
+            "drwx------"
+          ],
+          "explicacao": "`=` sem permissões zera o trio."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "arq.sh era -rwxr-xr-x"
+          ],
+          "linhas": "$ chmod u+s arq.sh",
+          "respostas": [
+            "-rwsr-xr-x"
+          ],
+          "explicacao": "SUID com x do dono: `s` minúsculo na posição do x."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "arq.txt era -rw-r--r--"
+          ],
+          "linhas": "$ chmod 4644 arq.txt",
+          "respostas": [
+            "-rwSr--r--"
+          ],
+          "explicacao": "SUID **sem** x do dono: `S` maiúsculo — bit ligado, mas inútil."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "comp era drwxrwxrwx"
+          ],
+          "linhas": "$ chmod +t comp",
+          "respostas": [
+            "drwxrwxrwt"
+          ],
+          "explicacao": "Sticky aparece no x de outros: `t` (ou `T` se outros não têm x)."
+        },
+        {
+          "enunciado": "Primeira coluna depois do comando:",
+          "contexto": [
+            "equipe era drwxr-xr-x"
+          ],
+          "linhas": "$ chmod 2770 equipe",
+          "respostas": [
+            "drwxrws---"
+          ],
+          "explicacao": "2 = SGID: `s` no x do grupo."
+        },
+        {
+          "enunciado": "Saída do comando:",
+          "contexto": [
+            "relatorio.txt é -rw-r--r--"
+          ],
+          "linhas": "$ chmod -v 640 relatorio.txt",
+          "respostas": [
+            "mode of 'relatorio.txt' changed from 0644 (rw-r--r--) to 0640 (rw-r-----)"
+          ],
+          "explicacao": "`-v` relata cada mudança em octal (4 dígitos) e simbólico."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "755"
+          ],
+          "depois": " script.sh",
+          "dica": "rwxr-xr-x em octal"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "640"
+          ],
+          "depois": " notas.txt",
+          "dica": "rw-r----- em octal"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "u+x"
+          ],
+          "depois": " deploy.sh",
+          "dica": "só o dono ganha execução (simbólico)"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "go-w",
+            "og-w"
+          ],
+          "depois": " dados.csv",
+          "dica": "grupo e outros perdem escrita"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "-R"
+          ],
+          "depois": " 750 projeto/",
+          "dica": "recursivo"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "u+s",
+            "4755"
+          ],
+          "depois": " /usr/local/bin/backup",
+          "dica": "SUID (o binário é rwxr-xr-x)"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "g+s",
+            "2775"
+          ],
+          "depois": " /srv/equipe",
+          "dica": "novos arquivos herdam o grupo (dir rwxrwxr-x)"
+        },
+        {
+          "antes": "chmod ",
+          "respostas": [
+            "+t",
+            "o+t",
+            "1777"
+          ],
+          "depois": " /var/tmp/compartilhado",
+          "dica": "só o dono apaga o que é seu (dir rwxrwxrwx)"
+        },
+        {
+          "antes": "umask ",
+          "respostas": [
+            "027",
+            "0027"
+          ],
+          "depois": "",
+          "dica": "arquivos rw-r-----, diretórios rwxr-x---"
+        },
+        {
+          "antes": "chown ",
+          "respostas": [
+            "maria:dev",
+            "maria.dev"
+          ],
+          "depois": " plano.txt",
+          "dica": "dono maria, grupo dev"
+        },
+        {
+          "antes": "chown ",
+          "respostas": [
+            ":dev",
+            ".dev"
+          ],
+          "depois": " plano.txt",
+          "dica": "só o grupo, com chown"
+        },
+        {
+          "antes": "find / -perm ",
+          "respostas": [
+            "-4000",
+            "-u+s",
+            "-u=s"
+          ],
+          "depois": " -type f",
+          "dica": "todos os arquivos com SUID"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — chmod e umask",
+      "consigna": "Em `~/perm` há `deploy.sh` (um script sem permissão de execução), `relatorio.txt`, `segredo.txt` (legível por todos!) e o diretório `publico`. Você é o usuário **aluno**, dono de tudo ali.",
+      "banner": "Shell simulado com permissões de verdade: dono, grupo, rwx, umask, `ls -l`, `stat`, `chmod`.",
+      "cenario": "Cenário: arrumar as permissões de uma pasta de trabalho.",
+      "ambiente": "104.5",
+      "tarefas": [
+        {
+          "enunciado": "Entre em `~/perm` e liste o conteúdo em **formato longo**.",
+          "resposta": "cd ~/perm  →  ls -l",
+          "verificacoes": [
+            {
+              "tipo": "cwd",
+              "valor": "/home/aluno/perm"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^ls\\s+(.*\\s)?-[a-zA-Z]*l"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente rodar `./deploy.sh`. Depois dê permissão de execução **só ao dono** (notação simbólica) e rode de novo.",
+          "resposta": "./deploy.sh  →  chmod u+x deploy.sh  →  ./deploy.sh",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/deploy.sh",
+              "valor": "744"
+            },
+            {
+              "tipo": "saida",
+              "contem": "deploy concluído"
+            }
+          ]
+        },
+        {
+          "enunciado": "Deixe `segredo.txt` legível e gravável **só pelo dono**, em notação **octal**.",
+          "resposta": "chmod 600 segredo.txt",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/segredo.txt",
+              "valor": "600"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "chmod\\s+(-\\S+\\s+)*0?600\\s"
+            }
+          ]
+        },
+        {
+          "enunciado": "Permita que o **grupo** também altere `relatorio.txt`, em notação **simbólica**.",
+          "resposta": "chmod g+w relatorio.txt",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/relatorio.txt",
+              "valor": "664"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "chmod\\s+(-\\S+\\s+)*[ugoa]*[-+=]"
+            }
+          ]
+        },
+        {
+          "enunciado": "No diretório `publico`, os **outros** devem conseguir **entrar** e abrir arquivos pelo nome, mas **não listar** o conteúdo.",
+          "dica": "em diretório: r = listar, x = atravessar",
+          "resposta": "chmod o-r publico",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/publico",
+              "valor": "751"
+            }
+          ]
+        },
+        {
+          "enunciado": "Confira o modo de `segredo.txt` em **octal** com o `stat`.",
+          "resposta": "stat -c %a segredo.txt",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "^stat\\b.*segredo"
+            },
+            {
+              "tipo": "saida",
+              "contem": "600"
+            }
+          ]
+        },
+        {
+          "enunciado": "Veja a umask atual e troque-a para que arquivos novos nasçam `rw-r-----` e diretórios `rwxr-x---`.",
+          "resposta": "umask  →  umask 027",
+          "verificacoes": [
+            {
+              "tipo": "umask",
+              "valor": "0027"
+            }
+          ]
+        },
+        {
+          "enunciado": "Crie o arquivo `rascunho.txt` e o diretório `antigos` e confira as permissões com que nasceram.",
+          "resposta": "touch rascunho.txt  →  mkdir antigos  →  ls -l",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/rascunho.txt",
+              "valor": "640"
+            },
+            {
+              "tipo": "modo",
+              "caminho": "/home/aluno/perm/antigos",
+              "valor": "750"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "umask: o que NÃO vem de fábrica",
+      "consigna": "A umask é uma máscara de bits que **tira** permissões de tudo o que o processo cria. Ela não dá permissão a ninguém.",
+      "resumo": "Base: **666** para arquivos, **777** para diretórios. Resultado = base **com os bits da umask desligados**. umask **022** → arquivos **644**, diretórios **755**. umask **027** → **640** / **750**. Arquivo novo **nunca** nasce executável.",
+      "blocos": [
+        {
+          "subtitulo": "O cálculo",
+          "tabela": {
+            "cols": [
+              "umask",
+              "Arquivo (666)",
+              "Diretório (777)",
+              "Uso típico"
+            ],
+            "linhas": [
+              [
+                "`0022`",
+                "644 `rw-r--r--`",
+                "755 `rwxr-xr-x`",
+                "padrão do root e de muitas distros"
+              ],
+              [
+                "`0002`",
+                "664 `rw-rw-r--`",
+                "775 `rwxrwxr-x`",
+                "usuários com grupo próprio (Debian/Ubuntu)"
+              ],
+              [
+                "`0027`",
+                "640 `rw-r-----`",
+                "750 `rwxr-x---`",
+                "servidores: outros não veem nada"
+              ],
+              [
+                "`0077`",
+                "600 `rw-------`",
+                "700 `rwx------`",
+                "máximo sigilo"
+              ],
+              [
+                "`0033`",
+                "644 `rw-r--r--`",
+                "744 `rwxr--r--`",
+                "**não** dá 633: é máscara, não subtração"
+              ]
+            ]
+          },
+          "aviso": "\"666 − umask\" só funciona quando nenhum dígito da umask tem o bit 1 (x). Com umask 033, 666 − 033 = 633 (errado!). O certo é desligar bits: o arquivo fica **644**."
+        },
+        {
+          "subtitulo": "Ver e mudar",
+          "codigo": [
+            "$ umask",
+            "0022",
+            "$ umask -S                     # simbólico: o que FICA permitido",
+            "u=rwx,g=rx,o=rx",
+            "$ umask 027",
+            "$ umask u=rwx,g=rx,o=          # o mesmo, em simbólico",
+            "$ touch novo.txt ; mkdir novo.d ; ls -ld novo.txt novo.d",
+            "drwxr-x--- 2 aluno aluno 4096 Dec 22 10:20 novo.d",
+            "-rw-r----- 1 aluno aluno    0 Dec 22 10:20 novo.txt",
+            "$ umask 999",
+            "bash: umask: 999: octal number out of range"
+          ]
+        },
+        {
+          "subtitulo": "Onde ela mora",
+          "texto": "`umask` é um **builtin** do shell e vale para o processo e seus filhos. Para ficar permanente: `~/.bashrc` / `~/.profile` (um usuário), `/etc/profile` ou `/etc/login.defs` (`UMASK`, usado pelo `pam_umask`) para todos.",
+          "nota": "A umask só age na **criação**. Arquivos que já existem não mudam; e o `chmod` não é afetado por ela (a não ser na pegadinha do `chmod +w` sem \"quem\")."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "umask → permissão de um arquivo novo",
+      "consigna": "Ligue cada umask à permissão com que um **arquivo** (não diretório) é criado.",
+      "rotuloEsquerda": "umask",
+      "rotuloDireita": "Arquivo novo",
+      "pares": [
+        {
+          "esquerda": "0022",
+          "direita": "rw-r--r-- (644)"
+        },
+        {
+          "esquerda": "0002",
+          "direita": "rw-rw-r-- (664)"
+        },
+        {
+          "esquerda": "0027",
+          "direita": "rw-r----- (640)"
+        },
+        {
+          "esquerda": "0077",
+          "direita": "rw------- (600)"
+        },
+        {
+          "esquerda": "0007",
+          "direita": "rw-rw---- (660)"
+        },
+        {
+          "esquerda": "0000",
+          "direita": "rw-rw-rw- (666)"
+        },
+        {
+          "esquerda": "0004",
+          "direita": "rw-rw--w- (662)"
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "sintaxe",
+      "titulo": "chown e chgrp: trocando dono e grupo",
+      "consigna": "Trocar o **dono** é privilégio do root. Trocar o **grupo** o dono pode — mas só para um grupo do qual ele faz parte.",
+      "resumo": "**`chown dono[:grupo] arq`** — formas `maria`, `maria:dev`, `maria.dev` (antiga), `:dev` (só grupo), `maria:` (grupo de login da maria). **`chgrp grupo arq`**. Ambos com `-R`. Trocar dono/grupo de um executável **apaga o SUID/SGID**.",
+      "blocos": [
+        {
+          "subtitulo": "As formas do chown",
+          "tabela": {
+            "cols": [
+              "Comando",
+              "Dono",
+              "Grupo"
+            ],
+            "linhas": [
+              [
+                "`chown maria plano.txt`",
+                "maria",
+                "não muda"
+              ],
+              [
+                "`chown maria:dev plano.txt`",
+                "maria",
+                "dev"
+              ],
+              [
+                "`chown maria.dev plano.txt`",
+                "maria",
+                "dev (sintaxe antiga, ainda aceita)"
+              ],
+              [
+                "`chown :dev plano.txt`",
+                "não muda",
+                "dev (= `chgrp dev`)"
+              ],
+              [
+                "`chown maria: plano.txt`",
+                "maria",
+                "o grupo de login da maria"
+              ],
+              [
+                "`chown -R maria:dev /srv/site`",
+                "tudo abaixo",
+                "tudo abaixo"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ chown maria plano.txt",
+            "chown: changing ownership of 'plano.txt': Operation not permitted",
+            "$ sudo chown maria:dev plano.txt",
+            "$ chown fulano plano.txt",
+            "chown: invalid user: 'fulano'",
+            "$ chgrp joao relatorio.txt        # aluno não é do grupo joao",
+            "chgrp: changing group of 'relatorio.txt': Operation not permitted",
+            "$ chgrp dev relatorio.txt         # aluno é do grupo dev: pode"
+          ],
+          "aviso": "Usuário comum **não doa** arquivos: `chown` para outro dono sempre exige root (senão ele burlaria cotas de disco)."
+        },
+        {
+          "subtitulo": "Quem sou eu, de quais grupos",
+          "codigo": [
+            "$ id",
+            "uid=1000(aluno) gid=1000(aluno) groups=1000(aluno),27(sudo),1100(dev)",
+            "$ groups maria",
+            "maria : maria dev",
+            "$ id -un ; id -gn",
+            "aluno",
+            "aluno"
+          ],
+          "nota": "O grupo **primário** (gid) é o que um arquivo novo recebe. `newgrp dev` abre um shell com outro grupo primário; um diretório com **SGID** faz o mesmo de forma automática (próxima ficha)."
+        },
+        {
+          "subtitulo": "chown apaga o SUID",
+          "texto": "Por segurança, o kernel **desliga SUID e SGID** de um executável quando o dono ou o grupo muda — mesmo que quem mude seja o root. Por isso a ordem certa é **chown primeiro, chmod depois**.",
+          "codigo": [
+            "$ chmod 4755 backup ; ls -l backup",
+            "-rwsr-xr-x 1 aluno aluno 37 Dec 22 10:31 backup",
+            "$ sudo chown root backup ; ls -l backup",
+            "-rwxr-xr-x 1 root aluno 37 Dec 22 10:31 backup      # o s sumiu"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "SUID, SGID e sticky bit",
+      "consigna": "Os três bits especiais ocupam o 4º dígito do octal (à esquerda) e aparecem no lugar do `x` de cada trio.",
+      "resumo": "**SUID (4)**: o programa roda com o UID do **dono** (`passwd`). **SGID (2)**: em arquivo, roda com o GID do grupo; em **diretório**, arquivos novos **herdam o grupo** do diretório. **Sticky (1)**: em diretório, só o **dono do arquivo** (ou do diretório, ou root) apaga (`/tmp`).",
+      "blocos": [
+        {
+          "subtitulo": "Os três, lado a lado",
+          "tabela": {
+            "cols": [
+              "Bit",
+              "Octal",
+              "Simbólico",
+              "Aparece em",
+              "Exemplo real"
+            ],
+            "linhas": [
+              [
+                "SUID",
+                "4000",
+                "`u+s`",
+                "x do dono: `rws` / `rwS`",
+                "`/usr/bin/passwd`, `/usr/bin/su`"
+              ],
+              [
+                "SGID",
+                "2000",
+                "`g+s`",
+                "x do grupo: `r-s` / `r-S`",
+                "`/usr/bin/wall` (grupo tty), diretórios de equipe"
+              ],
+              [
+                "sticky",
+                "1000",
+                "`+t` / `o+t`",
+                "x dos outros: `t` / `T`",
+                "`/tmp`, `/var/tmp`"
+              ]
+            ]
+          },
+          "codigo": [
+            "$ ls -l /usr/bin/passwd /usr/bin/wall",
+            "-rwsr-xr-x 1 root root 59976 Feb  6  2024 /usr/bin/passwd",
+            "-rwxr-sr-x 1 root tty  35048 Feb  6  2024 /usr/bin/wall",
+            "$ ls -ld /tmp",
+            "drwxrwxrwt 2 root root 4096 Dec 22 08:00 /tmp"
+          ],
+          "aviso": "**Maiúscula** (`S`, `T`) = bit especial ligado **sem** o `x` por baixo. Em `-rwSr--r--` o SUID não serve para nada."
+        },
+        {
+          "subtitulo": "SUID: por que o passwd precisa dele",
+          "texto": "O `passwd` grava em `/etc/shadow`, que é `-rw-r----- root shadow`. Um usuário comum não poderia — mas como o binário é SUID root, **o processo roda como root** enquanto dura. É também por isso que SUID é a primeira coisa que um auditor procura:",
+          "codigo": [
+            "$ find / -perm -4000 -type f 2>/dev/null      # todos com SUID",
+            "/usr/bin/passwd",
+            "/usr/bin/su",
+            "$ find / -perm /6000 -type f 2>/dev/null      # SUID OU SGID",
+            "$ find / -perm -u+s                            # o mesmo que -4000"
+          ],
+          "nota": "`-perm 4000` (sem sinal) = modo **exatamente** 4000. `-perm -4000` = **todos** esses bits ligados. `-perm /6000` = **qualquer** um deles. O Linux **ignora SUID em scripts** (só vale em binários), e a opção de montagem `nosuid` (104.3) o desliga num volume inteiro.",
+          "notaLabel": "find -perm"
+        },
+        {
+          "subtitulo": "SGID em diretório: a pasta da equipe",
+          "texto": "Sem SGID, cada um cria arquivos com o **próprio** grupo primário e os colegas não conseguem editá-los. Com SGID, tudo herda o grupo do diretório — e subdiretórios herdam o próprio SGID:",
+          "codigo": [
+            "$ sudo chgrp dev /srv/equipe",
+            "$ sudo chmod 2770 /srv/equipe        # ou: chmod g+s",
+            "$ touch /srv/equipe/plano.txt ; mkdir /srv/equipe/sub",
+            "$ ls -l /srv/equipe",
+            "-rw-r--r-- 1 aluno dev    0 Dec 22 10:40 plano.txt      # grupo dev, não aluno",
+            "drwxr-sr-x 2 aluno dev 4096 Dec 22 10:40 sub            # herdou o s"
+          ]
+        },
+        {
+          "subtitulo": "Sticky: todos escrevem, cada um apaga o seu",
+          "texto": "Em `/tmp` todo mundo tem `w` — sem o sticky, qualquer um apagaria os arquivos dos outros.",
+          "codigo": [
+            "$ ls -l /tmp/rascunho-maria.txt",
+            "-rw-r--r-- 1 maria maria 33 Dec 22 09:12 /tmp/rascunho-maria.txt",
+            "$ rm /tmp/rascunho-maria.txt",
+            "rm: cannot remove '/tmp/rascunho-maria.txt': Operation not permitted"
+          ],
+          "nota": "Hoje o sticky em **arquivos** não tem efeito no Linux; só importa em diretórios."
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Qual bit especial?",
+      "consigna": "Classifique cada descrição pelo bit que ela descreve.",
+      "baldes": [
+        {
+          "id": "suid",
+          "rotulo": "SUID (4000)"
+        },
+        {
+          "id": "sgid",
+          "rotulo": "SGID (2000)"
+        },
+        {
+          "id": "sticky",
+          "rotulo": "sticky (1000)"
+        }
+      ],
+      "itens": [
+        {
+          "texto": "o programa roda com os privilégios do dono do arquivo",
+          "balde": "suid",
+          "explicacao": "é o que permite o passwd gravar em /etc/shadow"
+        },
+        {
+          "texto": "-rwsr-xr-x",
+          "balde": "suid",
+          "explicacao": "s no x do dono"
+        },
+        {
+          "texto": "chmod u+s",
+          "balde": "suid",
+          "explicacao": "s no trio u"
+        },
+        {
+          "texto": "arquivos criados no diretório herdam o grupo dele",
+          "balde": "sgid",
+          "explicacao": "SGID em diretório"
+        },
+        {
+          "texto": "drwxrws---",
+          "balde": "sgid",
+          "explicacao": "s no x do grupo"
+        },
+        {
+          "texto": "/usr/bin/wall com grupo tty",
+          "balde": "sgid",
+          "explicacao": "roda com o GID tty para escrever nos terminais"
+        },
+        {
+          "texto": "só o dono do arquivo pode apagá-lo, mesmo com w no diretório",
+          "balde": "sticky",
+          "explicacao": "o caso do /tmp"
+        },
+        {
+          "texto": "drwxrwxrwt",
+          "balde": "sticky",
+          "explicacao": "t no x dos outros"
+        },
+        {
+          "texto": "chmod 1777",
+          "balde": "sticky",
+          "explicacao": "o 1 do 4º dígito"
+        },
+        {
+          "texto": "find / -perm -4000",
+          "balde": "suid",
+          "explicacao": "a busca clássica de auditoria"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: diretório compartilhado da equipe",
+      "consigna": "Os membros do grupo **dev** devem criar e editar arquivos em `/srv/equipe`, todos com o grupo dev, sem que um apague o arquivo do outro, e sem acesso para quem é de fora.",
+      "itens": [
+        "Criar o diretório: `sudo mkdir /srv/equipe`",
+        "Entregar ao grupo: `sudo chgrp dev /srv/equipe`",
+        "Dar rwx ao grupo e nada aos outros, com SGID e sticky: `sudo chmod 3770 /srv/equipe`",
+        "Conferir: `ls -ld /srv/equipe` → `drwxrws--T`",
+        "Garantir que os membros usem umask 0002 para que o grupo possa editar o que for criado"
+      ],
+      "explicacao": "3770 = SGID (2) + sticky (1) + rwx rwx ---. O `T` maiúsculo aparece porque outros não têm x — e tudo bem: o sticky continua valendo. Sem umask 0002, os arquivos nasceriam 644 e o grupo só leria."
+    },
+    {
+      "id": "s13",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Escreva o comando",
+      "consigna": "Digite o comando completo, como na prova.",
+      "itens": [
+        {
+          "tarefa": "Dê a `backup.sh` as permissões `rwxr-x---` em octal.",
+          "respostas": [
+            "chmod 750 backup.sh",
+            "chmod 0750 backup.sh"
+          ],
+          "explicacao": "7 5 0."
+        },
+        {
+          "tarefa": "Tire a permissão de escrita do grupo e dos outros em `dados.csv`, em simbólico.",
+          "respostas": [
+            "chmod go-w dados.csv",
+            "chmod og-w dados.csv",
+            "chmod g-w,o-w dados.csv",
+            "chmod o-w,g-w dados.csv"
+          ],
+          "explicacao": "Uma cláusula com dois \"quem\"."
+        },
+        {
+          "tarefa": "Aplique `755` a `/srv/site` e a tudo que estiver dentro dele.",
+          "respostas": [
+            "chmod -R 755 /srv/site",
+            "chmod 755 -R /srv/site",
+            "chmod --recursive 755 /srv/site"
+          ],
+          "explicacao": "`-R` maiúsculo. (Em geral é melhor `u+rwX,go+rX`, para não tornar os arquivos executáveis.)"
+        },
+        {
+          "tarefa": "Ligue o SUID em `/usr/local/bin/relatorio` sem mexer no resto.",
+          "respostas": [
+            "chmod u+s /usr/local/bin/relatorio"
+          ],
+          "explicacao": "Em octal você precisaria saber o modo atual (ex.: 4755)."
+        },
+        {
+          "tarefa": "Ligue o sticky bit em `/srv/troca` sem mexer no resto.",
+          "respostas": [
+            "chmod +t /srv/troca",
+            "chmod o+t /srv/troca",
+            "chmod a+t /srv/troca"
+          ],
+          "explicacao": "`t` pertence ao trio dos outros."
+        },
+        {
+          "tarefa": "Faça `maria` dona e `dev` o grupo de `plano.txt`, num comando só.",
+          "respostas": [
+            "chown maria:dev plano.txt",
+            "chown maria.dev plano.txt"
+          ],
+          "explicacao": "`dono:grupo` (o ponto é a forma antiga)."
+        },
+        {
+          "tarefa": "Troque **só o grupo** de `plano.txt` para `dev`, usando o `chgrp`.",
+          "respostas": [
+            "chgrp dev plano.txt"
+          ],
+          "explicacao": "Equivale a `chown :dev plano.txt`."
+        },
+        {
+          "tarefa": "Troque recursivamente dono e grupo de `/home/joao` para `joao`.",
+          "respostas": [
+            "chown -R joao:joao /home/joao",
+            "chown -R joao: /home/joao",
+            "chown -R joao.joao /home/joao"
+          ],
+          "explicacao": "`joao:` usa o grupo de login do joao."
+        },
+        {
+          "tarefa": "Mostre a umask atual em notação simbólica.",
+          "respostas": [
+            "umask -S"
+          ],
+          "explicacao": "Mostra o que fica **permitido**: `u=rwx,g=rx,o=rx`."
+        },
+        {
+          "tarefa": "Defina a umask para que ninguém além do dono tenha acesso aos arquivos novos.",
+          "respostas": [
+            "umask 077",
+            "umask 0077",
+            "umask u=rwx,g=,o=",
+            "umask go="
+          ],
+          "explicacao": "Arquivos 600, diretórios 700."
+        },
+        {
+          "tarefa": "Liste, a partir de `/`, todos os arquivos com SUID **ou** SGID, escondendo os erros.",
+          "respostas": [
+            "find / -perm /6000 -type f 2>/dev/null",
+            "find / -type f -perm /6000 2>/dev/null",
+            "find / -perm /6000 2>/dev/null",
+            "find / -perm /u+s,g+s 2>/dev/null",
+            "find / -perm /u+s,g+s -type f 2>/dev/null"
+          ],
+          "explicacao": "`/` = qualquer um dos bits. `-6000` exigiria os dois ao mesmo tempo."
+        },
+        {
+          "tarefa": "Mostre o modo de `segredo.txt` só em octal, com o `stat`.",
+          "respostas": [
+            "stat -c %a segredo.txt",
+            "stat -c '%a' segredo.txt",
+            "stat -c \"%a\" segredo.txt",
+            "stat --format=%a segredo.txt",
+            "stat --format %a segredo.txt"
+          ],
+          "explicacao": "`%a` octal, `%A` simbólico, `%U`/`%G` dono e grupo."
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — bits especiais e donos",
+      "consigna": "Mesmo sistema. Existem os usuários **maria** (grupos maria e **dev**) e **joao**; você (**aluno**) também é do grupo **dev**. `/srv/equipe` é `root:root 755`. Use `sudo` quando precisar de root e `sudo -u maria comando` para agir como a maria.",
+      "banner": "Shell simulado — `sudo -u USUÁRIO` executa como outro usuário. `find -perm`, `-user` e `-group` funcionam.",
+      "cenario": "Cenário: auditar os SUID e montar a pasta compartilhada do grupo dev.",
+      "ambiente": "104.5",
+      "tarefas": [
+        {
+          "enunciado": "Procure, em `/usr/bin`, os arquivos com o bit **SUID** ligado.",
+          "resposta": "find /usr/bin -perm -4000",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-perm\\s+(-4000|-u[+=]s|/4000|/u[+=]s)"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/usr/bin/passwd"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste `/usr/bin` em formato longo e ache o binário **SGID** do grupo `tty`.",
+          "resposta": "ls -l /usr/bin",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "-rwxr-sr-x 1 root tty"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente apagar `/tmp/rascunho-maria.txt` e depois veja as permissões de `/tmp` para entender a recusa.",
+          "resposta": "rm /tmp/rascunho-maria.txt  →  ls -ld /tmp",
+          "verificacoes": [
+            {
+              "tipo": "saida",
+              "contem": "Operation not permitted"
+            },
+            {
+              "tipo": "saida",
+              "contem": "drwxrwxrwt"
+            },
+            {
+              "tipo": "arquivo",
+              "caminho": "/tmp/rascunho-maria.txt"
+            }
+          ]
+        },
+        {
+          "enunciado": "Entregue `/srv/equipe` ao grupo **dev** e deixe-o `rwxrwx---` **com SGID**.",
+          "resposta": "sudo chgrp dev /srv/equipe  →  sudo chmod 2770 /srv/equipe",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/srv/equipe",
+              "valor": "2770",
+              "grupo": "dev"
+            }
+          ]
+        },
+        {
+          "enunciado": "Como **aluno** (sem sudo), crie `/srv/equipe/plano.txt` e veja com qual grupo ele nasceu.",
+          "resposta": "touch /srv/equipe/plano.txt  →  ls -l /srv/equipe",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/srv/equipe/plano.txt",
+              "dono": "aluno",
+              "grupo": "dev"
+            }
+          ]
+        },
+        {
+          "enunciado": "Tente passar `plano.txt` para a maria sem sudo. Depois faça direito: dono **maria**, grupo **dev**.",
+          "resposta": "chown maria /srv/equipe/plano.txt  →  sudo chown maria:dev /srv/equipe/plano.txt",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/srv/equipe/plano.txt",
+              "dono": "maria",
+              "grupo": "dev"
+            },
+            {
+              "tipo": "saida",
+              "contem": "changing ownership of"
+            }
+          ]
+        },
+        {
+          "enunciado": "Ligue o **sticky bit** em `/srv/equipe` sem alterar as outras permissões.",
+          "resposta": "sudo chmod +t /srv/equipe",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/srv/equipe",
+              "valor": "3770"
+            }
+          ]
+        },
+        {
+          "enunciado": "Como **maria**, crie `/srv/equipe/da-maria.txt`. Depois, como aluno, tente apagá-lo.",
+          "resposta": "sudo -u maria touch /srv/equipe/da-maria.txt  →  rm /srv/equipe/da-maria.txt",
+          "verificacoes": [
+            {
+              "tipo": "modo",
+              "caminho": "/srv/equipe/da-maria.txt",
+              "dono": "maria",
+              "grupo": "dev"
+            },
+            {
+              "tipo": "comando",
+              "padrao": "^rm\\s+.*da-maria"
+            }
+          ]
+        },
+        {
+          "enunciado": "Liste tudo o que pertence à **maria** sob `/srv` e `/tmp`.",
+          "resposta": "find /srv /tmp -user maria",
+          "verificacoes": [
+            {
+              "tipo": "comando",
+              "padrao": "find\\s+.*-user\\s+maria"
+            },
+            {
+              "tipo": "saida",
+              "contem": "/srv/equipe/da-maria.txt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado — 104.5",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando dá a `arq` as permissões `rw-r-----`?",
+          "opcoes": [
+            "chmod 640 arq",
+            "chmod 604 arq",
+            "chmod 460 arq",
+            "chmod 750 arq"
+          ],
+          "resposta": 0,
+          "explicacao": "6 = rw-, 4 = r--, 0 = ---."
+        },
+        {
+          "pergunta": "Com a umask `0027`, com que permissão nasce um diretório novo?",
+          "opcoes": [
+            "750",
+            "640",
+            "755",
+            "027"
+          ],
+          "resposta": 0,
+          "explicacao": "777 com os bits 027 desligados = 750. (Arquivo seria 640.)"
+        },
+        {
+          "pergunta": "Com a umask `0033`, com que permissão nasce um arquivo novo?",
+          "opcoes": [
+            "633",
+            "644",
+            "744",
+            "600"
+          ],
+          "resposta": 1,
+          "explicacao": "Não é subtração: desligar w e x de g e o em 666 dá **644**."
+        },
+        {
+          "pergunta": "Em `-rwsr-xr-x`, o `s` indica:",
+          "opcoes": [
+            "sticky bit",
+            "SGID",
+            "SUID",
+            "link simbólico"
+          ],
+          "resposta": 2,
+          "explicacao": "No trio do dono, `s` = SUID com x."
+        },
+        {
+          "pergunta": "Em `drwxrwxrwt`, o `t` indica:",
+          "opcoes": [
+            "que só o dono de cada arquivo pode apagá-lo",
+            "que arquivos novos herdam o grupo",
+            "que o diretório é temporário e é limpo no boot",
+            "que o diretório roda com o UID do dono"
+          ],
+          "resposta": 0,
+          "explicacao": "Sticky bit — o caso do /tmp."
+        },
+        {
+          "pergunta": "O que acontece com arquivos criados num diretório com SGID?",
+          "opcoes": [
+            "Herdam o dono do diretório",
+            "Herdam o grupo do diretório",
+            "Nascem executáveis",
+            "Ficam imutáveis"
+          ],
+          "resposta": 1,
+          "explicacao": "E subdiretórios herdam o próprio bit SGID."
+        },
+        {
+          "pergunta": "Qual comando encontra arquivos que têm **todos** os bits de `4000`?",
+          "opcoes": [
+            "find / -perm 4000",
+            "find / -perm -4000",
+            "find / -perm +4000",
+            "find / -suid"
+          ],
+          "resposta": 1,
+          "explicacao": "`-perm -MODO`: todos os bits. Sem sinal: modo exato. `/MODO`: qualquer bit. `+MODO` é sintaxe antiga, removida."
+        },
+        {
+          "pergunta": "Um usuário comum, dono de `a.txt`, roda `chown maria a.txt`. O resultado:",
+          "opcoes": [
+            "funciona, porque ele é o dono",
+            "falha com *Operation not permitted*",
+            "muda só o grupo",
+            "pede a senha da maria"
+          ],
+          "resposta": 1,
+          "explicacao": "Só o root troca o dono de um arquivo."
+        },
+        {
+          "pergunta": "Qual forma muda **apenas o grupo** com o `chown`?",
+          "opcoes": [
+            "chown dev arq",
+            "chown :dev arq",
+            "chown dev: arq",
+            "chown -g dev arq"
+          ],
+          "resposta": 1,
+          "explicacao": "`dev:` mudaria o dono para um usuário \"dev\"; `:dev` só o grupo."
+        },
+        {
+          "pergunta": "`chmod 4644 arq` resulta em:",
+          "opcoes": [
+            "-rwsr--r--",
+            "-rwSr--r--",
+            "-rw-r-Sr--",
+            "-rw-r--r-T"
+          ],
+          "resposta": 1,
+          "explicacao": "SUID sem x do dono: S maiúsculo."
+        },
+        {
+          "pergunta": "Qual permissão de **diretório** é necessária para apagar um arquivo dentro dele?",
+          "opcoes": [
+            "r no diretório",
+            "w e x no diretório",
+            "w no arquivo",
+            "x no arquivo"
+          ],
+          "resposta": 1,
+          "explicacao": "Apagar altera o diretório. (Com sticky, ainda é preciso ser o dono.)"
+        },
+        {
+          "pergunta": "Com umask 0022, `chmod +w arq` (arq era `r--r--r--`) resulta em:",
+          "opcoes": [
+            "rw-rw-rw-",
+            "rw-r--r--",
+            "r--r--r--",
+            "rw-rw-r--"
+          ],
+          "resposta": 1,
+          "explicacao": "Sem \"quem\", a umask filtra: só o dono ganha w. `a+w` daria a todos."
+        },
+        {
+          "pergunta": "Qual comando mostra as permissões em octal?",
+          "opcoes": [
+            "ls -o arq",
+            "stat -c %a arq",
+            "chmod -v arq",
+            "umask arq"
+          ],
+          "resposta": 1,
+          "explicacao": "`%a` = modo em octal."
+        },
+        {
+          "pergunta": "Por que se faz o `chown` **antes** do `chmod u+s` num binário?",
+          "opcoes": [
+            "O chmod falha se o dono for outro",
+            "Trocar o dono desliga SUID/SGID",
+            "O chown exige que o arquivo não seja executável",
+            "Não faz diferença"
+          ],
+          "resposta": 1,
+          "explicacao": "O kernel limpa SUID/SGID quando dono ou grupo mudam."
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Responda sem consultar e só depois abra o gabarito.",
+      "roteiro": [
+        "O que r, w e x significam em um diretório, e qual delas é preciso para apagar um arquivo?",
+        "Como se calcula a permissão de um arquivo novo a partir da umask, e por que \"subtrair\" pode dar errado?",
+        "Para que servem SUID, SGID e sticky bit? Dê um exemplo real de cada.",
+        "Quem pode trocar o dono e quem pode trocar o grupo de um arquivo?"
+      ],
+      "minPalavras": 70,
+      "gabarito": [
+        "r = listar nomes, w = criar/apagar/renomear entradas, x = atravessar. Apagar exige **w + x no diretório** (e, com sticky, ser dono do arquivo ou do diretório).",
+        "Arquivo: 666, diretório: 777, com os bits da umask **desligados** (AND NOT). Subtrair falha quando a umask tem bit de x: 666 − 033 = 633, mas o certo é 644.",
+        "SUID: roda com o UID do dono (`passwd`). SGID: em binário, roda com o GID do grupo (`wall`); em diretório, arquivos novos herdam o grupo (pastas de equipe). Sticky: em diretório, só o dono do arquivo apaga (`/tmp`).",
+        "Dono: só o **root**. Grupo: o root, ou o **dono** do arquivo para um grupo do qual ele **é membro** (`chgrp` ou `chown :grupo`)."
+      ]
+    },
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "os 10 caracteres do ls -l",
+        "tipos - d l c b p s",
+        "só o 1º trio que se aplica vale",
+        "r w x em diretório",
+        "apagar = w+x no diretório",
+        "octal 4 2 1",
+        "chmod simbólico u g o a + - =",
+        "X maiúsculo",
+        "chmod +w e a umask",
+        "chmod -R",
+        "umask 022 → 644/755",
+        "umask é máscara, não subtração",
+        "umask -S",
+        "arquivo novo nunca nasce com x",
+        "chown dono:grupo / dono. / :grupo / dono:",
+        "chgrp e grupos do usuário",
+        "só root troca o dono",
+        "chown limpa SUID/SGID",
+        "SUID 4000 (passwd)",
+        "SGID 2000 em arquivo e diretório",
+        "sticky 1000 (/tmp)",
+        "s/S e t/T",
+        "find -perm -4000 × /6000 × 4000",
+        "stat -c %a",
+        "id / groups"
+      ]
+    }
+  ]
+}

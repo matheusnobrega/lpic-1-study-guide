@@ -1,0 +1,781 @@
+{
+  "id": "103.4",
+  "titulo": "Use streams, pipes and redirects",
+  "peso": 4,
+  "utilitarios": ["tee", "xargs", "<", ">", ">>", "|", "2>", "&>", "<<", "<<<"],
+  "objetivos": [
+    "Redirecionar **entrada padrão**, **saída padrão** e **erro padrão**",
+    "Encadear a saída de um comando na entrada de outro com **pipe** (`|`)",
+    "Usar a saída de um comando como **argumentos** de outro (`xargs`)",
+    "Enviar a saída ao mesmo tempo para a tela **e** para um arquivo (`tee`)"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Os três descritores e os operadores de redirecionamento",
+      "consigna": "Tudo neste objetivo é a mesma ideia aplicada de jeitos diferentes: cada processo nasce com três canais numerados, e o shell decide para onde cada um aponta **antes** de o comando rodar.",
+      "resumo": "**0 = stdin, 1 = stdout, 2 = stderr.** `>` e `<` sem número falam do 1 e do 0. Para mexer no erro você **precisa** escrever o `2`.",
+      "blocos": [
+        {
+          "subtitulo": "Os três canais",
+          "texto": "Decore os números — a prova escreve `2>` e `1>` sem explicar:",
+          "tabela": {
+            "cols": ["FD", "Nome", "Padrão", "Arquivo em /dev"],
+            "linhas": [
+              ["`0`", "stdin (entrada)", "teclado", "`/dev/stdin`"],
+              ["`1`", "stdout (saída)", "tela", "`/dev/stdout`"],
+              ["`2`", "stderr (erro)", "tela", "`/dev/stderr`"]
+            ]
+          },
+          "nota": "stdout e stderr vão os dois para a tela por padrão — por isso parecem a mesma coisa até você redirecionar um deles. É aí que a diferença aparece.",
+          "notaLabel": "Por que confunde"
+        },
+        {
+          "subtitulo": "Os operadores de saída",
+          "texto": "O lado esquerdo diz **qual** descritor; o lado direito, **para onde**:",
+          "tabela": {
+            "cols": ["Operador", "Faz", "Observação"],
+            "linhas": [
+              ["`cmd > arq`", "stdout → arq, **truncando**", "igual a `1>`; cria se não existir"],
+              ["`cmd >> arq`", "stdout → arq, **anexando**", "não apaga o conteúdo anterior"],
+              ["`cmd 2> arq`", "stderr → arq", "o stdout continua na tela"],
+              ["`cmd 2>> arq`", "stderr → arq, anexando", ""],
+              ["`cmd > arq 2>&1`", { "v": "stdout **e** stderr → arq", "cor": "ok" }, "forma portável (POSIX)"],
+              ["`cmd &> arq`", { "v": "stdout **e** stderr → arq", "cor": "ok" }, "atalho do bash; `&>>` anexa"],
+              ["`cmd 2>/dev/null`", "descarta os erros", "`/dev/null` engole tudo"],
+              ["`cmd >| arq`", "sobrescreve mesmo com `noclobber`", "`set -C` liga o noclobber"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "A ordem de `2>&1` importa",
+          "texto": "`2>&1` significa \"faça o 2 apontar para **onde o 1 aponta agora**\". É uma fotografia, não um vínculo. O shell lê da esquerda para a direita:",
+          "codigo": [
+            "$ ls /home /naoexiste > saida.txt 2>&1   # 1→arquivo, depois 2→(onde 1 está)=arquivo",
+            "$ cat saida.txt",
+            "ls: cannot access '/naoexiste': No such file or directory",
+            "/home:",
+            "aluno",
+            "",
+            "$ ls /home /naoexiste 2>&1 > saida.txt   # 2→(onde 1 está)=TELA, depois 1→arquivo",
+            "ls: cannot access '/naoexiste': No such file or directory   ← erro ainda na tela"
+          ],
+          "aviso": "`cmd 2>&1 > arq` **não** junta os dois no arquivo. É a pegadinha número um deste objetivo. A forma certa é `cmd > arq 2>&1`."
+        },
+        {
+          "subtitulo": "Entrada: `<`",
+          "texto": "`<` liga um arquivo ao stdin. O comando não recebe o **nome** do arquivo, só o conteúdo — dá para perceber pela saída:",
+          "codigo": [
+            "$ wc -l notas.txt",
+            "3 notas.txt          # wc abriu o arquivo: sabe o nome",
+            "$ wc -l < notas.txt",
+            "3                    # wc leu do stdin: não sabe de onde veio"
+          ],
+          "nota": "Isso é cobrado como \"qual comando imprime **só** o número de linhas?\". A resposta é a versão com `<`.",
+          "notaLabel": "Detalhe que cai"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Para onde vai cada fluxo",
+      "consigna": "Clique no comando e depois no balde que diz o que acontece com o **erro** (stderr). Assuma que o comando gera saída normal e erro.",
+      "baldes": [
+        { "id": "tela", "rotulo": "Erro continua na tela" },
+        { "id": "arq", "rotulo": "Erro vai para o arquivo" },
+        { "id": "lixo", "rotulo": "Erro é descartado" },
+        { "id": "pipe", "rotulo": "Erro entra no pipe" }
+      ],
+      "itens": [
+        { "texto": "cmd > out.txt", "balde": "tela", "explicacao": "`>` sem número é o `1>`: só o stdout foi redirecionado" },
+        { "texto": "cmd 2> err.txt", "balde": "arq", "explicacao": "o `2` aponta explicitamente o stderr" },
+        { "texto": "cmd > out.txt 2>&1", "balde": "arq", "explicacao": "1 vai para o arquivo; depois 2 copia o destino do 1" },
+        { "texto": "cmd 2>&1 > out.txt", "balde": "tela", "explicacao": "2 copiou o destino do 1 quando ele ainda era a tela" },
+        { "texto": "cmd &> out.txt", "balde": "arq", "explicacao": "atalho do bash para os dois fluxos" },
+        { "texto": "cmd 2>/dev/null", "balde": "lixo", "explicacao": "/dev/null descarta tudo que recebe" },
+        { "texto": "cmd | grep x", "balde": "tela", "explicacao": "o pipe só carrega o stdout" },
+        { "texto": "cmd 2>&1 | grep x", "balde": "pipe", "explicacao": "aqui o 2 copia o 1 que já aponta para o pipe" },
+        { "texto": "cmd |& grep x", "balde": "pipe", "explicacao": "`|&` é atalho do bash para `2>&1 |`" },
+        { "texto": "cmd &> /dev/null", "balde": "lixo", "explicacao": "silêncio total: saída e erro descartados" }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — redirecionar saída, erro e os dois",
+      "consigna": "Terminal simulado. As tarefas são verificadas pelo **conteúdo dos arquivos** que você criar — se o redirecionamento estiver errado, o arquivo não fica como deveria. Use `cat` para conferir.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis. `/root` está sem permissão de leitura de propósito.",
+      "cenario": "Cenário: você está em ~ como o usuário aluno. Existem `notas.txt`, `numeros.txt`, `servidores.txt` e `lista.txt`.",
+      "tarefas": [
+        {
+          "enunciado": "Grave a listagem de `/home/aluno` no arquivo `home.txt`.",
+          "dica": "`>` manda o stdout para o arquivo",
+          "resposta": "ls /home/aluno > home.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/home.txt", "contem": "notas.txt" }
+          ]
+        },
+        {
+          "enunciado": "**Acrescente** a linha `fim` ao final de `home.txt` sem perder a listagem.",
+          "dica": "um `>` só apagaria tudo",
+          "resposta": "echo fim >> home.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/home.txt", "contem": "notas.txt" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/home.txt", "contem": "fim" }
+          ]
+        },
+        {
+          "enunciado": "Tente listar `/root` e capture **só a mensagem de erro** em `erros.txt`.",
+          "dica": "o erro sai pelo descritor 2",
+          "resposta": "ls /root 2> erros.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/erros.txt", "contem": "Permission denied" }
+          ]
+        },
+        {
+          "enunciado": "Rode `cat notas.txt naoexiste.txt` mandando **saída e erro** para `tudo.txt`.",
+          "dica": "`> tudo.txt 2>&1` — nessa ordem — ou `&>`",
+          "resposta": "cat notas.txt naoexiste.txt > tudo.txt 2>&1",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/tudo.txt", "contem": "primeira linha" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/tudo.txt", "contem": "No such file" }
+          ]
+        },
+        {
+          "enunciado": "Agora prove a pegadinha: rode o mesmo `cat` com `2>&1 > ordem.txt` (o `2>&1` **antes**). O erro deve aparecer na tela e **não** no arquivo.",
+          "dica": "digite exatamente na ordem errada, de propósito",
+          "resposta": "cat notas.txt naoexiste.txt 2>&1 > ordem.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/ordem.txt", "contem": "primeira linha" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/ordem.txt", "naoContem": "No such file" }
+          ]
+        },
+        {
+          "enunciado": "Conte as linhas de `servidores.txt` lendo pela **entrada padrão**, para que só o número seja impresso.",
+          "dica": "`wc -l` com `<`",
+          "resposta": "wc -l < servidores.txt",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^wc\\s+-l\\s*<\\s*servidores\\.txt$" },
+            { "tipo": "saida", "contem": "4" }
+          ]
+        },
+        {
+          "enunciado": "Ligue o **noclobber** e depois sobrescreva `home.txt` com a palavra `forcado` **mesmo assim**.",
+          "dica": "`set -C` liga; `>|` atravessa a proteção",
+          "resposta": "set -C  →  echo forcado >| home.txt",
+          "verificacoes": [
+            { "tipo": "opcao", "nome": "noclobber" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/home.txt", "valor": "forcado\n" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — redirecionamentos",
+      "consigna": "Formato *fill-in-the-blank*, igual ao da prova. Escreva o comando inteiro.",
+      "itens": [
+        {
+          "tarefa": "Execute `find / -name core` descartando **todas** as mensagens de erro.",
+          "respostas": ["find / -name core 2>/dev/null", "find / -name core 2> /dev/null"],
+          "explicacao": "Os `Permission denied` saem pelo stderr (2). O stdout (os achados) continua na tela."
+        },
+        {
+          "tarefa": "Grave a saída **e** os erros de `./instala.sh` em `log.txt`, na forma portável (sem `&>`).",
+          "respostas": ["./instala.sh > log.txt 2>&1", "./instala.sh >log.txt 2>&1", "./instala.sh 1> log.txt 2>&1", "./instala.sh 1>log.txt 2>&1"],
+          "explicacao": "Primeiro aponte o 1 para o arquivo, depois copie o 2 para onde o 1 está. Ao contrário não funciona."
+        },
+        {
+          "tarefa": "Mesma coisa, mas **anexando** ao `log.txt`, usando o atalho do bash.",
+          "respostas": ["./instala.sh &>> log.txt", "./instala.sh &>>log.txt"],
+          "explicacao": "`&>` trunca, `&>>` anexa. Equivalente portável: `>> log.txt 2>&1`."
+        },
+        {
+          "tarefa": "Mostre só o **número** de linhas de `/etc/passwd`, sem o nome do arquivo na saída.",
+          "respostas": ["wc -l < /etc/passwd", "cat /etc/passwd | wc -l"],
+          "explicacao": "Com `<` (ou via pipe) o `wc` lê do stdin e não sabe o nome do arquivo."
+        },
+        {
+          "tarefa": "Ordene `nomes.txt` e grave o resultado em `ordenado.txt`.",
+          "respostas": ["sort nomes.txt > ordenado.txt", "sort < nomes.txt > ordenado.txt", "sort -o ordenado.txt nomes.txt"],
+          "explicacao": "Nunca `sort nomes.txt > nomes.txt`: o shell trunca o destino **antes** do sort ler, e você fica com um arquivo vazio. Para ordenar no lugar, use `sort -o nomes.txt nomes.txt`."
+        },
+        {
+          "tarefa": "Esvazie o arquivo `app.log` (tamanho zero) sem apagá-lo, usando só redirecionamento.",
+          "respostas": ["> app.log", ": > app.log", "true > app.log", "cat /dev/null > app.log"],
+          "explicacao": "Um `>` sem comando trunca o arquivo. Usado para zerar logs sem perder dono e permissões."
+        },
+        {
+          "tarefa": "Faça o shell **recusar** sobrescrever arquivos existentes com `>`.",
+          "respostas": ["set -C", "set -o noclobber"],
+          "explicacao": "Com noclobber, `>` dá `cannot overwrite existing file`. `>|` força. `set +C` desliga."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Pipes e `tee`",
+      "consigna": "O pipe liga o stdout de um processo ao stdin do próximo. O `tee` é a peça que deixa você **ver e guardar** ao mesmo tempo.",
+      "resumo": "`|` carrega **só o stdout**. Para levar o erro junto: `2>&1 |` ou `|&`. `tee arq` grava no arquivo **e** repassa adiante; `tee -a` anexa.",
+      "blocos": [
+        {
+          "subtitulo": "O pipe",
+          "texto": "Cada comando da cadeia é um processo separado, rodando ao mesmo tempo. O último não precisa saber de onde vem o texto:",
+          "codigo": [
+            "$ grep erro /var/log/syslog | wc -l",
+            "2",
+            "$ cut -d: -f1 /etc/passwd | sort | head -n 3"
+          ],
+          "nota": "Os comandos de um pipeline rodam em **subshells**. Por isso `echo abc | read X` não deixa `X` definido no seu shell — clássico de prova avançada, e bom saber já.",
+          "notaLabel": "Detalhe"
+        },
+        {
+          "subtitulo": "`tee`: o T do encanamento",
+          "texto": "Lê o stdin e escreve em **dois lugares**: nos arquivos que você nomear e no stdout. Serve para registrar o passo intermediário de um pipeline:",
+          "codigo": [
+            "$ ls /etc | tee lista.txt | wc -l      # grava a lista E conta",
+            "$ make 2>&1 | tee build.log            # vê o build rolando E guarda tudo",
+            "$ echo extra | tee -a lista.txt        # -a ANEXA em vez de truncar",
+            "$ echo x | tee a.txt b.txt > /dev/null # vários arquivos, sem eco na tela"
+          ]
+        },
+        {
+          "subtitulo": "O caso `sudo` + redirecionamento",
+          "texto": "Quem faz o redirecionamento é o **seu** shell, não o comando. Então o `sudo` não ajuda aqui:",
+          "codigo": [
+            "$ sudo echo 'nameserver 1.1.1.1' > /etc/resolv.conf",
+            "bash: /etc/resolv.conf: Permission denied   # o > é do SEU shell, sem root",
+            "",
+            "$ echo 'nameserver 1.1.1.1' | sudo tee /etc/resolv.conf",
+            "nameserver 1.1.1.1                          # o tee roda como root e grava"
+          ],
+          "aviso": "`sudo cmd > arquivo_protegido` falha. A resposta da prova é `| sudo tee arquivo` (ou `tee -a` para anexar)."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que aparece **na tela**. Se nada aparecer, deixe em branco.",
+      "itens": [
+        {
+          "enunciado": "O arquivo `a.txt` não existe. O que aparece na tela?",
+          "contexto": ["$ echo um > a.txt", "$ echo dois > a.txt", "$ cat a.txt"],
+          "linhas": 1,
+          "respostas": ["dois"],
+          "explicacao": "`>` trunca a cada vez. Só o último `echo` sobrevive."
+        },
+        {
+          "enunciado": "E com `>>`?",
+          "contexto": ["$ echo um > b.txt", "$ echo dois >> b.txt", "$ cat b.txt"],
+          "linhas": 2,
+          "respostas": ["um\ndois"],
+          "explicacao": "O primeiro cria, o segundo anexa."
+        },
+        {
+          "enunciado": "`numeros.txt` contém 5, 3, 9, 1 (uma por linha). O que a **última** linha imprime?",
+          "contexto": ["$ sort -n numeros.txt > numeros.txt", "$ wc -l < numeros.txt"],
+          "linhas": 1,
+          "respostas": ["0"],
+          "explicacao": "O shell abre `numeros.txt` com truncamento **antes** de o `sort` rodar. O sort lê um arquivo já vazio. Resultado: zero linhas."
+        },
+        {
+          "enunciado": "Quantas palavras chegam ao `wc`?",
+          "contexto": ["$ echo um dois três | tee copia.txt | wc -w"],
+          "linhas": 1,
+          "respostas": ["3"],
+          "explicacao": "O `tee` repassa tudo para o stdout. O arquivo recebe a cópia, o `wc` recebe o fluxo inteiro."
+        },
+        {
+          "enunciado": "Here string com variável.",
+          "contexto": ["$ NOME=aluno", "$ tr a-z A-Z <<< \"oi $NOME\""],
+          "linhas": 1,
+          "respostas": ["OI ALUNO"],
+          "explicacao": "`<<<` entrega a string (já expandida) ao stdin, com uma quebra de linha no fim."
+        },
+        {
+          "enunciado": "Here document com delimitador **entre aspas**.",
+          "contexto": ["$ cat << 'FIM'", "> usuario=$USER", "> FIM"],
+          "linhas": 1,
+          "respostas": ["usuario=$USER"],
+          "explicacao": "Aspas no delimitador (`'FIM'`) desligam a expansão no corpo. Sem as aspas, a saída seria `usuario=aluno`."
+        },
+        {
+          "enunciado": "`xargs` agrupando argumentos.",
+          "contexto": ["$ seq 5 | xargs -n 2 echo"],
+          "linhas": 3,
+          "respostas": ["1 2\n3 4\n5"],
+          "explicacao": "`-n 2` limita a dois argumentos por execução: o `echo` roda três vezes."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`xargs`: quando o comando não lê stdin",
+      "consigna": "Pipe entrega **texto no stdin**. Muitos comandos (`rm`, `touch`, `mkdir`, `cp`) ignoram o stdin e só aceitam **argumentos**. O `xargs` faz a ponte.",
+      "resumo": "`xargs cmd` lê o stdin, quebra em palavras e roda `cmd palavra1 palavra2 …`. Sem comando, usa `echo`.",
+      "blocos": [
+        {
+          "subtitulo": "O problema e a solução",
+          "texto": "Compare:",
+          "codigo": [
+            "$ cat lista.txt | rm          # NÃO funciona: rm não lê stdin",
+            "rm: missing operand",
+            "",
+            "$ cat lista.txt | xargs rm    # roda: rm alfa.txt beta.txt gama.txt",
+            "$ xargs rm < lista.txt        # o mesmo, sem cat"
+          ]
+        },
+        {
+          "subtitulo": "As opções que caem",
+          "texto": "",
+          "tabela": {
+            "cols": ["Opção", "Efeito", "Exemplo"],
+            "linhas": [
+              ["`-n N`", "no máximo N argumentos por execução", "`seq 6 | xargs -n 2 echo`"],
+              ["`-I {}`", "uma execução **por linha**, trocando `{}` pela linha", "`xargs -I {} cp {} /bkp/{}.old`"],
+              ["`-0`", "itens separados por **NUL**, não espaço", "par de `find -print0`"],
+              ["`-r`", "não roda nada se o stdin vier vazio", "evita `rm` sem argumento"],
+              ["`-p`", "pergunta antes de cada execução", "interativo"],
+              ["`-t`", "mostra o comando antes de rodar", "depuração"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Nomes com espaço: `-print0` + `-0`",
+          "texto": "O `xargs` quebra em espaços. Um arquivo chamado `meu relatorio.txt` vira **dois** argumentos. A dupla segura:",
+          "codigo": [
+            "$ find . -name '*.tmp' -print0 | xargs -0 rm",
+            "",
+            "# alternativa sem xargs, também cobrada:",
+            "$ find . -name '*.tmp' -exec rm {} \\;"
+          ],
+          "aviso": "Se a questão menciona \"nomes com espaços\", a resposta envolve `-print0` e `xargs -0`."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Questões — pipes, tee e xargs",
+      "consigna": "Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual comando grava a saída de `dmesg` em `boot.log` **e** a mostra na tela?",
+          "opcoes": ["`dmesg > boot.log`", "`dmesg | tee boot.log`", "`dmesg >> boot.log`", "`dmesg | cat boot.log`"],
+          "resposta": 1,
+          "explicacao": "Só o `tee` duplica o fluxo. `>` e `>>` desviam a saída inteira para o arquivo."
+        },
+        {
+          "pergunta": "Como mandar stdout **e** stderr de `make` para o `less`?",
+          "opcoes": ["`make | less 2>&1`", "`make 2>&1 | less`", "`make 2> less`", "`make > less 2>&1`"],
+          "resposta": 1,
+          "explicacao": "O `2>&1` precisa estar do lado do `make`, antes do `|`. A opção D cria um **arquivo** chamado `less`."
+        },
+        {
+          "pergunta": "Qual comando apaga os arquivos listados, um por linha, em `velhos.txt`?",
+          "opcoes": ["`rm < velhos.txt`", "`cat velhos.txt | rm`", "`xargs rm < velhos.txt`", "`rm | velhos.txt`"],
+          "resposta": 2,
+          "explicacao": "`rm` não lê stdin. O `xargs` transforma as linhas em argumentos."
+        },
+        {
+          "pergunta": "Você precisa acrescentar uma linha a `/etc/hosts` sendo um usuário comum com sudo. Qual funciona?",
+          "opcoes": ["`sudo echo '10.0.0.5 db' >> /etc/hosts`", "`echo '10.0.0.5 db' | sudo tee -a /etc/hosts`", "`echo '10.0.0.5 db' | sudo tee /etc/hosts`", "`sudo >> /etc/hosts echo '10.0.0.5 db'`"],
+          "resposta": 1,
+          "explicacao": "O `>>` é feito pelo seu shell, sem privilégio. `tee` rodando com sudo grava; `-a` anexa. A opção C funcionaria, mas **apagaria** o resto do arquivo."
+        },
+        {
+          "pergunta": "`find /dados -name '*.bak' | xargs rm` falhou em `copia de seguranca.bak`. Qual a correção?",
+          "opcoes": ["`find /dados -name '*.bak' | xargs -n 1 rm`", "`find /dados -name '*.bak' -print0 | xargs -0 rm`", "`find /dados -name '*.bak' | xargs -r rm`", "`find /dados -name '*.bak' | xargs -t rm`"],
+          "resposta": 1,
+          "explicacao": "O problema é o espaço no nome. Só a separação por NUL (`-print0` / `-0`) resolve."
+        },
+        {
+          "pergunta": "Qual opção do `xargs` executa o comando **uma vez por linha**, colocando a linha num ponto específico do comando?",
+          "opcoes": ["`-n 1`", "`-I {}`", "`-0`", "`-L`"],
+          "resposta": 1,
+          "explicacao": "`-I {}` define o marcador a ser substituído, por exemplo `xargs -I {} mv {} {}.bak`. `-n 1` também roda uma vez por item, mas sempre põe o argumento no **final**."
+        },
+        {
+          "pergunta": "O que acontece com a saída de `ls /naoexiste | wc -l`?",
+          "opcoes": ["Imprime 1, contando a linha de erro", "A mensagem de erro aparece na tela e o `wc` imprime 0", "Não aparece nada", "O `wc` imprime o erro"],
+          "resposta": 1,
+          "explicacao": "O erro vai pelo stderr, direto para a tela. O pipe só carrega stdout, que está vazio."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Here document `<<` e here string `<<<`",
+      "consigna": "Os dois operadores de entrada que mais confundem: um alimenta **várias linhas** digitadas no próprio comando, o outro, **uma string**.",
+      "resumo": "`<<FIM` lê linhas até achar `FIM` sozinho numa linha. `<<<\"texto\"` entrega uma string ao stdin. Os dois expandem variáveis — a menos que o delimitador do heredoc esteja entre aspas.",
+      "blocos": [
+        {
+          "subtitulo": "Here document",
+          "texto": "O delimitador é qualquer palavra; `EOF` e `FIM` são convenção. Ele precisa aparecer **sozinho** na linha final:",
+          "codigo": [
+            "$ cat > config.txt << EOF",
+            "> usuario=$USER",
+            "> dir=$HOME",
+            "> EOF",
+            "$ cat config.txt",
+            "usuario=aluno",
+            "dir=/home/aluno"
+          ]
+        },
+        {
+          "subtitulo": "As variações",
+          "texto": "",
+          "tabela": {
+            "cols": ["Forma", "Efeito"],
+            "linhas": [
+              ["`<< EOF`", "corpo **com** expansão de `$VAR` e `$(cmd)`"],
+              ["`<< 'EOF'`", "corpo **literal**, nada é expandido"],
+              ["`<<- EOF`", "remove **tabs** (não espaços) do início de cada linha"],
+              ["`<<< \"str\"`", "here string: a string + quebra de linha vira o stdin"]
+            ]
+          },
+          "nota": "Não confunda `<<` (heredoc) com `>>` (anexar). Na prova os dois aparecem como alternativas um do outro.",
+          "notaLabel": "Pegadinha"
+        },
+        {
+          "subtitulo": "Here string",
+          "texto": "Substitui o `echo … |` quando o comando só precisa de uma linha — sem criar o pipe:",
+          "codigo": [
+            "$ tr a-z A-Z <<< \"$USER\"",
+            "ALUNO",
+            "$ bc <<< '2^10'",
+            "1024",
+            "$ read A B <<< \"um dois\"   # ao contrário do pipe, o read roda no SEU shell"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o operador ao que ele faz",
+      "consigna": "Clique num operador à esquerda e depois na descrição certa à direita.",
+      "rotuloEsquerda": "Operador",
+      "rotuloDireita": "Efeito",
+      "pares": [
+        { "esquerda": "`>`", "direita": "stdout para arquivo, truncando" },
+        { "esquerda": "`>>`", "direita": "stdout para arquivo, anexando" },
+        { "esquerda": "`2>`", "direita": "stderr para arquivo" },
+        { "esquerda": "`&>`", "direita": "stdout e stderr para o mesmo arquivo" },
+        { "esquerda": "`<`", "direita": "conteúdo de um arquivo como stdin" },
+        { "esquerda": "`<<`", "direita": "linhas digitadas até um delimitador viram stdin" },
+        { "esquerda": "`<<<`", "direita": "uma string vira stdin" },
+        { "esquerda": "`|`", "direita": "stdout de um comando no stdin do próximo" },
+        { "esquerda": "`>|`", "direita": "sobrescreve mesmo com noclobber ligado" }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — pipes, tee, xargs e here documents",
+      "consigna": "Mais um terminal. Para o here document, digite a primeira linha, Enter, o corpo linha a linha e por fim o delimitador sozinho — o prompt muda para `>` enquanto o shell espera.",
+      "cenario": "Cenário: em ~. `numeros.txt` tem números repetidos, `/var/log/syslog` tem linhas de erro, `lista.txt` tem três nomes de arquivo.",
+      "tarefas": [
+        {
+          "enunciado": "Ordene `numeros.txt` numericamente, elimine as repetições e grave em `ordenados.txt`.",
+          "dica": "`sort -n` | `uniq` > arquivo",
+          "resposta": "sort -n numeros.txt | uniq > ordenados.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/ordenados.txt", "valor": "1\n3\n5\n9\n" }
+          ]
+        },
+        {
+          "enunciado": "Filtre as linhas com `erro` de `/var/log/syslog`, mostrando-as na tela **e** gravando em `kernel.txt`.",
+          "dica": "`grep` | `tee`",
+          "resposta": "grep erro /var/log/syslog | tee kernel.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/kernel.txt", "linhas": 2 },
+            { "tipo": "saida", "contem": "sda1" }
+          ]
+        },
+        {
+          "enunciado": "Acrescente a linha `revisado` a `kernel.txt` usando `tee`, sem perder as duas linhas que já estão lá.",
+          "dica": "a opção que anexa",
+          "resposta": "echo revisado | tee -a kernel.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/kernel.txt", "linhas": 3 },
+            { "tipo": "arquivo", "caminho": "/home/aluno/kernel.txt", "contem": "revisado" }
+          ]
+        },
+        {
+          "enunciado": "Crie os três arquivos cujos nomes estão em `lista.txt` (um por linha).",
+          "dica": "`touch` não lê stdin — passe pelo `xargs`",
+          "resposta": "xargs touch < lista.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/alfa.txt" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/beta.txt" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/gama.txt" }
+          ]
+        },
+        {
+          "enunciado": "Faça uma cópia `.bak` de cada um desses arquivos com `xargs -I` (ex.: `alfa.txt` → `alfa.txt.bak`). Como não há `cp` aqui, use `touch {}.bak`.",
+          "dica": "`xargs -I {} touch {}.bak`",
+          "resposta": "xargs -I {} touch {}.bak < lista.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/alfa.txt.bak" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/gama.txt.bak" }
+          ]
+        },
+        {
+          "enunciado": "Usando um **here document**, crie `config.txt` com duas linhas: `usuario=` seguido do valor de `$USER`, e `modo=teste`.",
+          "dica": "`cat > config.txt << EOF`, as duas linhas, `EOF`",
+          "resposta": "cat > config.txt << EOF  ↵  usuario=$USER  ↵  modo=teste  ↵  EOF",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/config.txt", "contem": "usuario=aluno" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/config.txt", "contem": "modo=teste" }
+          ]
+        },
+        {
+          "enunciado": "Converta o nome do usuário (`$USER`) para maiúsculas com `tr`, usando uma **here string**.",
+          "dica": "`<<<`",
+          "resposta": "tr a-z A-Z <<< \"$USER\"",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "<<<" },
+            { "tipo": "saida", "contem": "ALUNO" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — pipes, tee, xargs, heredoc",
+      "consigna": "Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Liste `/etc`, gravando a listagem em `etc.txt` **e** contando as linhas com `wc -l`, numa linha só.",
+          "respostas": ["ls /etc | tee etc.txt | wc -l"],
+          "explicacao": "O `tee` fica no meio: grava a cópia e repassa o fluxo ao `wc`."
+        },
+        {
+          "tarefa": "Mande stdout e stderr de `./build.sh` para o `grep -i error`, usando o atalho do bash.",
+          "respostas": ["./build.sh |& grep -i error"],
+          "explicacao": "`|&` = `2>&1 |`. Forma portável: `./build.sh 2>&1 | grep -i error`."
+        },
+        {
+          "tarefa": "Apague todos os arquivos `*.tmp` abaixo do diretório atual, seguro para nomes com espaço, usando `find` e `xargs`.",
+          "respostas": ["find . -name '*.tmp' -print0 | xargs -0 rm", "find . -name \"*.tmp\" -print0 | xargs -0 rm", "find . -name \\*.tmp -print0 | xargs -0 rm", "find . -type f -name '*.tmp' -print0 | xargs -0 rm"],
+          "explicacao": "`-print0` separa por NUL; `-0` faz o `xargs` entender isso. O padrão entre aspas impede o shell de expandir `*.tmp` antes do `find`."
+        },
+        {
+          "tarefa": "Rode `echo` com no máximo **3** argumentos por vez sobre a saída de `seq 10`.",
+          "respostas": ["seq 10 | xargs -n 3 echo", "seq 10 | xargs -n3 echo", "seq 10 | xargs -n 3"],
+          "explicacao": "Sem comando, o `xargs` já usa `echo`."
+        },
+        {
+          "tarefa": "Com uma **here string**, conte as palavras do texto `um dois tres` com `wc -w`.",
+          "respostas": ["wc -w <<< \"um dois tres\"", "wc -w <<< 'um dois tres'"],
+          "explicacao": "Sem aspas, `<<<` pegaria só `um` e o resto viraria argumento do `wc`."
+        },
+        {
+          "tarefa": "Anexe a linha `192.168.0.10 nas` a `/etc/hosts` como usuário comum com sudo, sem imprimir nada na tela.",
+          "respostas": ["echo '192.168.0.10 nas' | sudo tee -a /etc/hosts > /dev/null", "echo \"192.168.0.10 nas\" | sudo tee -a /etc/hosts > /dev/null", "echo '192.168.0.10 nas' | sudo tee -a /etc/hosts >/dev/null", "echo \"192.168.0.10 nas\" | sudo tee -a /etc/hosts >/dev/null"],
+          "explicacao": "`sudo tee -a` grava com privilégio e anexa; o `> /dev/null` engole o eco do `tee`."
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Armadilhas que a prova repete",
+      "consigna": "Cinco situações que aparecem disfarçadas de jeitos diferentes. Se você sabe explicar o porquê de cada uma, o objetivo está fechado.",
+      "blocos": [
+        {
+          "subtitulo": "1. Ler e escrever o mesmo arquivo",
+          "texto": "O redirecionamento acontece **antes** do comando. O `>` zera o arquivo, e o comando lê um arquivo vazio:",
+          "codigo": [
+            "$ sort dados.txt > dados.txt      # dados.txt fica VAZIO",
+            "$ sort -o dados.txt dados.txt     # certo: o sort lê tudo e depois grava",
+            "$ sort dados.txt | tee dados.txt  # também arriscado: corrida entre leitura e escrita"
+          ]
+        },
+        {
+          "subtitulo": "2. `2>&1` no lugar errado",
+          "texto": "Repetindo porque cai de verdade: `cmd > arq 2>&1` junta os dois; `cmd 2>&1 > arq` deixa o erro na tela.",
+          "codigo": [
+            "$ cmd > arq 2>&1    # certo",
+            "$ cmd &> arq        # certo (bash)",
+            "$ cmd 2>&1 > arq    # erro continua na tela"
+          ]
+        },
+        {
+          "subtitulo": "3. `2 > arq` com espaço",
+          "texto": "Com espaço entre o número e o `>`, o `2` deixa de ser descritor e vira **argumento**:",
+          "codigo": [
+            "$ ls 2 > saida.txt      # roda 'ls 2' e manda o stdout para saida.txt",
+            "$ ls 2> saida.txt       # manda o stderr do ls para saida.txt"
+          ],
+          "aviso": "O número tem que estar **colado** no operador: `2>`, `2>>`, `2>&1`."
+        },
+        {
+          "subtitulo": "4. Pipe × redirecionamento para arquivo",
+          "texto": "`|` liga a um **comando**; `>` liga a um **arquivo**. Trocar um pelo outro produz efeitos estranhos e silenciosos:",
+          "codigo": [
+            "$ ls > wc     # cria um ARQUIVO chamado wc",
+            "$ ls | wc     # conta a listagem"
+          ]
+        },
+        {
+          "subtitulo": "5. Substituição de comando também é \"usar a saída\"",
+          "texto": "`$(cmd)` e as crases colocam a saída **na linha de comando**, como argumentos — o mesmo papel do `xargs`, mas de outro jeito:",
+          "codigo": [
+            "$ rm $(cat lista.txt)       # equivale a: xargs rm < lista.txt",
+            "$ echo \"Hoje: $(date +%F)\""
+          ],
+          "nota": "Diferença prática: `$(…)` pode estourar o limite de argumentos com listas enormes (`Argument list too long`). O `xargs` divide em lotes automaticamente.",
+          "notaLabel": "Quando usar xargs"
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "find / -name passwd ", "respostas": ["2>/dev/null", "2> /dev/null"], "depois": "", "dica": "descarte os erros" },
+        { "antes": "./script.sh > log.txt ", "respostas": ["2>&1"], "depois": "", "dica": "erro junto com a saída" },
+        { "antes": "./script.sh ", "respostas": ["&>"], "depois": " log.txt", "dica": "atalho do bash para os dois fluxos" },
+        { "antes": "echo novo ", "respostas": [">>"], "depois": " lista.txt", "dica": "sem apagar o que já existe" },
+        { "antes": "wc -l ", "respostas": ["<"], "depois": " /etc/passwd", "dica": "só o número, sem o nome do arquivo" },
+        { "antes": "dmesg | ", "respostas": ["tee"], "depois": " boot.log | less", "dica": "grava e repassa" },
+        { "antes": "echo extra | tee ", "respostas": ["-a"], "depois": " boot.log", "dica": "anexa em vez de truncar" },
+        { "antes": "cat lista.txt | ", "respostas": ["xargs"], "depois": " rm", "dica": "stdin vira argumentos" },
+        { "antes": "find . -name '*.log' -print0 | xargs ", "respostas": ["-0"], "depois": " gzip", "dica": "par do -print0" },
+        { "antes": "ls | xargs ", "respostas": ["-I {}", "-I{}"], "depois": " mv {} {}.old", "dica": "marcador de substituição" },
+        { "antes": "cat ", "respostas": ["<<"], "depois": " EOF", "dica": "here document" },
+        { "antes": "tr a-z A-Z ", "respostas": ["<<<"], "depois": " \"$USER\"", "dica": "here string" },
+        { "antes": "make ", "respostas": ["|&"], "depois": " tee build.log", "dica": "pipe levando o stderr junto (bash)" }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.4",
+      "consigna": "Questões no estilo da prova, misturando tudo. Uma alternativa correta.",
+      "questoes": [
+        {
+          "pergunta": "Qual é o número do descritor de arquivo do **erro padrão**?",
+          "opcoes": ["0", "1", "2", "3"],
+          "resposta": 2,
+          "explicacao": "0 stdin, 1 stdout, 2 stderr."
+        },
+        {
+          "pergunta": "Qual comando envia stdout **e** stderr de `cmd` para `saida.log`?",
+          "opcoes": ["`cmd 2>&1 > saida.log`", "`cmd > saida.log 2>&1`", "`cmd 2> saida.log 1>&2 > saida.log`", "`cmd | saida.log`"],
+          "resposta": 1,
+          "explicacao": "Na A, o stderr copia o destino do stdout enquanto ele ainda é a tela."
+        },
+        {
+          "pergunta": "O que `sort lista > lista` faz com o arquivo `lista`?",
+          "opcoes": ["Ordena no lugar", "Deixa o arquivo vazio", "Dá erro e não altera nada", "Duplica o conteúdo"],
+          "resposta": 1,
+          "explicacao": "O shell trunca `lista` antes do `sort` ler. Para ordenar no lugar: `sort -o lista lista`."
+        },
+        {
+          "pergunta": "Qual comando lê nomes de arquivos do stdin e os passa como argumentos ao `ls -l`?",
+          "opcoes": ["`tee ls -l`", "`xargs ls -l`", "`ls -l -`", "`exec ls -l`"],
+          "resposta": 1,
+          "explicacao": "É exatamente o papel do `xargs`."
+        },
+        {
+          "pergunta": "Qual o efeito de `cat << 'END'` em relação a `cat << END`?",
+          "opcoes": ["Nenhum, é só estilo", "Desliga a expansão de variáveis no corpo", "Remove tabs do início das linhas", "Exige que o corpo esteja entre aspas"],
+          "resposta": 1,
+          "explicacao": "Delimitador citado = corpo literal. Remover tabs é o `<<-`."
+        },
+        {
+          "pergunta": "`set -o noclobber` está ativo e `log.txt` existe. Qual comando o sobrescreve?",
+          "opcoes": ["`echo x > log.txt`", "`echo x >| log.txt`", "`echo x >> log.txt`", "`echo x >! log.txt`"],
+          "resposta": 1,
+          "explicacao": "`>|` força a sobrescrita no bash. `>>` anexa (é permitido, mas não sobrescreve). `>!` é a sintaxe do csh/zsh."
+        },
+        {
+          "pergunta": "Qual comando mostra **apenas** os erros de `./deploy.sh` através do `less`, descartando a saída normal?",
+          "opcoes": ["`./deploy.sh 2>&1 | less`", "`./deploy.sh 2>&1 >/dev/null | less`", "`./deploy.sh >/dev/null 2>&1 | less`", "`./deploy.sh 2>/dev/null | less`"],
+          "resposta": 1,
+          "explicacao": "Aqui a ordem \"errada\" é a útil: o 2 copia o 1 (que aponta para o pipe), e **depois** o 1 é desviado para `/dev/null`. Só o erro entra no pipe. A C descarta tudo."
+        },
+        {
+          "pergunta": "Qual afirmação sobre `tee` é verdadeira?",
+          "opcoes": ["Lê argumentos e não o stdin", "Por padrão anexa aos arquivos", "Escreve no stdout e nos arquivos indicados", "Só funciona com um arquivo por vez"],
+          "resposta": 2,
+          "explicacao": "Por padrão trunca (use `-a` para anexar) e aceita vários arquivos."
+        },
+        {
+          "pergunta": "Em `ls 2 > erros.txt`, o que vai para `erros.txt`?",
+          "opcoes": ["As mensagens de erro do `ls`", "A saída normal de `ls 2`", "Nada, é erro de sintaxe", "Saída e erro"],
+          "resposta": 1,
+          "explicacao": "Com espaço, `2` é argumento do `ls` e o `>` é o stdout. Descritor tem que estar colado: `2>`."
+        },
+        {
+          "pergunta": "Qual o equivalente bash de `cmd 2>&1 | less`?",
+          "opcoes": ["`cmd &> less`", "`cmd |& less`", "`cmd || less`", "`cmd >& | less`"],
+          "resposta": 1,
+          "explicacao": "`|&`. Cuidado: `&> less` cria um arquivo chamado `less`, e `||` é o OU lógico."
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "0 / 1 / 2 = stdin / stdout / stderr",
+        "> × >>",
+        "2> × 2>>",
+        "> arq 2>&1 × 2>&1 > arq",
+        "&> e &>>",
+        "2>/dev/null",
+        "wc -l < arq (sem o nome)",
+        "sort arq > arq esvazia",
+        "sort -o",
+        "noclobber: set -C e >|",
+        "2 > arq com espaço",
+        "pipe só leva stdout",
+        "2>&1 | × |&",
+        "tee × tee -a",
+        "sudo tee (e não sudo >)",
+        "por que rm não lê stdin",
+        "xargs -n",
+        "xargs -I {}",
+        "find -print0 | xargs -0",
+        "xargs -r",
+        "<< EOF × << 'EOF'",
+        "<<- remove tabs",
+        "<<< here string",
+        "$(cmd) × xargs"
+      ]
+    }
+  ]
+}

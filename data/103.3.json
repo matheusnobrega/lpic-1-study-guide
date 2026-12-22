@@ -1,0 +1,926 @@
+{
+  "id": "103.3",
+  "titulo": "Perform basic file management",
+  "peso": 4,
+  "utilitarios": ["cp", "find", "mkdir", "mv", "ls", "rm", "rmdir", "touch", "tar", "cpio", "dd", "file", "gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "globbing"],
+  "objetivos": [
+    "Copiar, mover e remover **arquivos e diretórios**, individualmente e de forma recursiva",
+    "Usar **globbing** (curingas) nos comandos de gerência de arquivos",
+    "Localizar arquivos por tipo, nome e outras características com `find`, e agir sobre eles",
+    "Usar `tar`, `cpio` e `dd`, e **comprimir/descomprimir** com `gzip`, `bzip2` e `xz`"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Criar, copiar, mover e apagar",
+      "consigna": "Os comandos são simples. O que a prova cobra são os **casos de borda**: o que acontece com diretórios, com vários argumentos e quando o destino já existe.",
+      "resumo": "`cp` e `rm` precisam de `-r` para diretórios; **`mv` não** (renomear um diretório é só mudar o nome). Se o último argumento é um diretório existente, o item vai **para dentro** dele.",
+      "blocos": [
+        {
+          "subtitulo": "`ls`, `touch`, `mkdir`",
+          "texto": "",
+          "codigo": [
+            "$ ls -l notas.txt",
+            "-rw-r--r-- 1 aluno aluno 44 dez 16 09:12 notas.txt",
+            "$ ls -a          # inclui os ocultos (começam com ponto), . e ..",
+            "$ ls -d fotos    # o PRÓPRIO diretório, não o conteúdo",
+            "$ ls -R          # recursivo",
+            "$ ls -lh         # tamanhos legíveis (K, M, G)",
+            "$ ls -lt         # ordena por data de modificação, mais novo primeiro",
+            "",
+            "$ touch novo.txt          # cria vazio se não existe; se existe, só atualiza a data",
+            "$ mkdir a/b/c",
+            "mkdir: cannot create directory 'a/b/c': No such file or directory",
+            "$ mkdir -p a/b/c          # -p cria os pais que faltam e não reclama se já existe"
+          ],
+          "nota": "`touch` existe para **atualizar o horário** de acesso/modificação. Criar arquivo vazio é efeito colateral. `touch -t 202601011200 arq` define uma data específica.",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "`cp` e `mv`: a regra do destino",
+          "texto": "",
+          "tabela": {
+            "cols": ["Comando", "Destino", "Resultado"],
+            "linhas": [
+              ["`cp a.txt b.txt`", "`b.txt` não existe", "cria a cópia `b.txt`"],
+              ["`cp a.txt b.txt`", "`b.txt` existe", { "v": "**sobrescreve sem perguntar**", "cor": "inf" }],
+              ["`cp a.txt docs`", "`docs` é diretório", "cria `docs/a.txt`"],
+              ["`cp a.txt b.txt docs`", "`docs` é diretório", "copia os dois para dentro"],
+              ["`cp a.txt b.txt c.txt`", "`c.txt` não é diretório", "**erro**: `target 'c.txt' is not a directory`"],
+              ["`cp fotos bkp`", "origem é diretório", "**erro**: `-r not specified; omitting directory`"],
+              ["`cp -r fotos bkp`", "`bkp` não existe", "cria `bkp` com o conteúdo de `fotos`"],
+              ["`cp -r fotos bkp`", "`bkp` existe", "cria `bkp/fotos`"],
+              ["`mv fotos imagens`", "—", "renomeia o diretório (sem `-r`)"]
+            ]
+          },
+          "aviso": "`cp -r fotos bkp` dá resultados **diferentes** conforme `bkp` já exista ou não. Rodar o mesmo comando duas vezes gera `bkp/fotos` na segunda."
+        },
+        {
+          "subtitulo": "Opções de `cp`, `mv` e `rm`",
+          "texto": "",
+          "tabela": {
+            "cols": ["Opção", "Efeito"],
+            "linhas": [
+              ["`-r` / `-R`", "recursivo (`cp`, `rm`)"],
+              ["`-i`", "pergunta antes de sobrescrever/apagar"],
+              ["`-f`", "força: não pergunta e não reclama de inexistentes"],
+              ["`-n`", "não sobrescreve arquivo existente (`cp`, `mv`)"],
+              ["`-u`", "só copia/move se a origem for **mais nova** (`cp`, `mv`)"],
+              ["`-v`", "mostra o que está fazendo"],
+              ["`-p`", "`cp` preserva dono, permissões e datas"],
+              ["`-a`", "`cp` modo arquivo: `-dR --preserve=all` — a cópia de backup fiel"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "`rm` × `rmdir`",
+          "texto": "",
+          "codigo": [
+            "$ rmdir docs",
+            "rmdir: failed to remove 'docs': Directory not empty",
+            "$ rm docs",
+            "rm: cannot remove 'docs': Is a directory",
+            "$ rm -r docs           # apaga a árvore inteira",
+            "$ rmdir vazio          # só funciona com diretório VAZIO",
+            "$ rmdir -p a/b/c       # remove c, depois b, depois a (se ficarem vazios)"
+          ],
+          "aviso": "`rm` não tem lixeira. `rm -rf` não pergunta nada. A prova adora `rmdir` num diretório com arquivos: a resposta é **erro**."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Funciona ou dá erro?",
+      "consigna": "`fotos` é um diretório **com arquivos**, `a.txt` e `b.txt` existem, `bkp` e `x` não existem. Classifique cada comando.",
+      "baldes": [
+        { "id": "ok", "rotulo": "Funciona" },
+        { "id": "erro", "rotulo": "Dá erro" }
+      ],
+      "itens": [
+        { "texto": "cp fotos bkp", "balde": "erro", "explicacao": "diretório sem `-r`: `omitting directory`" },
+        { "texto": "cp -r fotos bkp", "balde": "ok", "explicacao": "cópia recursiva" },
+        { "texto": "mv fotos bkp", "balde": "ok", "explicacao": "`mv` não precisa de `-r`: só renomeia" },
+        { "texto": "rm fotos", "balde": "erro", "explicacao": "`Is a directory`" },
+        { "texto": "rmdir fotos", "balde": "erro", "explicacao": "`Directory not empty`" },
+        { "texto": "rm -r fotos", "balde": "ok", "explicacao": "apaga a árvore" },
+        { "texto": "mkdir x/y/z", "balde": "erro", "explicacao": "faltam os pais; precisa de `-p`" },
+        { "texto": "mkdir -p x/y/z", "balde": "ok", "explicacao": "cria os pais que faltam" },
+        { "texto": "cp a.txt b.txt x", "balde": "erro", "explicacao": "com várias origens o destino precisa ser diretório existente" },
+        { "texto": "touch a.txt", "balde": "ok", "explicacao": "arquivo existe: só atualiza a data" },
+        { "texto": "rm -f naoexiste", "balde": "ok", "explicacao": "`-f` silencia o erro de inexistente" }
+      ]
+    },
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Globbing: curingas do shell",
+      "consigna": "Quem expande `*.txt` é o **shell**, antes de o comando rodar. O `ls` nunca vê o asterisco — vê a lista de nomes já pronta.",
+      "resumo": "`*` = qualquer coisa (inclusive nada), `?` = exatamente um caractere, `[abc]` = um dos listados, `[!abc]` = qualquer um **exceto** esses. Curingas **não** casam arquivos ocultos.",
+      "blocos": [
+        {
+          "subtitulo": "Os curingas",
+          "texto": "Em `docs/` existem `relatorio1.txt`, `relatorio2.txt`, `relatorio10.txt`, `ata.txt`, `rascunho.tmp`, `backup.tmp`:",
+          "codigo": [
+            "$ echo docs/*.tmp",
+            "docs/backup.tmp docs/rascunho.tmp",
+            "$ echo docs/relatorio?.txt              # ? = UM caractere",
+            "docs/relatorio1.txt docs/relatorio2.txt",
+            "$ echo docs/relatorio??.txt",
+            "docs/relatorio10.txt",
+            "$ echo docs/relatorio[0-9][0-9].txt     # classe de caracteres",
+            "docs/relatorio10.txt",
+            "$ echo docs/[!r]*                       # NÃO começa com r",
+            "docs/ata.txt docs/backup.tmp"
+          ],
+          "nota": "`echo` é a melhor forma de testar um glob antes de usá-lo num `rm`: ele mostra exatamente a lista que o shell vai entregar ao comando.",
+          "notaLabel": "Hábito de sobrevivência"
+        },
+        {
+          "subtitulo": "Classes nomeadas",
+          "texto": "",
+          "tabela": {
+            "cols": ["Padrão", "Casa"],
+            "linhas": [
+              ["`[a-z]`", "uma letra minúscula (depende do locale)"],
+              ["`[[:digit:]]`", "um dígito"],
+              ["`[[:upper:]]`", "uma maiúscula"],
+              ["`[[:alpha:]]`", "uma letra"],
+              ["`[[:space:]]`", "espaço, tab…"],
+              ["`[!0-9]` ou `[^0-9]`", "qualquer coisa que **não** seja dígito"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "As três pegadinhas",
+          "texto": "",
+          "codigo": [
+            "$ ls fotos/*            # NÃO lista fotos/.oculta.jpg",
+            "$ ls fotos/.*           # casa os ocultos",
+            "",
+            "$ echo nada*.xyz        # nenhum arquivo casa:",
+            "nada*.xyz               # o bash passa o padrão LITERAL ao comando",
+            "",
+            "$ echo '*.txt' \\*.txt   # aspas ou barra desligam o curinga",
+            "*.txt *.txt"
+          ],
+          "aviso": "Chaves **não são glob**: `{a,b,c}` é *brace expansion* e gera os nomes **mesmo que não existam** — por isso `mkdir -p proj/{src,doc,bin}` funciona. Já `*` só casa o que existe."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a expansão",
+      "consigna": "O diretório atual contém **somente**: `a1.txt`, `a2.txt`, `a10.txt`, `b1.txt`, `.config` e `notas.log`. Escreva o que o `echo` imprime (nomes em ordem alfabética, separados por espaço).",
+      "itens": [
+        {
+          "enunciado": "Asterisco.",
+          "contexto": ["$ echo *.txt"],
+          "linhas": 1,
+          "respostas": ["a1.txt a10.txt a2.txt b1.txt"],
+          "explicacao": "Ordem alfabética, não numérica: `a10` vem antes de `a2`. E `.config` não aparece, nem casaria com `.txt`."
+        },
+        {
+          "enunciado": "Interrogação.",
+          "contexto": ["$ echo a?.txt"],
+          "linhas": 1,
+          "respostas": ["a1.txt a2.txt"],
+          "explicacao": "`?` é **exatamente** um caractere. `a10.txt` tem dois entre o `a` e o ponto."
+        },
+        {
+          "enunciado": "Classe.",
+          "contexto": ["$ echo [ab]1.txt"],
+          "linhas": 1,
+          "respostas": ["a1.txt b1.txt"],
+          "explicacao": "`[ab]` é um caractere: `a` ou `b`."
+        },
+        {
+          "enunciado": "Negação.",
+          "contexto": ["$ echo [!a]*"],
+          "linhas": 1,
+          "respostas": ["b1.txt notas.log"],
+          "explicacao": "Qualquer nome que não comece com `a`. O `.config` continua de fora: ocultos só casam com padrão que começa com ponto."
+        },
+        {
+          "enunciado": "Sem casamento.",
+          "contexto": ["$ echo *.pdf"],
+          "linhas": 1,
+          "respostas": ["*.pdf"],
+          "explicacao": "Sem nenhum arquivo correspondente, o bash entrega o padrão literal. (Com `shopt -s nullglob` sumiria.)"
+        },
+        {
+          "enunciado": "Chaves.",
+          "contexto": ["$ echo arq{1..3}.bak"],
+          "linhas": 1,
+          "respostas": ["arq1.bak arq2.bak arq3.bak"],
+          "explicacao": "Brace expansion gera os nomes independentemente de existirem."
+        },
+        {
+          "enunciado": "Ocultos.",
+          "contexto": ["$ echo .c*"],
+          "linhas": 1,
+          "respostas": [".config"],
+          "explicacao": "Padrão começando com ponto casa os ocultos."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 1 — organizar arquivos com globs",
+      "consigna": "Terminal simulado com sistema de arquivos em memória. As tarefas são verificadas pelo que existe (ou não) no disco. Use `ls`, `ls -a` e `echo padrão` para conferir antes de apagar.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis.",
+      "cenario": "Cenário: em ~. Existem `fotos/` (com uma foto oculta), `docs/` (relatórios, uma ata e dois `.tmp`) e `vazio/`.",
+      "tarefas": [
+        {
+          "enunciado": "Crie, com **um único comando**, `projeto/src`, `projeto/doc` e `projeto/bin`.",
+          "dica": "`mkdir -p` com chaves",
+          "resposta": "mkdir -p projeto/{src,doc,bin}",
+          "verificacoes": [
+            { "tipo": "dir", "caminho": "/home/aluno/projeto/src" },
+            { "tipo": "dir", "caminho": "/home/aluno/projeto/doc" },
+            { "tipo": "dir", "caminho": "/home/aluno/projeto/bin" }
+          ]
+        },
+        {
+          "enunciado": "Copie **todos** os `relatorio*.txt` de `docs/` para `projeto/doc/`.",
+          "dica": "um glob, um destino que é diretório",
+          "resposta": "cp docs/relatorio*.txt projeto/doc/",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/projeto/doc/relatorio1.txt" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/projeto/doc/relatorio10.txt" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/docs/relatorio10.txt" }
+          ]
+        },
+        {
+          "enunciado": "Crie o diretório `album` e copie para ele **só as fotos `.jpg`** de `fotos/`.",
+          "dica": "o glob não pega a oculta — e é isso que se quer",
+          "resposta": "mkdir album  →  cp fotos/*.jpg album/",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/album/praia.jpg" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/album/serra.jpg" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/album/festa.png" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/album/.oculta.jpg" }
+          ]
+        },
+        {
+          "enunciado": "Renomeie `docs/ata.txt` para `docs/ata-2026.txt`.",
+          "dica": "renomear é mover",
+          "resposta": "mv docs/ata.txt docs/ata-2026.txt",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/docs/ata-2026.txt" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/docs/ata.txt" }
+          ]
+        },
+        {
+          "enunciado": "Apague todos os arquivos `.tmp` de `docs/`.",
+          "dica": "teste antes com `echo docs/*.tmp`",
+          "resposta": "rm docs/*.tmp",
+          "verificacoes": [
+            { "tipo": "semarquivo", "caminho": "/home/aluno/docs/rascunho.tmp" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/docs/backup.tmp" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/docs/relatorio1.txt" }
+          ]
+        },
+        {
+          "enunciado": "Remova o diretório `vazio` com o comando **específico para diretórios vazios**.",
+          "dica": "não é `rm -r`",
+          "resposta": "rmdir vazio",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^rmdir\\s" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/vazio" }
+          ]
+        },
+        {
+          "enunciado": "Faça uma cópia completa de `docs` chamada `docs-bkp`.",
+          "dica": "diretório precisa de `-r`",
+          "resposta": "cp -r docs docs-bkp",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/docs-bkp/ata-2026.txt" },
+            { "tipo": "dir", "caminho": "/home/aluno/docs" }
+          ]
+        },
+        {
+          "enunciado": "Apague o diretório `projeto` inteiro, com tudo o que tem dentro.",
+          "dica": "`rmdir` não serve aqui",
+          "resposta": "rm -r projeto",
+          "verificacoes": [
+            { "tipo": "semarquivo", "caminho": "/home/aluno/projeto" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — cópia, movimento e globs",
+      "consigna": "Formato *fill-in-the-blank*. Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Copie o diretório `/etc/skel` inteiro para `/tmp/modelo`, **preservando** permissões, donos e datas.",
+          "respostas": ["cp -a /etc/skel /tmp/modelo", "cp -rp /etc/skel /tmp/modelo", "cp -pr /etc/skel /tmp/modelo", "cp -Rp /etc/skel /tmp/modelo", "cp -pR /etc/skel /tmp/modelo", "cp --archive /etc/skel /tmp/modelo"],
+          "explicacao": "`-a` é o mais completo (`-dR --preserve=all`). `-rp` também atende à questão."
+        },
+        {
+          "tarefa": "Crie a árvore `/srv/app/logs/2026` de uma vez, incluindo os pais que não existem.",
+          "respostas": ["mkdir -p /srv/app/logs/2026", "mkdir --parents /srv/app/logs/2026"],
+          "explicacao": "Sem `-p`, o `mkdir` falha porque `/srv/app` não existe."
+        },
+        {
+          "tarefa": "Mova `relatorio.txt` para `arquivo/` **sem** sobrescrever um arquivo de mesmo nome que já esteja lá.",
+          "respostas": ["mv -n relatorio.txt arquivo/", "mv -n relatorio.txt arquivo", "mv --no-clobber relatorio.txt arquivo/", "mv --no-clobber relatorio.txt arquivo"],
+          "explicacao": "`-n` (no-clobber) simplesmente não move se o destino existe. `-i` perguntaria."
+        },
+        {
+          "tarefa": "Apague todos os arquivos do diretório atual cujo nome tem **exatamente três caracteres** e termina em `.c` (ex.: `a.c`).",
+          "respostas": ["rm ?.c", "rm -f ?.c"],
+          "explicacao": "`?.c` = um caractere + `.c` → três caracteres no total."
+        },
+        {
+          "tarefa": "Liste os arquivos do diretório atual que começam com letra **maiúscula**.",
+          "respostas": ["ls [A-Z]*", "ls [[:upper:]]*", "ls -d [A-Z]*", "ls -d [[:upper:]]*"],
+          "explicacao": "`[[:upper:]]` é a forma que independe do locale."
+        },
+        {
+          "tarefa": "Remova o diretório `build` e tudo dentro dele, **sem nenhuma confirmação**.",
+          "respostas": ["rm -rf build", "rm -fr build", "rm -r -f build", "rm -Rf build", "rm -f -r build"],
+          "explicacao": "`-r` recursivo, `-f` sem perguntas e sem erro se não existir."
+        },
+        {
+          "tarefa": "Mostre o próprio diretório `/var/log` em formato longo, **não** o conteúdo dele.",
+          "respostas": ["ls -ld /var/log", "ls -dl /var/log", "ls -l -d /var/log", "ls -d -l /var/log"],
+          "explicacao": "Sem `-d`, `ls -l /var/log` lista o que há dentro."
+        },
+        {
+          "tarefa": "Atualize a data de modificação de `index.html` para agora, sem alterar o conteúdo.",
+          "respostas": ["touch index.html"],
+          "explicacao": "Se o arquivo existe, `touch` só mexe nos horários."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`find`: procurar e agir",
+      "consigna": "O `find` percorre a árvore de verdade (não usa índice, ao contrário do `locate`). A sintaxe é **onde** + **testes** + **ação**.",
+      "resumo": "`find [onde] [testes] [ação]`. Sem ação, imprime. **Ponha o padrão do `-name` entre aspas**, senão o shell expande o glob antes do `find` ver.",
+      "blocos": [
+        {
+          "subtitulo": "Testes mais cobrados",
+          "texto": "",
+          "tabela": {
+            "cols": ["Teste", "Seleciona"],
+            "linhas": [
+              ["`-name '*.log'`", "nome casa o glob (sensível a caixa)"],
+              ["`-iname '*.jpg'`", "idem, ignorando caixa"],
+              ["`-type f` / `-type d` / `-type l`", "arquivo comum / diretório / link simbólico"],
+              ["`-size +100M`", "maior que 100 MiB (`-` menor; `k`, `M`, `G`)"],
+              ["`-mtime -7`", "modificado há **menos** de 7 dias (`+7` = há mais de 7)"],
+              ["`-mmin -30`", "modificado nos últimos 30 minutos"],
+              ["`-user aluno`", "pertence ao usuário"],
+              ["`-perm -4000`", "tem o bit SUID (assunto do 104.5)"],
+              ["`-empty`", "arquivo vazio ou diretório vazio"],
+              ["`-maxdepth 1`", "não desce além de N níveis (vem antes dos testes)"],
+              ["`! -name '*.txt'`", "negação"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Ações",
+          "texto": "",
+          "codigo": [
+            "$ find docs -name '*.tmp'                     # -print é a ação padrão",
+            "docs/backup.tmp",
+            "docs/rascunho.tmp",
+            "$ find docs -name '*.tmp' -delete             # apaga o que achou",
+            "$ find . -name '*.log' -exec gzip {} \\;       # roda gzip UMA VEZ por arquivo",
+            "$ find . -name '*.log' -exec gzip {} +        # roda gzip uma vez com TODOS",
+            "$ find . -name '*.log' -ok rm {} \\;           # como -exec, mas pergunta"
+          ],
+          "aviso": "O `\\;` (ou `';'`) é obrigatório no fim do `-exec`: a barra impede o shell de tratar o `;` como separador de comandos. `{}` é substituído pelo caminho achado."
+        },
+        {
+          "subtitulo": "Por que as aspas no `-name`",
+          "texto": "Se houver `a.txt` no diretório atual:",
+          "codigo": [
+            "$ find /srv -name *.txt     # o shell troca *.txt por a.txt antes:",
+            "                            # vira find /srv -name a.txt",
+            "$ find /srv -name '*.txt'   # certo: o find recebe o padrão"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Questões — globs, cópias e find",
+      "consigna": "Uma alternativa correta por questão.",
+      "questoes": [
+        {
+          "pergunta": "Qual padrão casa `log1`, `log2` e `log3`, mas **não** `log10`?",
+          "opcoes": ["`log*`", "`log?`", "`log??`", "`log[0-9]*`"],
+          "resposta": 1,
+          "explicacao": "`?` é exatamente um caractere. `log*` e `log[0-9]*` casariam `log10` também."
+        },
+        {
+          "pergunta": "`rm *` no seu diretório home apagou quase tudo, mas `.bashrc` sobreviveu. Por quê?",
+          "opcoes": ["`.bashrc` é protegido pelo sistema", "O `*` não casa nomes que começam com ponto", "`rm` ignora arquivos de configuração", "Faltou `-r`"],
+          "resposta": 1,
+          "explicacao": "Arquivos ocultos ficam fora do `*` (a menos que `shopt -s dotglob` esteja ligado)."
+        },
+        {
+          "pergunta": "`bkp/` já existe. O que `cp -r fotos bkp` faz?",
+          "opcoes": ["Substitui o conteúdo de `bkp` pelo de `fotos`", "Cria `bkp/fotos` com o conteúdo de `fotos`", "Dá erro, pois `bkp` existe", "Mescla os arquivos de `fotos` diretamente em `bkp`"],
+          "resposta": 1,
+          "explicacao": "Destino diretório existente = a origem vai **para dentro** dele."
+        },
+        {
+          "pergunta": "Qual comando acha arquivos (não diretórios) maiores que 1 GiB em `/home`?",
+          "opcoes": ["`find /home -size 1G`", "`find /home -type f -size +1G`", "`find /home -type d -size +1G`", "`find /home -big 1G`"],
+          "resposta": 1,
+          "explicacao": "`+` = maior que. Sem o sinal, `-size 1G` é \"exatamente\" (arredondado) 1G."
+        },
+        {
+          "pergunta": "Qual comando apaga os `.bak` de `/srv` executando `rm` uma vez por arquivo?",
+          "opcoes": ["`find /srv -name '*.bak' -exec rm {} \\;`", "`find /srv -name '*.bak' -exec rm {}`", "`find /srv -name '*.bak' | rm`", "`find /srv -name '*.bak' -exec rm \\;`"],
+          "resposta": 0,
+          "explicacao": "B falta o terminador; C — `rm` não lê stdin; D falta o `{}`."
+        },
+        {
+          "pergunta": "Qual é a diferença entre `rmdir dir` e `rm -r dir`?",
+          "opcoes": ["Nenhuma", "`rmdir` só remove diretório vazio", "`rmdir` pede confirmação", "`rm -r` não remove o diretório, só o conteúdo"],
+          "resposta": 1,
+          "explicacao": "Com conteúdo, `rmdir` falha com `Directory not empty`."
+        },
+        {
+          "pergunta": "`mkdir proj/{src,test}` com `proj` inexistente:",
+          "opcoes": ["Cria `proj`, `proj/src` e `proj/test`", "Falha nos dois, pois `proj` não existe", "Cria um diretório chamado `proj/{src,test}`", "Cria só `proj/src`"],
+          "resposta": 1,
+          "explicacao": "A chave expande para dois argumentos, mas sem `-p` o `mkdir` não cria o pai."
+        },
+        {
+          "pergunta": "Quais arquivos `find . -mtime -1` encontra?",
+          "opcoes": ["Modificados há mais de 1 dia", "Modificados nas últimas 24 horas", "Modificados exatamente há 1 dia", "Acessados no último dia"],
+          "resposta": 1,
+          "explicacao": "`-` = menos de N dias atrás. Acesso é `-atime`."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Compressão: `gzip`, `bzip2`, `xz`",
+      "consigna": "Os três têm **a mesma interface**. Decorando um, você sabe os três. O que muda é extensão, velocidade e taxa de compressão.",
+      "resumo": "Comprimir **substitui** o arquivo: `gzip notas.txt` deixa só `notas.txt.gz`. Descomprimir também. `-k` mantém o original, `-c` manda para o stdout, `-d` descomprime.",
+      "blocos": [
+        {
+          "subtitulo": "Comparação",
+          "texto": "",
+          "tabela": {
+            "cols": ["", "gzip", "bzip2", "xz"],
+            "linhas": [
+              ["Extensão", "`.gz`", "`.bz2`", "`.xz`"],
+              ["Descomprimir", "`gunzip` / `gzip -d`", "`bunzip2` / `bzip2 -d`", "`unxz` / `xz -d`"],
+              ["Ler sem descomprimir", "`zcat`", "`bzcat`", "`xzcat`"],
+              ["Opção do `tar`", "`z`", "`j`", "`J` (maiúsculo)"],
+              ["Velocidade", { "v": "mais rápido", "cor": "ok" }, "lento", "mais lento"],
+              ["Compressão", "menor", "média", { "v": "maior", "cor": "ok" }]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Na prática",
+          "texto": "",
+          "codigo": [
+            "$ gzip notas.txt",
+            "$ ls notas*",
+            "notas.txt.gz                     # o original SUMIU",
+            "$ gunzip notas.txt.gz            # volta notas.txt; o .gz some",
+            "$ gzip -k notas.txt              # -k: mantém notas.txt E cria notas.txt.gz",
+            "$ gzip -c notas.txt > copia.gz   # -c: escreve no stdout, original intacto",
+            "$ gzip -9 grande.log             # -1 rápido … -9 compressão máxima (padrão 6)",
+            "$ gzip -l notas.txt.gz           # mostra taxa de compressão",
+            "$ gzip -r logs/                  # comprime CADA arquivo da árvore, um a um"
+          ],
+          "aviso": "`gzip`, `bzip2` e `xz` comprimem **arquivos individuais**. Eles não juntam vários arquivos num só — para isso existe o `tar`. `gzip -r dir` produz vários `.gz`, não um pacote."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o comando ao resultado",
+      "consigna": "Clique num comando à esquerda e depois no resultado à direita.",
+      "rotuloEsquerda": "Comando",
+      "rotuloDireita": "Resultado",
+      "pares": [
+        { "esquerda": "`gzip a.txt`", "direita": "`a.txt.gz` no lugar de `a.txt`" },
+        { "esquerda": "`gzip -k a.txt`", "direita": "`a.txt` e `a.txt.gz` lado a lado" },
+        { "esquerda": "`gzip -d a.txt.gz`", "direita": "`a.txt` de volta, o `.gz` some" },
+        { "esquerda": "`bzcat a.txt.bz2`", "direita": "conteúdo na tela, nada muda no disco" },
+        { "esquerda": "`xz -c a.txt > b.xz`", "direita": "`b.xz` criado, `a.txt` intacto" },
+        { "esquerda": "`unxz a.txt.xz`", "direita": "descomprime um arquivo xz" },
+        { "esquerda": "`bunzip2 a.txt.bz2`", "direita": "descomprime um arquivo bzip2" },
+        { "esquerda": "`gzip -r logs/`", "direita": "um `.gz` para cada arquivo da árvore" }
+      ]
+    },
+    {
+      "id": "s11",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`tar`: empacotar (e comprimir junto)",
+      "consigna": "`tar` junta vários arquivos e diretórios num único arquivo. Ele não comprime sozinho — chama o `gzip`/`bzip2`/`xz` quando você pede.",
+      "resumo": "Uma letra de **operação** (`c` cria, `x` extrai, `t` lista), uma de **compressão** (`z`, `j`, `J`) e **`f` seguido do nome do arquivo**. `v` mostra os nomes.",
+      "blocos": [
+        {
+          "subtitulo": "As três operações",
+          "texto": "",
+          "codigo": [
+            "$ tar -czvf fotos.tar.gz fotos      # c=cria z=gzip v=verboso f=arquivo",
+            "fotos/",
+            "fotos/.oculta.jpg",
+            "fotos/festa.png",
+            "fotos/praia.jpg",
+            "fotos/serra.jpg",
+            "$ tar -tzf fotos.tar.gz             # t=lista, sem extrair",
+            "$ tar -xzf fotos.tar.gz             # x=extrai no diretório atual",
+            "$ tar -xzf fotos.tar.gz -C /tmp     # -C: extrai em outro diretório",
+            "$ tar -xzf fotos.tar.gz fotos/praia.jpg   # extrai só um membro"
+          ],
+          "nota": "O traço é opcional na forma tradicional: `tar czvf …` = `tar -czvf …`. E na extração o GNU tar **detecta a compressão sozinho**: `tar -xf fotos.tar.gz` funciona sem o `z`.",
+          "notaLabel": "Detalhe"
+        },
+        {
+          "subtitulo": "O `f` precisa do nome logo depois",
+          "texto": "`f` recebe o **próximo argumento** como nome do pacote. Por isso ele vai por último no grupo de letras:",
+          "codigo": [
+            "$ tar -czvf backup.tar.gz docs      # certo: f + backup.tar.gz",
+            "$ tar -cfzv backup.tar.gz docs      # ERRADO: cria um arquivo chamado 'zv'",
+            "$ tar -czf - docs | ssh srv 'cat > b.tgz'   # f - : stdout"
+          ],
+          "aviso": "Caminhos absolutos perdem a `/` inicial: `tar -cf etc.tar /etc/passwd` avisa `Removing leading '/' from member names` e grava `etc/passwd`. Ao extrair, cai no diretório atual — o que impede um tar de sobrescrever `/etc` por acidente."
+        },
+        {
+          "subtitulo": "Extensões usuais",
+          "texto": "",
+          "tabela": {
+            "cols": ["Arquivo", "Criar", "Extrair"],
+            "linhas": [
+              ["`.tar`", "`tar -cf x.tar dir`", "`tar -xf x.tar`"],
+              ["`.tar.gz` / `.tgz`", "`tar -czf x.tar.gz dir`", "`tar -xzf x.tar.gz`"],
+              ["`.tar.bz2` / `.tbz2`", "`tar -cjf x.tar.bz2 dir`", "`tar -xjf x.tar.bz2`"],
+              ["`.tar.xz` / `.txz`", "`tar -cJf x.tar.xz dir`", "`tar -xJf x.tar.xz`"]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab 2 — empacotar, comprimir, `find`, `dd` e `file`",
+      "consigna": "Os pacotes aqui são simulados, mas se comportam como os reais: `file` os reconhece, `tar -t` os lista e eles atravessam pipes.",
+      "cenario": "Cenário: em ~, com os arquivos originais (o terminal começa limpo).",
+      "tarefas": [
+        {
+          "enunciado": "Empacote o diretório `fotos` com **gzip** em `fotos.tar.gz`.",
+          "dica": "`tar -czf`",
+          "resposta": "tar -czf fotos.tar.gz fotos",
+          "verificacoes": [
+            { "tipo": "formato", "caminho": "/home/aluno/fotos.tar.gz", "valor": "gz" },
+            { "tipo": "pacote", "caminho": "/home/aluno/fotos.tar.gz", "contem": ["fotos/praia.jpg", "fotos/.oculta.jpg"] }
+          ]
+        },
+        {
+          "enunciado": "**Liste** o conteúdo do pacote sem extraí-lo.",
+          "dica": "`t` no lugar de `c`",
+          "resposta": "tar -tzf fotos.tar.gz",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^tar\\s+-?[a-zA-Z]*t" },
+            { "tipo": "saida", "contem": "fotos/serra.jpg" }
+          ]
+        },
+        {
+          "enunciado": "Crie o diretório `restaurado` e extraia o pacote **dentro dele**.",
+          "dica": "`-C`",
+          "resposta": "mkdir restaurado  →  tar -xzf fotos.tar.gz -C restaurado",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/restaurado/fotos/praia.jpg" }
+          ]
+        },
+        {
+          "enunciado": "Comprima `notas.txt` com **bzip2** (o original pode sumir).",
+          "dica": "veja o que restou com `ls notas*`",
+          "resposta": "bzip2 notas.txt",
+          "verificacoes": [
+            { "tipo": "formato", "caminho": "/home/aluno/notas.txt.bz2", "valor": "bz2" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/notas.txt" }
+          ]
+        },
+        {
+          "enunciado": "Descomprima `notas.txt.bz2` de volta.",
+          "dica": "`bunzip2` ou `bzip2 -d`",
+          "resposta": "bunzip2 notas.txt.bz2",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/notas.txt", "contem": "primeira linha" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/notas.txt.bz2" }
+          ]
+        },
+        {
+          "enunciado": "Usando `find`, apague todos os `.tmp` dentro de `docs`.",
+          "dica": "`-delete` ou `-exec rm {} \\;`",
+          "resposta": "find docs -name '*.tmp' -delete",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^find\\s" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/docs/rascunho.tmp" },
+            { "tipo": "semarquivo", "caminho": "/home/aluno/docs/backup.tmp" },
+            { "tipo": "arquivo", "caminho": "/home/aluno/docs/ata.txt" }
+          ]
+        },
+        {
+          "enunciado": "Empacote `docs` com **cpio**, gravando em `docs.cpio`. O `cpio` lê a lista de nomes do stdin.",
+          "dica": "`find docs | cpio -o > …`",
+          "resposta": "find docs | cpio -o > docs.cpio",
+          "verificacoes": [
+            { "tipo": "pacote", "caminho": "/home/aluno/docs.cpio", "contem": ["docs/ata.txt", "docs/relatorio10.txt"] }
+          ]
+        },
+        {
+          "enunciado": "Crie `disco.img` com **5 MiB de zeros** usando `dd`.",
+          "dica": "`if=/dev/zero`, `bs=1M`, `count=5`",
+          "resposta": "dd if=/dev/zero of=disco.img bs=1M count=5",
+          "verificacoes": [
+            { "tipo": "arquivo", "caminho": "/home/aluno/disco.img", "contem": "ZERO:5242880" }
+          ]
+        },
+        {
+          "enunciado": "O arquivo `misterio` não tem extensão. Descubra o que ele é.",
+          "dica": "o comando olha o conteúdo, não o nome",
+          "resposta": "file misterio",
+          "verificacoes": [
+            { "tipo": "saida", "contem": "shell script" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — tar, compressão e find",
+      "consigna": "Escreva o comando completo.",
+      "itens": [
+        {
+          "tarefa": "Crie `etc.tar.bz2` com o conteúdo de `/etc`, usando bzip2.",
+          "respostas": ["tar -cjf etc.tar.bz2 /etc", "tar cjf etc.tar.bz2 /etc", "tar -cjvf etc.tar.bz2 /etc", "tar cjvf etc.tar.bz2 /etc", "tar -jcf etc.tar.bz2 /etc", "tar -cvjf etc.tar.bz2 /etc", "tar --create --bzip2 --file=etc.tar.bz2 /etc"],
+          "explicacao": "`j` = bzip2. O `f` tem de vir imediatamente antes do nome do arquivo."
+        },
+        {
+          "tarefa": "Extraia `site.tar.xz` dentro de `/var/www`.",
+          "respostas": ["tar -xJf site.tar.xz -C /var/www", "tar xJf site.tar.xz -C /var/www", "tar -xf site.tar.xz -C /var/www", "tar xf site.tar.xz -C /var/www", "tar -C /var/www -xJf site.tar.xz", "tar -C /var/www -xf site.tar.xz", "tar -xvJf site.tar.xz -C /var/www"],
+          "explicacao": "`J` maiúsculo = xz. Na extração o GNU tar detecta sozinho, então `-xf` também vale."
+        },
+        {
+          "tarefa": "Liste o conteúdo de `backup.tar.gz` sem extrair.",
+          "respostas": ["tar -tzf backup.tar.gz", "tar tzf backup.tar.gz", "tar -tf backup.tar.gz", "tar tf backup.tar.gz", "tar -tvzf backup.tar.gz", "tar -tzvf backup.tar.gz", "tar tvzf backup.tar.gz", "tar --list --file=backup.tar.gz"],
+          "explicacao": "`t` = list."
+        },
+        {
+          "tarefa": "Comprima `dump.sql` com xz **mantendo** o original.",
+          "respostas": ["xz -k dump.sql", "xz --keep dump.sql"],
+          "explicacao": "Sem `-k`, `dump.sql` seria substituído por `dump.sql.xz`."
+        },
+        {
+          "tarefa": "Mostre o conteúdo de `access.log.2.gz` na tela, sem alterar o arquivo.",
+          "respostas": ["zcat access.log.2.gz", "gunzip -c access.log.2.gz", "gzip -dc access.log.2.gz", "gzip -cd access.log.2.gz"],
+          "explicacao": "`zcat` = `gunzip -c`."
+        },
+        {
+          "tarefa": "Encontre, a partir de `/`, todos os **diretórios** chamados `cache`.",
+          "respostas": ["find / -type d -name cache", "find / -name cache -type d", "find / -type d -name 'cache'", "find / -type d -name \"cache\""],
+          "explicacao": "`-type d` restringe a diretórios."
+        },
+        {
+          "tarefa": "Comprima com gzip cada `.log` abaixo de `/srv/logs`, usando `find` com `-exec`.",
+          "respostas": ["find /srv/logs -name '*.log' -exec gzip {} \\;", "find /srv/logs -name \"*.log\" -exec gzip {} \\;", "find /srv/logs -name '*.log' -exec gzip {} +", "find /srv/logs -type f -name '*.log' -exec gzip {} \\;", "find /srv/logs -name '*.log' -exec gzip {} ';'", "find /srv/logs -name \\*.log -exec gzip {} \\;"],
+          "explicacao": "`{}` vira o caminho; `\\;` termina o `-exec` (ou `+` para agrupar)."
+        },
+        {
+          "tarefa": "Grave a imagem `debian.iso` no pendrive `/dev/sdb` com blocos de 4 MiB.",
+          "respostas": ["dd if=debian.iso of=/dev/sdb bs=4M", "dd if=debian.iso of=/dev/sdb bs=4M status=progress", "dd bs=4M if=debian.iso of=/dev/sdb", "dd of=/dev/sdb if=debian.iso bs=4M"],
+          "explicacao": "`if` = entrada, `of` = saída. Errar o `of` destrói o disco errado — o `dd` não pergunta nada."
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`cpio`, `dd` e `file`",
+      "consigna": "Três ferramentas com sintaxe fora do padrão — e é justamente essa sintaxe que a prova cobra.",
+      "blocos": [
+        {
+          "subtitulo": "`cpio`: a lista de arquivos vem pelo stdin",
+          "texto": "Diferente do `tar`, o `cpio` **não recebe nomes como argumento**. Quase sempre aparece depois de um `find`:",
+          "codigo": [
+            "$ find docs | cpio -o > docs.cpio     # -o (copy-out): cria o pacote no stdout",
+            "1 block",
+            "$ cpio -t < docs.cpio                 # -t: lista",
+            "$ cpio -id < docs.cpio                # -i (copy-in): extrai; -d cria diretórios",
+            "$ find docs | cpio -pd /backup        # -p (pass-through): copia a árvore"
+          ],
+          "nota": "`-o` = **o**ut (cria), `-i` = **i**n (extrai). Sem `-d` na extração, o `cpio` não cria os diretórios que faltam. Pacotes `initramfs` usam o formato cpio — é por isso que ele aparece na prova.",
+          "notaLabel": "Mnemônico"
+        },
+        {
+          "subtitulo": "`dd`: cópia em blocos, com sintaxe `chave=valor`",
+          "texto": "Nada de `-i` ou `-o`: tudo é `chave=valor`. Copia bytes crus, ignorando sistemas de arquivos:",
+          "codigo": [
+            "$ dd if=/dev/zero of=disco.img bs=1M count=10",
+            "10+0 records in",
+            "10+0 records out",
+            "10485760 bytes (10 MB, 10 MiB) copied, 0.0123 s, 853 MB/s",
+            "",
+            "$ dd if=/dev/sda of=mbr.bin bs=512 count=1   # backup do MBR (primeiro setor)",
+            "$ dd if=debian.iso of=/dev/sdb bs=4M         # grava ISO em pendrive",
+            "$ dd if=/dev/sda of=/dev/sdb                 # clona um disco inteiro"
+          ],
+          "tabela": {
+            "cols": ["Operando", "Significado"],
+            "linhas": [
+              ["`if=`", "*input file* (padrão: stdin)"],
+              ["`of=`", "*output file* (padrão: stdout)"],
+              ["`bs=`", "tamanho do bloco (`512` padrão; `4M`, `1K`…)"],
+              ["`count=`", "quantos blocos copiar"],
+              ["`skip=` / `seek=`", "pula N blocos na entrada / na saída"],
+              ["`status=progress`", "mostra o progresso"]
+            ]
+          },
+          "aviso": "`10+0 records in`: 10 blocos completos + 0 parciais. O relatório sai no **stderr**."
+        },
+        {
+          "subtitulo": "`file`: o tipo pelo conteúdo",
+          "texto": "Linux não depende de extensão. O `file` lê os primeiros bytes (o *magic number*) e diz o que o arquivo é:",
+          "codigo": [
+            "$ file misterio notas.txt fotos.tar.gz fotos /dev/null",
+            "misterio:     Bourne-Again shell script, ASCII text executable",
+            "notas.txt:    ASCII text",
+            "fotos.tar.gz: gzip compressed data, from Unix",
+            "fotos:        directory",
+            "/dev/null:    character special (1/3)"
+          ],
+          "nota": "Um `.tar.gz` aparece como **gzip** no `file`, não como tar: ele vê a camada de fora. `file -z` olha dentro do comprimido.",
+          "notaLabel": "Detalhe"
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta.",
+      "itens": [
+        { "antes": "mkdir ", "respostas": ["-p"], "depois": " /srv/a/b/c", "dica": "cria os pais" },
+        { "antes": "cp ", "respostas": ["-r", "-R", "-a"], "depois": " fotos fotos-bkp", "dica": "fotos é diretório" },
+        { "antes": "rm ", "respostas": ["-rf", "-fr", "-Rf"], "depois": " /tmp/build", "dica": "recursivo e sem perguntar" },
+        { "antes": "ls ", "respostas": ["-a"], "depois": "", "dica": "mostra os ocultos" },
+        { "antes": "ls -l", "respostas": ["d"], "depois": " /etc", "dica": "o diretório, não o conteúdo" },
+        { "antes": "ls relatorio", "respostas": ["?"], "depois": ".txt", "dica": "exatamente um caractere" },
+        { "antes": "find /var -type ", "respostas": ["f"], "depois": " -name '*.log'", "dica": "arquivos comuns" },
+        { "antes": "find . -name '*.tmp' -exec rm {} ", "respostas": ["\\;", "';'", "+"], "depois": "", "dica": "terminador do -exec" },
+        { "antes": "tar -c", "respostas": ["z"], "depois": "f a.tar.gz dir", "dica": "compressão gzip" },
+        { "antes": "tar -c", "respostas": ["J"], "depois": "f a.tar.xz dir", "dica": "compressão xz" },
+        { "antes": "tar -", "respostas": ["t"], "depois": "f a.tar", "dica": "lista o conteúdo" },
+        { "antes": "tar -xzf a.tar.gz ", "respostas": ["-C"], "depois": " /tmp", "dica": "extrai em outro diretório" },
+        { "antes": "gzip ", "respostas": ["-k"], "depois": " dados.csv", "dica": "mantém o original" },
+        { "antes": "gzip ", "respostas": ["-d"], "depois": " dados.csv.gz", "dica": "descomprime" },
+        { "antes": "find docs | cpio ", "respostas": ["-o"], "depois": " > docs.cpio", "dica": "cria o pacote" },
+        { "antes": "dd ", "respostas": ["if"], "depois": "=/dev/sda of=mbr.bin bs=512 count=1", "dica": "arquivo de entrada" }
+      ]
+    },
+    {
+      "id": "s16",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.3",
+      "consigna": "Questões no estilo da prova. Uma alternativa correta.",
+      "questoes": [
+        {
+          "pergunta": "Qual opção do `tar` comprime com **xz**?",
+          "opcoes": ["`-z`", "`-j`", "`-J`", "`-x`"],
+          "resposta": 2,
+          "explicacao": "`z` gzip, `j` bzip2, `J` xz. `x` é extrair."
+        },
+        {
+          "pergunta": "O que sobra no diretório após `gzip relatorio.txt`?",
+          "opcoes": ["`relatorio.txt` e `relatorio.txt.gz`", "Apenas `relatorio.txt.gz`", "Apenas `relatorio.txt`", "`relatorio.gz`"],
+          "resposta": 1,
+          "explicacao": "O original é substituído. Use `-k` para manter."
+        },
+        {
+          "pergunta": "Como o `cpio` recebe a lista de arquivos a empacotar?",
+          "opcoes": ["Como argumentos", "Pelo stdin", "Por um arquivo indicado em `-f`", "Pela variável `CPIO_LIST`"],
+          "resposta": 1,
+          "explicacao": "Por isso o padrão `find … | cpio -o > pacote`."
+        },
+        {
+          "pergunta": "Qual comando faz backup do primeiro setor (MBR) de `/dev/sda`?",
+          "opcoes": ["`dd if=/dev/sda of=mbr.bin bs=512 count=1`", "`dd of=/dev/sda if=mbr.bin bs=512 count=1`", "`cp /dev/sda mbr.bin`", "`tar -cf mbr.bin /dev/sda`"],
+          "resposta": 0,
+          "explicacao": "B faz o contrário: **restaura** (e sobrescreve o MBR). `cp` copiaria o disco inteiro."
+        },
+        {
+          "pergunta": "Um arquivo `foto` sem extensão. Qual comando revela se é JPEG?",
+          "opcoes": ["`type foto`", "`file foto`", "`stat foto`", "`ls -l foto`"],
+          "resposta": 1,
+          "explicacao": "`file` lê o magic number. `type` é sobre comandos do shell."
+        },
+        {
+          "pergunta": "O que faz `tar -cvf backup.tar /home/aluno`?",
+          "opcoes": ["Extrai backup.tar em /home/aluno", "Cria backup.tar comprimido com gzip", "Cria backup.tar sem compressão, mostrando os nomes", "Lista o conteúdo de backup.tar"],
+          "resposta": 2,
+          "explicacao": "Sem `z`/`j`/`J` não há compressão. `v` mostra cada nome."
+        },
+        {
+          "pergunta": "Qual padrão casa arquivos que **não** terminam com dígito?",
+          "opcoes": ["`*[0-9]`", "`*[!0-9]`", "`![0-9]*`", "`*^[0-9]`"],
+          "resposta": 1,
+          "explicacao": "`[!…]` nega a classe. No glob, `!` fora de colchetes não significa negação."
+        },
+        {
+          "pergunta": "`find . -name *.c` funciona às vezes e às vezes não. Por quê?",
+          "opcoes": ["`-name` não aceita curingas", "Sem aspas, o shell expande `*.c` antes, se houver `.c` no diretório atual", "Falta `-type f`", "O `find` exige caminho absoluto"],
+          "resposta": 1,
+          "explicacao": "Com um `.c` no diretório atual, o `find` recebe o nome literal em vez do padrão. Com dois ou mais, dá erro de sintaxe (`paths must precede expression`)."
+        },
+        {
+          "pergunta": "Qual comando move **e** renomeia `a.txt` para `/tmp/b.txt`?",
+          "opcoes": ["`mv a.txt /tmp/b.txt`", "`cp -m a.txt /tmp/b.txt`", "`rename a.txt /tmp/b.txt`", "`mv -r a.txt /tmp/b.txt`"],
+          "resposta": 0,
+          "explicacao": "`mv` faz as duas coisas numa operação."
+        },
+        {
+          "pergunta": "Qual afirmação sobre `cp` sem opções é verdadeira?",
+          "opcoes": ["Pergunta antes de sobrescrever", "Sobrescreve o destino existente sem perguntar", "Recusa-se a sobrescrever", "Cria um backup `~` do destino"],
+          "resposta": 1,
+          "explicacao": "Muitas distros definem `alias cp='cp -i'` para root, mas o comportamento do comando é sobrescrever."
+        }
+      ]
+    },
+    {
+      "id": "s17",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "ls -a / -d / -l / -R / -t",
+        "touch: atualiza data",
+        "mkdir -p",
+        "cp -r × mv (sem -r)",
+        "cp -r dir destino-existente",
+        "cp -a × cp -p",
+        "cp/mv -i / -n / -u",
+        "rmdir × rm -r",
+        "rmdir -p",
+        "* não casa ocultos",
+        "? = exatamente um",
+        "[abc] / [!abc] / [[:digit:]]",
+        "glob sem casamento fica literal",
+        "{a,b} não é glob",
+        "find -name entre aspas",
+        "find -type f / d / l",
+        "find -size +100M",
+        "find -mtime -7 × +7",
+        "find -exec … {} \\;",
+        "find -delete",
+        "gzip substitui o original; -k mantém",
+        "gzip -d / gunzip / zcat",
+        "bzip2 / bunzip2 / bzcat",
+        "xz / unxz / xzcat",
+        "tar c / x / t",
+        "tar z / j / J",
+        "tar f + nome logo depois",
+        "tar -C",
+        "cpio lê nomes do stdin",
+        "cpio -o / -i / -id / -t",
+        "dd if= of= bs= count=",
+        "file usa magic number"
+      ]
+    }
+  ]
+}

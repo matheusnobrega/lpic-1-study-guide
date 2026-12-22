@@ -1,0 +1,647 @@
+{
+  "id": "103.6",
+  "titulo": "Modify process execution priorities",
+  "peso": 2,
+  "utilitarios": ["nice", "ps", "renice", "top"],
+  "objetivos": [
+    "Conhecer a **prioridade padrão** de um job recém-criado",
+    "Executar um programa com prioridade **maior ou menor** que a padrão (`nice`)",
+    "Alterar a prioridade de um processo **em execução** (`renice`, `top`)"
+  ],
+  "secoes": [
+    {
+      "id": "s1",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Niceness: a escala ao contrário",
+      "consigna": "Peso 2, mas questão quase certa. Tudo neste objetivo gira em torno de um número e de uma regra de permissão — e a escala é contraintuitiva de propósito.",
+      "resumo": "Em uma frase: **niceness vai de -20 a 19, o padrão é 0, e quanto MAIOR o número, MENOR a prioridade.** Usuário comum só pode aumentar o niceness; baixar exige root.",
+      "blocos": [
+        {
+          "subtitulo": "Por que o nome é \"nice\"",
+          "texto": "O número mede o quanto o processo é **gentil** (*nice*) com os outros. Um processo com niceness 19 é gentilíssimo: cede a CPU a todo mundo. Um com -20 é egoísta: passa na frente de todos.",
+          "codigo": [
+            "-20  ←──────────────── 0 ────────────────→  19",
+            "MAIS prioridade      padrão      MENOS prioridade",
+            "(egoísta, só root)               (gentil, qualquer usuário)"
+          ],
+          "aviso": "A pegadinha número 1: *\"qual valor dá a MAIOR prioridade?\"* → **-20**, não 19. Número alto = processo gentil = prioridade baixa."
+        },
+        {
+          "subtitulo": "Os números que você precisa decorar",
+          "tabela": {
+            "cols": ["Item", "Valor"],
+            "linhas": [
+              ["Faixa do niceness", { "v": "**-20 a 19** (40 níveis)", "cor": "av" }],
+              ["Niceness padrão de um processo novo", { "v": "**0**", "cor": "av" }],
+              ["Ajuste padrão do `nice` sem `-n`", { "v": "**+10**", "cor": "av" }],
+              ["Quem pode aumentar o niceness (rebaixar)", { "v": "qualquer usuário, nos próprios processos", "cor": "ok" }],
+              ["Quem pode diminuir o niceness (priorizar)", { "v": "**só o root**", "cor": "ko" }],
+              ["Valor fora da faixa (ex.: `-n 50`)", "é ajustado ao limite: vira 19"]
+            ]
+          },
+          "nota": "Mais exatamente: o processo novo **herda** o niceness do pai. Como o shell roda em 0, \"o padrão é 0\" — mas um shell iniciado com `nice` passa o niceness dele a tudo o que lançar.",
+          "notaLabel": "Detalhe que cai"
+        },
+        {
+          "subtitulo": "A regra de permissão, provada",
+          "texto": "Usuário comum pode ficar mais gentil, nunca menos — **nem para voltar ao valor de antes**:",
+          "codigo": [
+            "$ nice -n 10 ./backup.sh &      # ok: 0 → 10",
+            "$ renice -n 15 -p 2001         # ok: 10 → 15 (ainda mais gentil)",
+            "2001 (process ID) old priority 10, new priority 15",
+            "$ renice -n 10 -p 2001         # voltar para 10? NÃO",
+            "renice: failed to set priority for 2001 (process ID): Permission denied",
+            "$ sudo renice -n 10 -p 2001    # o root pode",
+            "2001 (process ID) old priority 15, new priority 10"
+          ],
+          "nota": "O administrador pode liberar valores negativos para usuários específicos com o item `nice` em `/etc/security/limits.conf` (limite `RLIMIT_NICE`). Fora isso, a regra é absoluta.",
+          "notaLabel": "Para saber mais"
+        },
+        {
+          "subtitulo": "NI × PR × PRI: três colunas, três escalas",
+          "texto": "O niceness é só uma **sugestão** ao escalonador. A prioridade efetiva que o kernel usa aparece em outra coluna, com outra escala dependendo da ferramenta:",
+          "tabela": {
+            "cols": ["Onde", "Coluna", "Processo com NI 0", "Processo com NI 10", "Fórmula"],
+            "linhas": [
+              ["`top`", "`NI`", "0", "10", "o próprio niceness"],
+              ["`top`", "`PR`", "20", "30", { "v": "**PR = 20 + NI**", "cor": "av" }],
+              ["`ps -l`", "`PRI`", "80", "90", { "v": "**PRI = 80 + NI**", "cor": "av" }]
+            ]
+          },
+          "texto2": "No `top`, processos de tempo real aparecem com `rt` na coluna `PR` — eles ficam fora da escala do niceness, que só vale para processos comuns.",
+          "aviso": "A prova pergunta pelo **niceness** (coluna `NI`). Não confunda com `PR`/`PRI`: você não altera essas colunas diretamente, elas são consequência do `NI`."
+        },
+        {
+          "subtitulo": "O que o niceness muda (e o que não muda)",
+          "texto": "O niceness define a **fatia de CPU** que o processo recebe quando há disputa. Se a CPU está ociosa, um processo com niceness 19 roda a toda velocidade do mesmo jeito.",
+          "nota": "Niceness não afeta prioridade de **disco** (isso é o `ionice`, fora da 101) nem memória. E ele é herdado: os filhos de um processo com niceness 10 nascem com 10."
+        }
+      ]
+    },
+
+    {
+      "id": "s2",
+      "tipo": "vf",
+      "competencia": "conceito",
+      "titulo": "Verdadeiro ou falso — a escala e as permissões",
+      "consigna": "Marque V ou F em cada afirmação e depois corrija.",
+      "itens": [
+        { "frase": "Um processo com niceness 19 tem prioridade maior que um com niceness -20.", "resposta": false, "justif": "É o contrário: **-20** é a maior prioridade, 19 a menor." },
+        { "frase": "O niceness padrão de um processo iniciado pelo shell é 0.", "resposta": true, "justif": "Ele herda do shell, que roda em 0." },
+        { "frase": "`nice comando`, sem opção, roda o comando com niceness 10.", "resposta": true, "justif": "O ajuste padrão do `nice` é **+10**." },
+        { "frase": "Um usuário comum pode usar `renice` para baixar o niceness de um processo seu de 10 para 5.", "resposta": false, "justif": "Diminuir o niceness, mesmo de volta a um valor anterior, exige root." },
+        { "frase": "Um usuário comum pode aumentar o niceness de um processo de outro usuário.", "resposta": false, "justif": "Só nos **próprios** processos. Nos dos outros: `Operation not permitted`." },
+        { "frase": "Na coluna `PR` do `top`, um processo com niceness 5 aparece como 25.", "resposta": true, "justif": "`PR = 20 + NI`." },
+        { "frase": "`nice` serve para alterar a prioridade de um processo que já está rodando.", "resposta": false, "justif": "`nice` só **inicia** comandos. Para um processo em execução: `renice` (ou a tecla `r` no `top`)." },
+        { "frase": "Um processo filho herda o niceness do processo pai.", "resposta": true, "justif": "Por isso um shell iniciado com `nice -n 10 bash` lança tudo em 10." }
+      ]
+    },
+
+    {
+      "id": "s3",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`nice`: iniciar já com outra prioridade",
+      "consigna": "O `nice` só vale **no lançamento** do comando. A sintaxe tem uma armadilha histórica que a prova explora.",
+      "blocos": [
+        {
+          "subtitulo": "As formas de uso",
+          "codigo": [
+            "$ nice                       # sem comando: mostra o niceness ATUAL do shell",
+            "0",
+            "$ nice tar czf bkp.tgz /home # sem -n: ajuste padrão de +10",
+            "$ nice -n 15 ./relatorio.sh  # niceness 15 (forma moderna, recomendada)",
+            "$ nice -n -5 ./urgente.sh    # niceness -5: só root",
+            "$ nice --adjustment=15 cmd   # forma longa de -n 15"
+          ],
+          "nota": "Repare: o valor do `nice` é um **ajuste** somado ao niceness atual. Como o shell está em 0, `-n 15` dá 15. Num shell que já roda em 5, `nice -n 10` daria 15."
+        },
+        {
+          "subtitulo": "A armadilha: a forma antiga com um traço só",
+          "texto": "O `nice` aceita a sintaxe histórica em que o número vem direto depois do traço. Aí **o traço é o prefixo da opção, não o sinal do número**:",
+          "tabela": {
+            "cols": ["Comando", "Niceness resultante", "Por quê"],
+            "linhas": [
+              ["`nice -10 cmd`", { "v": "**+10**", "cor": "av" }, "o `-` é o traço da opção; o número é 10 positivo"],
+              ["`nice --10 cmd`", { "v": "**-10**", "cor": "av" }, "traço da opção + sinal negativo"],
+              ["`nice -n 10 cmd`", "+10", "forma moderna, sem ambiguidade"],
+              ["`nice -n -10 cmd`", "-10", "forma moderna, sem ambiguidade (só root)"]
+            ]
+          },
+          "aviso": "Questão clássica: *\"`nice -10 cmd` roda com que niceness?\"* → **10**, não -10. Na dúvida use sempre `-n`, que deixa o sinal explícito."
+        },
+        {
+          "subtitulo": "Usuário comum pedindo valor negativo",
+          "texto": "O `nice` do GNU coreutils **não aborta**: ele avisa e roda o comando com o niceness inalterado.",
+          "codigo": [
+            "$ nice -n -5 nice",
+            "nice: cannot set niceness: Permission denied",
+            "0                       # rodou, mas no niceness de sempre",
+            "$ sudo nice -n -5 nice",
+            "-5"
+          ],
+          "nota": "`nice nice` é um truque útil para estudar: o `nice` de dentro, sem argumentos, imprime o niceness com que ele mesmo foi iniciado. `nice nice` imprime `10`."
+        },
+        {
+          "subtitulo": "`nice` e segundo plano juntos",
+          "texto": "O uso típico real: tarefas pesadas e não urgentes, sem atrapalhar quem está usando a máquina.",
+          "codigo": [
+            "$ nice -n 19 tar czf /backup/home.tgz /home &",
+            "[1] 2210",
+            "$ nohup nice -n 15 ./reindexar.sh &    # sobrevive ao logout E é gentil"
+          ],
+          "nota": "`nice` e `nohup` são ambos \"prefixos\": recebem um comando como argumento e o executam com uma propriedade a mais. Combinam em qualquer ordem."
+        }
+      ]
+    },
+
+    {
+      "id": "s4",
+      "tipo": "comando",
+      "competencia": "prova",
+      "titulo": "Digite o comando — `nice`",
+      "consigna": "Formato *fill-in-the-blank*, igual ao da prova: você escreve o comando exato. Erro de digitação conta como erro.",
+      "itens": [
+        {
+          "tarefa": "Mostre o niceness do shell atual.",
+          "respostas": ["nice"],
+          "explicacao": "`nice` sem argumentos imprime o niceness atual (normalmente `0`)."
+        },
+        {
+          "tarefa": "Execute `./backup.sh` com niceness **15**.",
+          "respostas": ["nice -n 15 ./backup.sh", "nice -15 ./backup.sh", "nice -n15 ./backup.sh", "nice --adjustment=15 ./backup.sh"],
+          "explicacao": "`-n 15` é a forma recomendada. `nice -15` também dá +15 (forma antiga: o traço é da opção)."
+        },
+        {
+          "tarefa": "Execute `updatedb` com o ajuste **padrão** do `nice`, sem informar número nenhum.",
+          "respostas": ["nice updatedb"],
+          "explicacao": "Sem `-n`, o ajuste é +10."
+        },
+        {
+          "tarefa": "Como root, execute `./urgente.sh` com a **maior prioridade possível**.",
+          "respostas": ["nice -n -20 ./urgente.sh", "nice --20 ./urgente.sh", "nice -n-20 ./urgente.sh", "nice --adjustment=-20 ./urgente.sh"],
+          "explicacao": "Maior prioridade = menor niceness = **-20**. Repare que `nice --20` é -20, enquanto `nice -20` seria +20 (limitado a 19)."
+        },
+        {
+          "tarefa": "Como usuário comum, execute `./backup.sh` em **segundo plano** com a **menor prioridade possível**.",
+          "respostas": ["nice -n 19 ./backup.sh &", "nice -19 ./backup.sh &", "nice -n19 ./backup.sh &"],
+          "explicacao": "Menor prioridade = **19**. O `&` no final manda para segundo plano (objetivo 103.5)."
+        }
+      ]
+    },
+
+    {
+      "id": "s5",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "`renice`: mudar a prioridade de quem já está rodando",
+      "consigna": "`nice` lança; `renice` corrige. A diferença de sintaxe entre os dois é outra fonte de pegadinha.",
+      "blocos": [
+        {
+          "subtitulo": "Sintaxe e saída real",
+          "codigo": [
+            "$ renice -n 10 -p 1212           # processo 1212 passa a ter niceness 10",
+            "1212 (process ID) old priority 0, new priority 10",
+            "",
+            "$ renice 10 1212                  # forma antiga: prioridade e PID posicionais",
+            "1212 (process ID) old priority 10, new priority 10",
+            "",
+            "$ renice -n 5 -p 1212 1290        # vários PIDs de uma vez",
+            "$ renice -n 19 -u aluno           # TODOS os processos do usuário aluno",
+            "1000 (user ID) old priority 0, new priority 19",
+            "$ renice -n 5 -g 2001             # todos os processos do GRUPO de processos 2001"
+          ],
+          "tabela": {
+            "cols": ["Opção", "O alvo é…"],
+            "linhas": [
+              ["`-p` (padrão)", "um ou mais **PIDs**"],
+              ["`-u`", "todos os processos de um **usuário** (nome ou UID)"],
+              ["`-g`", "todos os processos de um **grupo de processos** (PGID)"],
+              ["`-n`", "o novo niceness"]
+            ]
+          },
+          "nota": "Repare que a saída fala em *\"priority\"*, mas o número é o **niceness**. E com `-u` o `renice` responde com o UID (`1000`), não com o nome."
+        },
+        {
+          "subtitulo": "`nice` soma, `renice` define",
+          "texto": "No `renice` do util-linux, o valor é **absoluto**: o processo passa a ter exatamente aquele niceness, independentemente do valor anterior.",
+          "codigo": [
+            "$ nice -n 5 nice           # nice: ajuste RELATIVO ao niceness atual (0 + 5)",
+            "5",
+            "$ renice -n 5 -p 1212      # renice: valor ABSOLUTO; 1212 fica em 5, venha de onde vier",
+            "1212 (process ID) old priority 12, new priority 5    # e isso exigiria root (12 → 5)"
+          ],
+          "aviso": "Não confunda os sinais: `renice -5 1212` define niceness **-5** (o número é posicional e negativo; só root). Já `nice -5 cmd` dá **+5**. O traço único só é \"traço de opção\" no `nice`."
+        },
+        {
+          "subtitulo": "Os três erros que o `renice` devolve",
+          "tabela": {
+            "cols": ["Situação", "Mensagem"],
+            "linhas": [
+              ["usuário comum tentando **baixar** o niceness", "`failed to set priority for 1212 (process ID): Permission denied`"],
+              ["usuário comum mexendo em processo **de outro usuário**", "`failed to set priority for 160 (process ID): Operation not permitted`"],
+              ["PID que não existe", "`failed to get priority for 9999 (process ID): No such process`"]
+            ]
+          }
+        },
+        {
+          "subtitulo": "Renice de dentro do `top`",
+          "texto": "O objetivo cita o `top` também como ferramenta para **alterar** prioridade. Com o `top` aberto:",
+          "codigo": [
+            "r                                   # tecla r = renice",
+            "PID to renice [default pid = 1290]  # digite o PID (Enter aceita o do topo)",
+            "Renice PID 1290 to value 10         # digite o novo niceness"
+          ],
+          "nota": "A mesma regra vale: usuário comum só aumenta. A tecla `k` ao lado faz o mesmo para **matar** (objetivo 103.5). Para ordenar por outra coluna use `Shift+F` (escolher o campo) ou `<` / `>`."
+        }
+      ]
+    },
+
+    {
+      "id": "s6",
+      "tipo": "saida",
+      "competencia": "prova",
+      "titulo": "Preveja a saída",
+      "consigna": "Escreva exatamente o que cada sequência imprime na **última** linha (ou nas linhas pedidas). O shell começa com niceness 0, como usuário comum.",
+      "itens": [
+        {
+          "enunciado": "`nice` sem argumentos, rodado por outro `nice`.",
+          "contexto": ["$ nice nice"],
+          "linhas": 1,
+          "respostas": ["10"],
+          "explicacao": "O `nice` de fora aplica o ajuste padrão (+10) e lança o de dentro, que imprime o próprio niceness."
+        },
+        {
+          "enunciado": "Ajustes se acumulam.",
+          "contexto": ["$ nice -n 5 nice -n 3 nice"],
+          "linhas": 1,
+          "respostas": ["8"],
+          "explicacao": "O `nice` soma ao niceness **atual**: 0 + 5 = 5, depois 5 + 3 = 8."
+        },
+        {
+          "enunciado": "A forma antiga.",
+          "contexto": ["$ nice -7 nice"],
+          "linhas": 1,
+          "respostas": ["7"],
+          "explicacao": "Em `nice -7`, o traço é o da opção: ajuste de **+7**."
+        },
+        {
+          "enunciado": "Usuário comum pedindo valor negativo. Duas linhas.",
+          "contexto": ["$ nice -n -5 nice"],
+          "linhas": 2,
+          "respostas": ["nice: cannot set niceness: Permission denied\n0"],
+          "explicacao": "O `nice` avisa no stderr e roda o comando assim mesmo, no niceness atual (0)."
+        },
+        {
+          "enunciado": "Teto da faixa.",
+          "contexto": ["$ nice -n 50 nice"],
+          "linhas": 1,
+          "respostas": ["19"],
+          "explicacao": "Valores fora da faixa são ajustados ao limite: o máximo é 19."
+        },
+        {
+          "enunciado": "O processo 1212 é seu e está com niceness 0.",
+          "contexto": ["$ renice -n 10 -p 1212"],
+          "linhas": 1,
+          "respostas": ["1212 (process ID) old priority 0, new priority 10"],
+          "explicacao": "Aumentar o niceness do próprio processo é permitido. A saída mostra o valor antigo e o novo."
+        },
+        {
+          "enunciado": "Logo depois do item anterior, ainda como usuário comum.",
+          "contexto": ["$ renice -n 0 -p 1212"],
+          "linhas": 1,
+          "respostas": ["renice: failed to set priority for 1212 (process ID): Permission denied"],
+          "explicacao": "Voltar de 10 para 0 é **diminuir** o niceness: só root, mesmo sendo o valor original."
+        }
+      ]
+    },
+
+    {
+      "id": "s7",
+      "tipo": "ficha",
+      "competencia": "conceito",
+      "titulo": "Enxergando a prioridade: `ps` e `top`",
+      "consigna": "Antes de mudar uma prioridade você precisa vê-la. O `ps` padrão **não mostra** o niceness — saber qual formato mostra é o que a prova cobra.",
+      "blocos": [
+        {
+          "subtitulo": "`ps -l`: formato longo, com `PRI` e `NI`",
+          "codigo": [
+            "$ nice -n 10 yes > /dev/null &",
+            "[1] 1700",
+            "$ ps -l",
+            "F S   UID     PID    PPID  C PRI  NI ADDR SZ WCHAN  TTY          TIME CMD",
+            "0 S  1000    1001     402  0  80   0 -  2182 do_wai pts/0    00:00:00 bash",
+            "0 S  1000    1212    1001  0  80   0 -  7882 do_wai pts/0    00:00:00 python3",
+            "0 R  1000    1700    1001 99  90  10 -  1444 -      pts/0    00:00:00 yes",
+            "0 R  1000    1702    1001  0  80   0 -  2264 -      pts/0    00:00:00 ps"
+          ],
+          "nota": "`ps -el` é o mesmo formato para **todos** os processos do sistema. Repare na relação: `PRI = 80 + NI`."
+        },
+        {
+          "subtitulo": "`ps -o`: só as colunas que interessam",
+          "codigo": [
+            "$ ps -o pid,ni,comm",
+            "    PID  NI COMMAND",
+            "   1001   0 bash",
+            "   1212   0 python3",
+            "   1700  10 yes",
+            "",
+            "$ ps -eo pid,ni,comm --sort=-ni    # todos, do mais gentil ao mais egoísta",
+            "$ ps -o ni -p 1700                 # o niceness de um PID específico",
+            "$ ps axo pid,nice,comm             # estilo BSD; 'nice' é sinônimo de 'ni'"
+          ],
+          "aviso": "`ps aux` (BSD com `u`) **não** tem coluna de niceness — só mostra o sinal `N` na coluna `STAT` para processos com niceness positivo (e `<` para negativo). Se a questão pede o *valor*, a resposta é `ps -l` ou `ps -o ni`."
+        },
+        {
+          "subtitulo": "`top`: `PR`, `NI` e o campo `ni` da CPU",
+          "codigo": [
+            "$ top",
+            "top - 09:57:33 up 3 days,  2:14,  1 user,  load average: 2.08, 2.01, 1.89",
+            "Tasks: 101 total,   3 running,  98 sleeping,   0 stopped,   0 zombie",
+            "%Cpu(s): 12.4 us,  0.8 sy, 12.4 ni, 74.2 id,  0.0 wa,  0.0 hi,  0.2 si,  0.0 st",
+            "",
+            "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND",
+            "   1700 aluno     30  10    5776   1920   1152 R  99.3   0.0   0:00.00 yes",
+            "   1290 aluno     20   0    7372   3456   2074 R  98.7   0.1  11:51.00 travado.sh"
+          ],
+          "tabela": {
+            "cols": ["Campo", "Significado"],
+            "linhas": [
+              ["`NI` (coluna)", "niceness do processo"],
+              ["`PR` (coluna)", "prioridade do kernel: `20 + NI`; `rt` = tempo real"],
+              ["`ni` (linha `%Cpu(s)`)", "% de CPU gasta por processos com niceness **positivo**"],
+              ["`us` (linha `%Cpu(s)`)", "% de CPU de usuário **sem** nice"]
+            ]
+          },
+          "nota": "Em modo não interativo: `top -b -n 1` imprime uma tela só e sai — útil em scripts e para filtrar com `grep`/`head`. `top -p 1700` acompanha só aquele PID."
+        }
+      ]
+    },
+
+    {
+      "id": "s8",
+      "tipo": "associacao",
+      "competencia": "sintaxe",
+      "titulo": "Associe o comando ao efeito",
+      "consigna": "Clique num item da esquerda e depois no par correspondente à direita.",
+      "rotuloEsquerda": "Comando",
+      "rotuloDireita": "Efeito",
+      "pares": [
+        { "esquerda": "`nice cmd`", "direita": "inicia `cmd` com niceness **10**" },
+        { "esquerda": "`nice -n -10 cmd`", "direita": "inicia `cmd` com niceness **-10** (só root)" },
+        { "esquerda": "`nice -10 cmd`", "direita": "inicia `cmd` com niceness **+10** (forma antiga)" },
+        { "esquerda": "`nice`", "direita": "imprime o niceness do shell atual" },
+        { "esquerda": "`renice -n 5 -p 300`", "direita": "o processo 300 **em execução** passa a ter niceness 5" },
+        { "esquerda": "`renice -n 19 -u ana`", "direita": "todos os processos do usuário `ana` vão para 19" },
+        { "esquerda": "`ps -l`", "direita": "formato longo, com as colunas `PRI` e `NI`" },
+        { "esquerda": "tecla `r` no `top`", "direita": "renice interativo: pede o PID e o novo valor" }
+      ]
+    },
+
+    {
+      "id": "s9",
+      "tipo": "classificar",
+      "competencia": "sintaxe",
+      "titulo": "Quem pode fazer isso?",
+      "consigna": "O shell e todos os processos citados pertencem ao usuário comum `aluno`, salvo indicação. Classifique cada ação.",
+      "baldes": [
+        { "id": "user", "rotulo": "aluno consegue" },
+        { "id": "root", "rotulo": "só o root consegue" }
+      ],
+      "itens": [
+        { "texto": "nice -n 19 ./backup.sh", "balde": "user", "explicacao": "aumentar o niceness é livre" },
+        { "texto": "nice -n -1 ./backup.sh", "balde": "root", "explicacao": "qualquer valor negativo exige root" },
+        { "texto": "renice -n 15 -p (processo seu, hoje em 10)", "balde": "user", "explicacao": "10 → 15 é aumentar" },
+        { "texto": "renice -n 10 -p (processo seu, hoje em 15)", "balde": "root", "explicacao": "15 → 10 é diminuir, mesmo voltando ao valor original" },
+        { "texto": "renice -n 19 -p (processo do apache, usuário www-data)", "balde": "root", "explicacao": "processo de outro usuário: Operation not permitted" },
+        { "texto": "nice --5 ./urgente.sh", "balde": "root", "explicacao": "`--5` = -5, negativo" },
+        { "texto": "nice -5 ./tarefa.sh", "balde": "user", "explicacao": "`-5` na forma antiga = +5" },
+        { "texto": "ps -el (ver o niceness de todos)", "balde": "user", "explicacao": "ler prioridades não exige privilégio" }
+      ]
+    },
+
+    {
+      "id": "s10",
+      "tipo": "ordenar",
+      "competencia": "sintaxe",
+      "titulo": "Ordene: o backup que está deixando o servidor lento",
+      "consigna": "Um backup lançado sem `nice` está disputando CPU com o banco de dados. Você é root e não pode interrompê-lo. Coloque os passos na ordem.",
+      "itens": [
+        "Abrir o `top` e ver o `tar` no topo da lista, com `NI` igual a 0",
+        "Anotar o PID do `tar` (ou confirmar com `pgrep tar`)",
+        "Rodar `renice -n 19 -p <PID>` para torná-lo o mais gentil possível",
+        "Conferir com `ps -o pid,ni,comm -p <PID>` que o `NI` agora é 19",
+        "Na próxima vez, já lançar o backup como `nice -n 19 tar …`"
+      ],
+      "explicacao": "`renice` corrige o que já está rodando sem interromper; `nice` evita o problema no lançamento. A correção com `renice` também poderia ser feita pela tecla `r` dentro do próprio `top`."
+    },
+
+    {
+      "id": "s11",
+      "tipo": "lacunas",
+      "competencia": "sintaxe",
+      "titulo": "Complete a lacuna",
+      "consigna": "Digite apenas o que falta em cada linha.",
+      "itens": [
+        { "antes": "nice ", "respostas": ["-n 19", "-n19", "-19"], "depois": " ./backup.sh", "dica": "a menor prioridade possível" },
+        { "antes": "nice -n ", "respostas": ["-20"], "depois": " ./urgente.sh", "dica": "a maior prioridade possível (root)" },
+        { "antes": "renice -n 10 ", "respostas": ["-p"], "depois": " 1212", "dica": "o alvo é um PID" },
+        { "antes": "renice -n 19 ", "respostas": ["-u"], "depois": " ana", "dica": "todos os processos de um usuário" },
+        { "antes": "renice -n 5 ", "respostas": ["-g"], "depois": " 2001", "dica": "um grupo de processos" },
+        { "antes": "ps ", "respostas": ["-l"], "depois": "", "dica": "formato longo, com PRI e NI" },
+        { "antes": "ps -o pid,", "respostas": ["ni", "nice"], "depois": ",comm", "dica": "a coluna do niceness" },
+        { "antes": "top -b -n ", "respostas": ["1"], "depois": "", "dica": "uma tela só, sem interação" }
+      ]
+    },
+
+    {
+      "id": "s12",
+      "tipo": "terminal",
+      "competencia": "pratica",
+      "titulo": "Lab — lançar, enxergar e corrigir prioridades",
+      "consigna": "Terminal simulado. O `python3 servidor.py` (PID 1212) e o `travado.sh` (PID 1290) já estão rodando no seu terminal. Você tem `sudo`. Use ↑ e ↓ para navegar no histórico.",
+      "banner": "Shell simulado — digite `help` para ver os comandos disponíveis.",
+      "cenario": "Cenário: você está em ~ como o usuário aluno. Complete as 7 tarefas abaixo.",
+      "tarefas": [
+        {
+          "enunciado": "Mostre o niceness do shell atual.",
+          "dica": "o próprio `nice`, sem argumento nenhum",
+          "resposta": "nice",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^nice$" }]
+        },
+        {
+          "enunciado": "Inicie `yes > /dev/null` em **segundo plano** com niceness **10**.",
+          "dica": "`nice -n …` antes do comando e `&` no fim",
+          "resposta": "nice -n 10 yes > /dev/null &",
+          "verificacoes": [{ "tipo": "proc", "padrao": "^yes", "ni": 10 }]
+        },
+        {
+          "enunciado": "Liste os processos do terminal mostrando a coluna de **niceness**.",
+          "dica": "formato longo do `ps`, ou `-o` escolhendo as colunas",
+          "resposta": "ps -l",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^ps\\b.*(-\\w*l|-o\\s*\\S*\\bni(ce)?\\b|o\\s+\\S*\\bni(ce)?\\b)" }]
+        },
+        {
+          "enunciado": "Torne o `travado.sh` (PID 1290), que está comendo CPU, o mais **gentil** possível.",
+          "dica": "o maior niceness permitido; aumentar não exige root",
+          "resposta": "renice -n 19 -p 1290",
+          "verificacoes": [{ "tipo": "proc", "padrao": "travado", "ni": 19 }]
+        },
+        {
+          "enunciado": "Tente, **sem sudo**, baixar o niceness do `yes` para 5 e veja o erro.",
+          "dica": "use o PID que apareceu no `[1] …` ou no `ps`",
+          "resposta": "renice -n 5 -p <PID do yes>",
+          "verificacoes": [
+            { "tipo": "comando", "padrao": "^renice\\b" },
+            { "tipo": "saida", "contem": "Permission denied" }
+          ]
+        },
+        {
+          "enunciado": "O `servidor.py` (PID 1212) é crítico: dê a ele niceness **-5**.",
+          "dica": "valor negativo → precisa de `sudo`",
+          "resposta": "sudo renice -n -5 -p 1212",
+          "verificacoes": [{ "tipo": "proc", "padrao": "servidor\\.py", "ni": -5 }]
+        },
+        {
+          "enunciado": "Confira tudo numa tela do `top` em modo **não interativo**: o `yes` deve aparecer com `PR 30` e `NI 10`.",
+          "dica": "modo batch, uma iteração",
+          "resposta": "top -b -n 1",
+          "verificacoes": [{ "tipo": "comando", "padrao": "^top\\s+(-b\\s+-n\\s*1|-n\\s*1\\s+-b|-bn\\s*1|-n1b|-b\\s+-n1)" }]
+        }
+      ]
+    },
+
+    {
+      "id": "s13",
+      "tipo": "qcmserie",
+      "competencia": "prova",
+      "titulo": "Simulado final do 103.6",
+      "consigna": "Uma alternativa correta por questão. Mire 80% ou mais.",
+      "questoes": [
+        {
+          "pergunta": "Qual niceness dá a um processo a **maior** prioridade de CPU?",
+          "opcoes": ["`19`", "`0`", "`-20`", "`20`"],
+          "resposta": 2,
+          "explicacao": "A escala é invertida: menor niceness = maior prioridade. A faixa vai de -20 a 19 (20 não existe)."
+        },
+        {
+          "pergunta": "Qual é o niceness padrão de um processo iniciado a partir de um shell comum?",
+          "opcoes": ["`-20`", "`0`", "`10`", "`19`"],
+          "resposta": 1,
+          "explicacao": "O processo herda o niceness do pai, e o shell roda em 0. O **10** é o ajuste padrão do comando `nice`, não o niceness padrão."
+        },
+        {
+          "pergunta": "Com que niceness `nice ./script.sh` executa o script?",
+          "opcoes": ["`0`", "`5`", "`10`", "`19`"],
+          "resposta": 2,
+          "explicacao": "Sem `-n`, o `nice` aplica o ajuste padrão de +10."
+        },
+        {
+          "pergunta": "Qual comando executa `make` com niceness **-10**?",
+          "opcoes": ["`nice -10 make`", "`nice --10 make`", "`renice -10 make`", "`nice +10 make`"],
+          "resposta": 1,
+          "explicacao": "`nice --10` = traço da opção + número negativo. `nice -10` daria **+10**. `renice` não lança comandos: recebe PIDs."
+        },
+        {
+          "pergunta": "Um usuário comum tem um processo com niceness 15 e quer voltá-lo para 10. O que acontece com `renice -n 10 -p 4321`?",
+          "opcoes": [
+            "Funciona, porque 10 é maior que 0",
+            "Funciona, porque o processo é do próprio usuário",
+            "Falha com `Permission denied`: diminuir o niceness exige root",
+            "O processo vai para 25 (15 + 10)"
+          ],
+          "resposta": 2,
+          "explicacao": "Usuário comum só pode **aumentar** o niceness, nem que seja para restaurar um valor anterior. E o `renice` define o valor absoluto, não soma."
+        },
+        {
+          "pergunta": "Como alterar para 19 a prioridade de **todos** os processos do usuário `joao`?",
+          "opcoes": ["`renice -n 19 -u joao`", "`nice -n 19 -u joao`", "`renice -n 19 -g joao`", "`renice -n 19 -p joao`"],
+          "resposta": 0,
+          "explicacao": "`-u` = usuário; `-g` = grupo de **processos** (PGID); `-p` = PID. `nice` só lança comandos novos."
+        },
+        {
+          "pergunta": "Qual comando mostra o niceness dos processos numa coluna `NI`?",
+          "opcoes": ["`ps`", "`ps aux`", "`ps -l`", "`ps -f`"],
+          "resposta": 2,
+          "explicacao": "`ps -l` (formato longo) tem `PRI` e `NI`. `ps aux` não tem coluna de niceness — só o sinal `N` em `STAT`."
+        },
+        {
+          "pergunta": "No `top`, um processo comum aparece com `NI` igual a 5. O que aparece na coluna `PR`?",
+          "opcoes": ["`5`", "`15`", "`25`", "`85`"],
+          "resposta": 2,
+          "explicacao": "No `top`, `PR = 20 + NI`. O `85` seria a coluna `PRI` do `ps -l`, que usa `80 + NI`."
+        },
+        {
+          "pergunta": "Com o `top` aberto, qual tecla altera a prioridade de um processo?",
+          "opcoes": ["`n`", "`p`", "`r`", "`k`"],
+          "resposta": 2,
+          "explicacao": "`r` = renice. `k` = kill (envia sinal). Ambas pedem o PID."
+        },
+        {
+          "pergunta": "Qual afirmação sobre `nice` e `renice` está correta?",
+          "opcoes": [
+            "`nice` altera processos em execução; `renice` inicia processos novos",
+            "`nice` inicia um comando com prioridade ajustada; `renice` altera processos já em execução",
+            "Os dois só podem ser usados pelo root",
+            "`renice` aceita o nome do processo, como `renice -n 5 firefox`"
+          ],
+          "resposta": 1,
+          "explicacao": "`nice` = no lançamento; `renice` = depois, por PID (`-p`), usuário (`-u`) ou grupo de processos (`-g`) — nunca pelo nome."
+        }
+      ]
+    },
+
+    {
+      "id": "s14",
+      "tipo": "anotacao",
+      "competencia": "revisao",
+      "titulo": "Explique com as suas palavras",
+      "consigna": "Escrever sem consultar é o teste de verdade. Responda de cabeça e só depois abra o gabarito.",
+      "roteiro": [
+        "Qual é a faixa do niceness, qual valor é o padrão e qual extremo dá mais prioridade?",
+        "Qual é a diferença de comportamento entre `nice -10 cmd` e `nice --10 cmd`?",
+        "Por que um usuário comum não consegue voltar um processo de 15 para 10?",
+        "Quando usar `nice` e quando usar `renice`? Cite as opções de alvo do `renice`.",
+        "Onde você vê o niceness no `ps` e no `top`, e qual a relação entre `NI`, `PR` e `PRI`?"
+      ],
+      "minPalavras": 60,
+      "gabarito": [
+        "De **-20** (maior prioridade) a **19** (menor). O padrão é **0**, herdado do shell. O `nice` sem `-n` soma **+10**.",
+        "`nice -10` = ajuste **+10** (o traço é da opção); `nice --10` = **-10** (traço da opção + sinal), e só o root pode.",
+        "Porque diminuir o niceness é aumentar a prioridade, e isso exige root — mesmo para restaurar um valor anterior (salvo liberação via `nice` em `/etc/security/limits.conf`).",
+        "`nice` ao **iniciar** um comando (ajuste relativo); `renice` para processos **já em execução** (valor absoluto), por `-p` PID, `-u` usuário ou `-g` grupo de processos. No `top`, a tecla `r`.",
+        "`ps -l` (colunas `PRI` e `NI`, com `PRI = 80 + NI`) ou `ps -o pid,ni,comm`; no `top`, colunas `PR` e `NI`, com `PR = 20 + NI`."
+      ]
+    },
+
+    {
+      "id": "s15",
+      "tipo": "revisao",
+      "competencia": "revisao",
+      "titulo": "Fechamento — o que ainda não está automático",
+      "consigna": "Marque o que você ainda hesitaria em responder numa prova cronometrada.",
+      "sugestoes": [
+        "faixa -20 a 19",
+        "menor número = maior prioridade",
+        "niceness padrão 0",
+        "nice sem -n = +10",
+        "nice -10 × nice --10",
+        "nice sem argumentos",
+        "nice soma × renice define",
+        "usuário comum só aumenta",
+        "Permission denied × Operation not permitted",
+        "renice -p / -u / -g",
+        "renice não aceita nome de processo",
+        "ps -l (PRI e NI)",
+        "ps -o pid,ni,comm",
+        "PR = 20 + NI (top)",
+        "PRI = 80 + NI (ps -l)",
+        "tecla r no top",
+        "top -b -n 1",
+        "filhos herdam o niceness",
+        "STAT com N e <"
+      ]
+    }
+  ]
+}
